@@ -14,7 +14,9 @@ permitem somar o Muse ao bot sem afrouxar as regras do projeto:
 Quem envia continua sendo a pessoa. Senha, CAPTCHA, aceite, dado sensível, teste
 técnico e vídeo também são dela.
 """
+import json
 import re
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import avaliador, candidatura
@@ -160,3 +162,39 @@ def campos_obrigatorios_em_branco(campos):
     """A medida do piloto: quantos obrigatórios sobraram para a pessoa."""
     return sum(1 for campo in campos if campo.get("obrigatorio") and not (campo.get("valor") or "").strip()
                and not re.search(r"aceite|arquivo", campo.get("tipo") or ""))
+
+
+def ativo(privado):
+    """O híbrido só entra se a pessoa ligou: `muse.json` na pasta privada, com {"ativo": true}."""
+    try:
+        return json.loads((Path(privado) / "muse.json").read_text(encoding="utf-8")).get("ativo") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def ler_aprendizado(privado):
+    """Equivalências e roteiros guardados na pasta privada. Sem arquivo, começa vazio."""
+    try:
+        dados = json.loads((Path(privado) / "aprendizado.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"equivalencias": {}, "roteiros": []}
+    return {"equivalencias": dados.get("equivalencias") or {}, "roteiros": dados.get("roteiros") or []}
+
+
+def roteiro_conhecido(aprendizado, link):
+    """True se este site já foi resolvido pelo Muse e guardado como roteiro do bot."""
+    host = (urlsplit(link or "").hostname or "").lower()
+    return any(roteiro.get("site") == host for roteiro in aprendizado.get("roteiros") or [])
+
+
+def guardar_pacote(pasta, vaga, pacote):
+    """Grava o pacote na pasta privada de candidaturas e devolve o arquivo.
+
+    É a ponte com o Muse: o app pede, o vigiar grava aqui e avisa no app, e a
+    pessoa chama o Muse, que lê este arquivo no computador dela.
+    """
+    pasta = Path(pasta)
+    pasta.mkdir(parents=True, exist_ok=True)
+    arquivo = pasta / f"{vaga['chave'][:12]}-pacote.json"
+    arquivo.write_text(json.dumps(pacote, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return arquivo

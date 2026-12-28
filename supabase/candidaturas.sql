@@ -6,7 +6,7 @@ begin;
 create table public.candidaturas (
   vaga_id uuid primary key references public.vagas on delete cascade,
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
-  situacao text not null default 'pedida' check (situacao in ('pedida','preenchendo','abrir','conferir','enviada','parou','erro')),
+  situacao text not null default 'pedida' check (situacao in ('pedida','preenchendo','abrir','conferir','muse','enviada','parou','erro')),
   faltam integer not null default 0 check (faltam >= 0),
   recado text check (char_length(recado) <= 300),
   pedida_em timestamptz not null default now()

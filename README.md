@@ -34,7 +34,7 @@ python -m robo testar
 ## 2. Banco (Supabase)
 
 1. Crie um projeto em supabase.com.
-2. No **SQL Editor**, rode, nesta ordem, `esquema.sql`, `cadastro.sql`, `excluir_conta.sql`, `aceites.sql`, `areas.sql`, `avaliacoes.sql`, `respostas.sql`, `candidaturas.sql` e `metricas.sql`, da pasta `supabase`. Os arquivos `testar_*.sql` conferem a exclusão, o aceite, a avaliação, as respostas, os pedidos de candidatura e as datas das métricas com contas fictícias e desfazem tudo no fim.
+2. No **SQL Editor**, rode, nesta ordem, `esquema.sql`, `cadastro.sql`, `excluir_conta.sql`, `aceites.sql`, `areas.sql`, `avaliacoes.sql`, `respostas.sql`, `candidaturas.sql`, `muse.sql` e `metricas.sql`, da pasta `supabase`. Os arquivos `testar_*.sql` conferem a exclusão, o aceite, a avaliação, as respostas, os pedidos de candidatura e as datas das métricas com contas fictícias e desfazem tudo no fim.
 3. Em **Authentication**, crie o seu usuário (e-mail e senha) e **desative novos cadastros**.
 4. Nas chaves de API do projeto, copie a URL e a chave **pública** (publishable ou anon). Nunca use a chave secreta.
 5. Preencha `docs/config.js` com a URL e a chave pública.

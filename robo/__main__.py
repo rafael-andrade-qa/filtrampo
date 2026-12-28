@@ -12,7 +12,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import avaliador, cadastro, candidatura, ciclo, configurar, curriculo, empresas, ia, navegador, regras
+from . import avaliador, cadastro, candidatura, ciclo, configurar, curriculo, empresas, ia, muse, navegador, regras
 from .banco import Banco, Servidor
 
 PADRAO = Path(__file__).resolve().parents[2] / "vagas-qa-privado"
@@ -211,6 +211,20 @@ def candidatar(banco, original, perfil, config, vaga, privado, contar=lambda sit
         janela.esperar_fechar()  # o site pode pedir mais um passo, como o teste de perfil
 
     conferir(vaga)
+    aprendizado = muse.ler_aprendizado(privado)
+    quem, motivo = muse.quem_dirige(vaga["link"], muse.roteiro_conhecido(aprendizado, vaga["link"]))
+    if quem == muse.MUSE and muse.ativo(privado):
+        pdf = curriculo.caminho_do_pdf(privado / "curriculos", original, vaga)
+        if not pdf.exists():
+            curriculo.imprimir_pdf(curriculo.em_html(curriculo.adaptar(original, vaga, perfil)), pdf)
+        pacote = muse.montar_pacote(vaga, original, dados, prontas)
+        pacote["curriculo_pdf"] = str(pdf)
+        pacote["equivalencias"] = aprendizado["equivalencias"]
+        arquivo = muse.guardar_pacote(guardadas, vaga, pacote)
+        contar("muse", recado="Esperando o Muse. Abra o Muse no computador e peça para atender esta candidatura.")
+        print(f"Esta fica com o Muse ({motivo}). Pacote guardado em {arquivo}.")
+        print("Abra o Muse e peça para atender. Ele preenche e para antes de enviar; quem envia é você.")
+        return
     try:
         with navegador.Janela(privado / "navegador") as janela:
             def completar(pagina):

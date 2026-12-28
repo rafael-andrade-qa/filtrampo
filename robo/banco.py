@@ -91,11 +91,11 @@ class Banco:
 
     def situar_candidatura(self, id_, **campos):
         """Só enquanto está em andamento: pedido refeito ou cancelado no app não é alterado."""
-        self._pedir("PATCH", f"/rest/v1/candidaturas?vaga_id=eq.{urllib.parse.quote(id_)}&situacao=in.(preenchendo,abrir,conferir)", campos, "return=minimal")
+        self._pedir("PATCH", f"/rest/v1/candidaturas?vaga_id=eq.{urllib.parse.quote(id_)}&situacao=in.(preenchendo,abrir,conferir,muse)", campos, "return=minimal")
 
     def soltar_candidaturas(self):
         """Ao começar, nenhuma janela está aberta: o que ficou pela metade não segue em andamento."""
-        self._pedir("PATCH", "/rest/v1/candidaturas?situacao=in.(preenchendo,abrir,conferir)",
+        self._pedir("PATCH", "/rest/v1/candidaturas?situacao=in.(preenchendo,abrir,conferir,muse)",
                     {"situacao": "parou", "recado": "A busca foi reiniciada no computador antes do envio."}, "return=minimal")
 
     def respostas(self):
