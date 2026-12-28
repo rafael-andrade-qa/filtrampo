@@ -136,6 +136,14 @@ class Ia(unittest.TestCase):
             self.pedir(api)
         self.assertEqual(len(api.pedidos), 1)
 
+    def test_acha_a_chave_no_arquivo_so_se_houver_uma(self):
+        uma, outra = "sk-" + "ant-" + "a1_-" * 8, "sk-" + "ant-" + "b" * 30
+        with tempfile.TemporaryDirectory() as pasta:
+            arquivo = Path(pasta) / "chave.txt"
+            for texto, codigo, esperado in ((f"Chave: {uma}\r\n", "utf-8-sig", uma), (uma, "utf-16", uma), (f"{uma}\n{outra}", "utf-8", ""), ("nada", "utf-8", "")):
+                arquivo.write_text(texto, encoding=codigo)
+                self.assertEqual(configurar.chave_do_arquivo(arquivo), esperado)
+
     def test_chave_so_e_salva_se_funcionar(self):
         def recusa(*_): raise ia.ErroIA("A chave da API não foi aceita.")
         with tempfile.TemporaryDirectory() as pasta:

@@ -101,14 +101,20 @@ def main():
     p.add_argument("--itens", help="melhorias a aceitar na ação aplicar, como 1,3")
     p.add_argument("--teto", type=float, default=0.5, help="gasto máximo em dólar da ação comparar-ia")
     p.add_argument("--usuario", help="e-mail do login (para as ações email e banco)")
-    p.add_argument("--senha-em", type=Path, help="arquivo .txt com a senha de app (só para a ação email)")
+    p.add_argument("--senha-em", type=Path, help="arquivo .txt com a senha de app (ação email) ou a chave da API (ação chave-ia)")
     p.add_argument("--minutos", type=int, default=120, help="intervalo do modo vigiar (mínimo 30)")
     p.add_argument("--privado", type=Path, default=Path(os.environ.get("VAGAS_PRIVADO", PADRAO)))
     a = p.parse_args()
     if a.acao == "servidor":
         sys.exit(rodar_no_servidor())
     if a.acao == "chave-ia":
-        sys.exit(0 if configurar.configurar_ia(a.privado) else 1)
+        opcoes = {}
+        if a.senha_em:
+            chave = configurar.chave_do_arquivo(a.senha_em) if a.senha_em.is_file() else ""
+            if not chave:
+                sys.exit("Não achei uma chave da API nesse arquivo. Nada foi salvo.")
+            opcoes["perguntar_chave"] = lambda _: chave
+        sys.exit(0 if configurar.configurar_ia(a.privado, **opcoes) else 1)
     if a.acao in ("comparar-ia", "aplicar"):
         return comparar_ia(a) if a.acao == "comparar-ia" else aplicar_melhorias(a)
     config, perfil = carregar("config.json", a.privado), carregar("perfil.json", a.privado)

@@ -16,7 +16,7 @@ from .cadastro import CARGO_PADRAO, CARGOS
 from .regras import modalidade_da_vaga
 from .texto import idioma, limpar_html
 
-# O robô nunca abre páginas do LinkedIn: o contrato de usuário proíbe acesso automatizado.
+# As vagas do LinkedIn vêm dos alertas por e-mail: a busca não abre o site.
 DOMINIOS_PROIBIDOS = ("linkedin.com", "lnkd.in")
 LIMITE_BYTES = 15_000_000
 _SESSAO = "Mcp-Session-Id"

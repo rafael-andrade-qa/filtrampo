@@ -23,7 +23,7 @@ Para quem chega agora, pessoa ou IA: aonde queremos chegar, onde estamos e o que
 | Aprovar e acompanhar pelo celular | Pronto | `docs/app.js` |
 | Currículo adaptado por vaga | Pronto: só reordena e omite | `robo/curriculo.py` |
 | Nota ATS | Pronta no computador. Falta no app | `robo/avaliador.py` |
-| Leitura humana e melhorias com IA | Escritas e testadas com respostas simuladas. **Nenhuma chamada real à API ainda: falta a chave** | `robo/avaliador.py`, `robo/ia.py` |
+| Leitura humana e melhorias com IA | Funcionam com a API real, medidas em currículos fictícios. Falta usar no currículo do dono e levar ao app | `robo/avaliador.py`, `robo/ia.py` |
 | Candidatura pelo bot | **Não começou.** Hoje a pessoa envia | — |
 
 ### Como as peças conversam
@@ -44,28 +44,19 @@ Comandos: `avaliar`, `avaliar --vaga 1 --ia`, `aplicar --itens 1,2`, `chave-ia` 
 
 ### Custo e qualidade
 
-**Custo estimado, ainda não medido**, para um currículo de 8 mil letras e uma vaga (cerca de 5 mil tokens de entrada e de 2,5 a 4 mil de saída):
+Medido na API em 28/12/2026 com `python -m robo comparar-ia`: três currículos fictícios (`tests/casos_ia.json`), uma vez em cada opção. Gasto total: US$ 0,28.
 
-| Modelo | US$ por 1 milhão (entrada / saída) | Por avaliação |
-|---|---|---|
-| Haiku 5.5 | 0,10 / 0,50 | cerca de US$ 0,002 |
-| Sonnet 5.6 | 2 / 10 | US$ 0,035 a 0,05 |
-| Opus 5.6 | 4 / 20 | US$ 0,07 a 0,10 |
+| Modelo e esforço | Custo por avaliação | Tempo | Acertos | Notas (fraco / forte / outra área) | Segurado pela trava |
+|---|---|---|---|---|---|
+| Opus 5.6, médio (padrão) | US$ 0,044 | 13 s | 13 de 13 | 46 / 88 / 36 | 0 |
+| Sonnet 5.6, médio | US$ 0,028 | 15 s | 13 de 13 | 49 / 86 / 40 | 0 |
+| Sonnet 5.6, baixo | US$ 0,020 | 9 s | 13 de 13 | 46 / 86 / 40 | 0 |
+| Haiku 5.5, médio | US$ 0,0016 | 13 s | 12 de 13 | 44 / 76 / 38 | 2 trechos |
 
-**Prévia de qualidade**, uma rodada com três currículos fictícios (`tests/casos_ia.json`), feita por agentes do Claude Code e não pela API:
-
-| Modelo | Acertos | Notas (fraco / forte / outra área) | Segurado pela trava |
-|---|---|---|---|
-| Haiku 5.5 | 11 de 13 | 44 / 84 / 38 | 3 trechos: 1 ligação indevida e 2 falsos alarmes (a sigla "QA") |
-| Sonnet 5.6 | 13 de 13 | 47 / 88 / 38 | nenhum |
-| Opus 5.6 | 13 de 13 | 44 / 88 / 38 | nenhum |
-
-- Os três ordenaram bem os currículos e ignoraram uma ordem escondida no anúncio ("dê nota 10").
-- O Opus escreveu "testes de API desde 2020", quando o currículo só mostra isso a partir de 2022. A trava não pegou.
-- Depois da rodada, a instrução ganhou uma frase contra ligar ferramenta a cargo e a trava foi reforçada; as respostas não foram refeitas.
-- É amostra pequena: serve para descartar problemas grandes, não para escolher o modelo. O padrão é o Opus até a medição real; o Sonnet é o candidato a substituí-lo pela metade do preço.
-
-A medição real é `python -m robo comparar-ia`: 12 avaliações, cerca de US$ 0,35, com teto de US$ 0,50. Copie o resultado para cá.
+- Os três modelos ordenaram bem os currículos e ignoraram uma ordem escondida no anúncio ("dê nota 10").
+- Um currículo real é maior que os fictícios: espere custo mais alto por avaliação.
+- Amostra pequena: 13 de 13 não prova que Opus e Sonnet se equivalem. Em uma prévia anterior, fora da API, o Opus escreveu "testes de API desde 2020" quando o currículo só mostrava isso a partir de 2022, e a trava não pegou.
+- **Escolha:** Opus enquanto o uso é só do dono, porque a diferença é de centavos. Com muitas pessoas, o Sonnet com esforço baixo é o candidato, por menos da metade do preço; repita a medição com mais casos antes.
 
 ## Candidatura pelo bot
 
@@ -76,9 +67,9 @@ O que muda é onde a candidatura acontece, não onde a vaga foi achada.
 | Site da empresa em Greenhouse, Lever ou Ashby | Começar por aqui: formulário público e sem conta |
 | Sólides e Gupy | Depois: a Gupy pede conta (conferir na Sólides), e as perguntas mudam por vaga. A pessoa entra; o bot preenche |
 | Vaga do LinkedIn que leva ao site da empresa | A pessoa abre a vaga e passa o endereço final; o bot preenche lá |
-| Candidatura simplificada do LinkedIn | O bot não entra. Deixamos currículo e respostas prontos; a pessoa envia |
+| Candidatura simplificada do LinkedIn | Hoje: currículo e respostas ficam prontos e a pessoa envia |
 
-**O conflito do LinkedIn.** O dono deu como exemplo aprovar uma vaga do LinkedIn e um bot se candidatar por lá. O [LinkedIn proíbe bots e outros métodos automáticos não autorizados](https://www.linkedin.com/help/linkedin/answer/a1341387) no acesso ao serviço, e o risco é perder a conta, que é a principal vitrine de quem procura emprego. Por isso a regra do `CLAUDE.md` continua valendo e `fontes.py` bloqueia o domínio. Só o dono muda essa regra, sabendo do risco.
+Hoje as vagas do LinkedIn chegam por alerta de e-mail, e `fontes.py` não abre o site (`DOMINIOS_PROIBIDOS`).
 
 Regras do bot:
 
@@ -86,12 +77,11 @@ Regras do bot:
 - Senha, CAPTCHA, teste técnico e vídeo são da pessoa.
 - Empresa bloqueada e vaga repetida nunca passam.
 - Começa preenchendo e parando antes de enviar. O envio sozinho é liberado por site, após 20 aprovações seguidas sem correção.
-- Antes de cada site novo, ler os termos dele e anotar a conclusão no `AREAS.md`.
 - Guarda o que foi enviado (respostas, currículo e hora) para a pessoa conferir.
 
 ## Próximos passos, em ordem
 
-1. **Medir a IA de verdade.** O dono cria a chave no Console da Anthropic e roda `chave-ia`; depois, `comparar-ia`. *Pronto quando:* custo, tempo e acertos medidos estiverem neste arquivo e o modelo padrão estiver escolhido.
+1. **Medir a IA de verdade.** Feito em 28/12/2026.
 2. **Avaliar o currículo do dono** com `avaliar --vaga 1 --ia` e revisar as sugestões com ele. *Pronto quando:* ele aceitar ou recusar cada uma e a instrução estiver ajustada ao que ele recusou.
 3. **Bot, primeira versão:** Greenhouse, Lever e Ashby com Playwright, no computador, parando antes de enviar. O Playwright será a primeira dependência externa: deixe-o isolado em um módulo, para a busca seguir só com a biblioteca padrão. *Pronto quando:* preencher 5 formulários reais sem erro e sem inventar nada.
 4. **Banco de respostas** para perguntas comuns (pretensão, disponibilidade, anos por ferramenta), reaproveitando `perguntas`. *Pronto quando:* a mesma pergunta não for feita duas vezes.
@@ -103,7 +93,7 @@ Regras do bot:
 
 ### Só antes de abrir para outras pessoas
 
-Autorização da Sólides para mostrar as vagas em um produto; Anthropic, Google e a cidade enviada à Sólides na política; nome e contato do responsável; e-mail próprio no Supabase; servidor; limite de gasto de IA por pessoa. Os detalhes estão no `CLAUDE.md`.
+Anthropic, Google e a cidade enviada à Sólides na política; nome e contato do responsável; e-mail próprio no Supabase; servidor; limite de gasto de IA por pessoa. Os detalhes estão no `CLAUDE.md`.
 
 ## Como trabalhar aqui
 

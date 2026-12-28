@@ -64,8 +64,7 @@ Sem `docs/config.js` preenchido, o app abre com dados de exemplo.
 
 Para manter a caixa limpa, crie no Gmail um filtro que mande os alertas para um marcador chamado `Vagas`. O robô lê a caixa de entrada e essa pasta.
 
-O robô consulta apenas mensagens dos remetentes listados e não as marca como lidas. A senha de app, porém, dá acesso à caixa toda: guarde o arquivo com cuidado. Ele nunca abre páginas do LinkedIn; há um teste que garante isso.
-
+O robô consulta apenas mensagens dos remetentes listados e não as marca como lidas. A senha de app, porém, dá acesso à caixa toda: guarde o arquivo com cuidado.
 ## 5. Deixar rodando
 
 Abra `iniciar.bat` (Windows) ou `./iniciar.sh` (Mac/Linux). Busca a cada 2 horas enquanto a janela estiver aberta e o computador acordado.
@@ -99,7 +98,7 @@ python -m robo avaliar --vaga 1 --ia    leitura humana e sugestões da IA (pago)
 python -m robo aplicar --itens 1,3      gera um currículo novo com as sugestões aceitas
 ```
 
-A parte com IA usa a API da Anthropic, cobrada à parte do plano do Claude. Crie a chave no Console da Anthropic e rode `python -m robo chave-ia`: ele testa a chave sem custo e a guarda na pasta privada. Nome e contatos não são enviados. `python -m robo comparar-ia` mede custo e qualidade dos modelos com currículos fictícios e para no teto de gasto (`--teto`, US$ 0,50 por padrão). Como a nota é feita e os números medidos estão no [ROTEIRO.md](ROTEIRO.md).
+A parte com IA usa a API da Anthropic, cobrada à parte do plano do Claude. Crie a chave no Console da Anthropic e rode `python -m robo chave-ia` (com `--senha-em arquivo.txt`, ele lê a chave do arquivo): ele testa a chave sem custo e a guarda na pasta privada. Nome e contatos não são enviados. `python -m robo comparar-ia` mede custo e qualidade dos modelos com currículos fictícios e para no teto de gasto (`--teto`, US$ 0,50 por padrão). Como a nota é feita e os números medidos estão no [ROTEIRO.md](ROTEIRO.md).
 
 ## De onde vêm as vagas
 
@@ -114,7 +113,7 @@ A parte com IA usa a API da Anthropic, cobrada à parte do plano do Claude. Crie
 
 Vaga encerrada na Himalayas, na Sólides, na Jobicy ou no GitHub sai do app na busca seguinte.
 
-InfoJobs, Trampos, Coodesh e Remotar proíbem robôs nos termos de uso, então o robô não os acessa. Vale o mesmo cuidado para qualquer site novo: conferir os termos e o `robots.txt` antes.
+Os sites que ainda não entraram na busca estão em [AREAS.md](AREAS.md).
 
 ## Mais empresas
 

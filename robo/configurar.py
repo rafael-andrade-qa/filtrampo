@@ -52,6 +52,14 @@ def configurar_email(arquivo, usuario=None, avisar=print, perguntar=input,
     return True
 
 
+def chave_do_arquivo(arquivo):
+    """Acha a chave da API em um .txt. Devolve '' se não houver exatamente uma."""
+    bruto = arquivo.read_bytes()
+    texto = bruto.decode("utf-16" if bruto[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig", "replace")
+    achadas = set(re.findall(r"sk-ant-[\w-]{20,}", texto))
+    return achadas.pop() if len(achadas) == 1 else ""
+
+
 def configurar_ia(pasta, avisar=print, perguntar_chave=getpass.getpass, contar=ia.contar):
     """Pede a chave da API da Anthropic, testa sem custo e só então salva. Devolve True se deu certo."""
     if perguntar_chave is getpass.getpass:
