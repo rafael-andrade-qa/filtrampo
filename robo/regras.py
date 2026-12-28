@@ -26,6 +26,8 @@ _NIVEL_FORA =re.compile(
 _SENIOR = re.compile(r"\b(sr|senior|especialista|iii)\b")
 _PLENO = re.compile(r"\b(pl|pleno|ii|mid level)\b")
 
+_SO_PCD = re.compile(r"\bexclusiv[oa]s?\b.*\b(pcds?|pessoas? com defici)")
+
 _DESEJAVEL = re.compile(r"\b(desejave(l|is)|diferencia(l|is)|sera um plus|e um plus|nice to have)\b")
 _REMOTO = re.compile(r"\b(remot[oa]s?|remote|home office|anywhere)\b")
 _REMOTO_TOTAL = re.compile(r"\b(100 remot[oa]|totalmente remot[oa]|full remote|remote first)\b")
@@ -69,7 +71,10 @@ def cita_cidade(local):
 
 def nivel_da_vaga(titulo):
     t = normalizar(titulo)
-    if _NIVEL_FORA.search(t):
+    fora = {m.group() for m in _NIVEL_FORA.finditer(t)}
+    if fora and fora <= {"jr", "junior"} and _PLENO.search(t):
+        return "pleno"  # "QA Júnior/Pleno/Sênior" também aceita Pleno
+    if fora:
         return "fora"
     if _SENIOR.search(t):
         return "senior"
@@ -251,6 +256,8 @@ def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
     citada = bloqueada_citada(descricao, config["bloqueio"])
     if citada:
         avisos.append({"grave": True, "texto": f"O texto cita {citada}. Pode ser para essa empresa."})
+    if _SO_PCD.search(titulo):
+        avisos.append({"grave": True, "texto": "Vaga exclusiva para pessoas com deficiência."})
     if not normalizar(vaga.get("empresa")):
         avisos.append({"grave": True, "texto": "Empresa não informada. Confira o bloqueio antes de enviar."})
     # Alerta sem descrição não perde ponto: a falta de informação é do e-mail, não da vaga.

@@ -60,6 +60,16 @@ O robô consulta apenas mensagens dos remetentes listados e não as marca como l
 
 Abra `iniciar.bat` (Windows) ou `./iniciar.sh` (Mac/Linux). Busca a cada 2 horas enquanto a janela estiver aberta e o computador acordado.
 
+## De onde vêm as vagas
+
+| Fonte | Como entra |
+|---|---|
+| Himalayas (vagas remotas de várias empresas) | API pública, só vagas em português abertas ao Brasil |
+| Sites de carreira em Lever, Greenhouse e Ashby | API pública |
+| LinkedIn | Alerta por e-mail |
+
+InfoJobs, Trampos, Coodesh e Remotar proíbem robôs nos termos de uso, então o robô não os acessa. Vale o mesmo cuidado para qualquer site novo: conferir os termos e o `robots.txt` antes.
+
 ## Mais empresas
 
 O robô já consulta as empresas de `robo/empresas.py`; o bloqueio do `config.json` vale para todas. Para incluir outras, acrescente em `portais` empresas cujo site de carreira use Lever, Greenhouse ou Ashby. O código aparece no endereço: em `jobs.lever.co/ciandt`, é `ciandt`.

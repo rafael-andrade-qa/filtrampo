@@ -5,10 +5,18 @@ from datetime import datetime, timezone
 
 from . import fontes, regras
 
+# Se a mesma vaga vier de mais de um lugar, vale o canal mais direto (número menor).
+_ORDEM = {"Himalayas": 1, "LinkedIn": 2}
+
+
+def _ordem(vaga):
+    return _ORDEM.get(vaga["canal"], 0)
+
 
 def coletar(config, conhecidas=(), avisar=print, obter=fontes.baixar, pausa=1.5):
     """Busca em todas as fontes. Só abre a página de vagas da Gupy que ainda não conhece."""
     brutas = fontes.buscar_portais(config["portais"], avisar, obter, pausa)
+    brutas.extend(fontes.buscar_himalayas(avisar, obter, pausa))
     try:
         alertas = fontes.buscar_emails(config.get("email"), avisar)
     except Exception as erro:
@@ -29,18 +37,17 @@ def coletar(config, conhecidas=(), avisar=print, obter=fontes.baixar, pausa=1.5)
 
 
 def separar(brutas, conhecidas, config, perfil, respostas, agora=None):
-    """Devolve (novas, trocas). Trocas: vaga do LinkedIn que apareceu em canal direto."""
+    """Devolve (novas, trocas). Trocas: vaga já gravada que apareceu em canal mais direto."""
     por_chave = {v["chave"]: v for v in conhecidas}
     ativas = [v for v in conhecidas if v["status"] != "descartada"]
     novas, trocas = {}, []
-    # canais diretos primeiro: se a vaga também veio do LinkedIn, vale o direto
-    for bruta in sorted(brutas, key=lambda v: v["canal"] == "LinkedIn"):
+    for bruta in sorted(brutas, key=_ordem):
         k = regras.chave(bruta)
         if k in novas:
             continue
         antiga = por_chave.get(k)
         if antiga:
-            if antiga["status"] == "nova" and antiga["canal"] == "LinkedIn" and bruta["canal"] != "LinkedIn":
+            if antiga["status"] == "nova" and _ordem(bruta) < _ordem(antiga):
                 outras = [v for v in ativas if v["chave"] != k]
                 trocas.append((antiga["id"], regras.avaliar(bruta, config, perfil, respostas, outras, agora)))
             continue

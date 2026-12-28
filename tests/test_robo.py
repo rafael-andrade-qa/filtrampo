@@ -67,6 +67,15 @@ class Filtros(unittest.TestCase):
         for t in ("QA Júnior", "Estágio em QA", "Analista de Testes Jr", "Gerente de QA"):
             with self.subTest(t):
                 self.descartada("Nível", titulo=t)
+        for t in ("QA Junior/Pleno/Senior", "QA Jr/Pl"):
+            with self.subTest(t):
+                self.assertEqual(avaliar(titulo=t)["nivel"], "pleno")
+
+    def test_exclusiva_para_pcd_gera_alerta_grave(self):
+        for t, avisa in (("QA Pleno - Exclusiva PCD", True), ("QA Pleno - Vaga exclusiva p/ pessoas com deficiên", True),
+                         ("QA Pleno (também para PCD)", False)):
+            with self.subTest(t):
+                self.assertEqual(any(a["grave"] for a in avaliar(titulo=t)["avisos"]), avisa)
 
     def test_bloqueio_pega_variacoes_do_nome(self):
         for e in ("ACME Ltda.", "Norte", "Norte Seguro S.A.", "e-Exemplo", "eExemplo Tecnologia", "XYZ Digital"):
@@ -207,6 +216,14 @@ class Repetidas(unittest.TestCase):
         novas, trocas = ciclo.separar([vaga()], [antiga], CONFIG, PERFIL, {}, AGORA)
         self.assertEqual((novas, trocas[0][0], trocas[0][1]["canal"]), ([], "1", "Gupy"))
 
+    def test_site_da_empresa_vence_a_himalayas_que_vence_o_linkedin(self):
+        canais = [vaga(canal=c, link=f"https://{i}") for i, c in enumerate(("LinkedIn", "Himalayas", "Site da empresa"))]
+        novas, _ = ciclo.separar(canais, [], CONFIG, PERFIL, {}, AGORA)
+        self.assertEqual([v["canal"] for v in novas], ["Site da empresa"])
+        gravada = dict(avaliar(canal="Himalayas"), id="1")
+        for canal, trocas in (("Site da empresa", 1), ("LinkedIn", 0)):
+            self.assertEqual(len(ciclo.separar([vaga(canal=canal)], [gravada], CONFIG, PERFIL, {}, AGORA)[1]), trocas)
+
     def test_nao_mexe_no_que_ja_foi_decidido(self):
         antiga = dict(avaliar(canal="LinkedIn", descricao=""), id="1", status="enviada")
         self.assertEqual(ciclo.separar([vaga()], [antiga], CONFIG, PERFIL, {}, AGORA), ([], []))
@@ -264,6 +281,38 @@ class Fontes(unittest.TestCase):
         self.assertEqual(juntas[0], minha)
         self.assertEqual(empresas.juntar(None), empresas.PADRAO)
         self.assertTrue(all(p["tipo"] in fontes.PORTAIS for p in empresas.PADRAO))
+
+    HIMALAYAS = {"title": "QA Pleno", "companyName": "Boa", "applicationLink": "https://himalayas.app/x?utm_source=api",
+                 "locationRestrictions": ["Brazil"], "description": "<p>Testes de API</p>", "pubDate": 1798400000,
+                 "expiryDate": 1801000000, "currency": "BRL", "salaryPeriod": "monthly", "maxSalary": 9000}
+
+    def ler_himalayas(self, **campos):
+        return list(fontes.ler_himalayas({"jobs": [{**self.HIMALAYAS, **campos}]}, AGORA))
+
+    def test_himalayas(self):
+        v, = self.ler_himalayas()
+        self.assertEqual((v["empresa"], v["pais"], v["modalidade"], v["salario_max"]), ("Boa", "BR", "remoto", 9000))
+        self.assertEqual(v["link"], self.HIMALAYAS["applicationLink"])  # a API pede o link sem alteração
+        self.assertIsNone(self.ler_himalayas(salaryPeriod="annual")[0]["salario_max"])
+        self.assertEqual(self.ler_himalayas(locationRestrictions=["Portugal"])[0]["pais"], "Portugal")
+        self.assertEqual(self.ler_himalayas(expiryDate=1798000000), [])
+
+    def test_himalayas_respeita_anuncio_que_se_diz_hibrido(self):
+        v, = self.ler_himalayas(description="<p>Modelo de trabalho híbrido em Curitiba</p>")
+        self.assertEqual(avaliar(**v)["motivo"], "Não é remota")
+
+    def test_himalayas_le_todas_as_paginas_sem_repetir_e_segue_se_uma_busca_falhar(self):
+        pedidos, avisos = [], []
+
+        def obter(url):
+            pedidos.append(url)
+            if "q=tester" in url:
+                raise OSError("fora do ar")
+            pagina = url.rsplit("=", 1)[1]
+            return url, json.dumps({"limit": 20, "totalCount": 21, "jobs": [
+                {**self.HIMALAYAS, "expiryDate": None, "applicationLink": f"https://himalayas.app/{pagina}"}]})
+        self.assertEqual(len(fontes.buscar_himalayas(avisos.append, obter, 0)), 2)
+        self.assertEqual((len(pedidos), len(avisos)), (7, 1))
 
     def test_alerta_do_linkedin(self):
         html = """<style>a{}</style><a href="https://www.linkedin.com/comm/jobs/view/123?trk=x"><img></a>
@@ -400,6 +449,8 @@ class Rodada(unittest.TestCase):
 
     @staticmethod
     def obter(url):
+        if "himalayas" in url:
+            return url, json.dumps({"jobs": []})
         texto = "Contrato PJ. 100% remoto. Testes de API e testes E2E com Cypress."
         return url, json.dumps({"jobs": [{"title": "QA Sênior", "absolute_url": "https://j/1", "content": texto},
                                          {"title": "Vendedor", "absolute_url": "https://j/2", "content": "Vender."}]})

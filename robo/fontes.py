@@ -10,6 +10,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 
+from .regras import modalidade_da_vaga
 from .texto import limpar_html
 
 # O robô nunca abre páginas do LinkedIn: o contrato de usuário proíbe acesso automatizado.
@@ -101,6 +102,50 @@ def buscar_portais(portais, avisar=print, obter=baixar, pausa=1.5):
             avisar(f"  {p.get('empresa')}: não deu para ler ({erro})")
         time.sleep(pausa)
     return vagas
+
+
+# ---------- Himalayas: API pública de vagas remotas ----------
+# Condições (himalayas.app/api): usar o link sem alterar, dar crédito e não repassar a outros agregadores.
+
+_HIMALAYAS = "https://himalayas.app/jobs/api/search?q={}&country=BR&languages=pt&sort=recent&page={}"
+BUSCAS_HIMALAYAS = ("QA", "testes", "tester", "qualidade de software")
+MAXIMO_DE_PAGINAS = 8
+
+
+def ler_himalayas(dados, agora=None):
+    agora = (agora or datetime.now(timezone.utc)).timestamp()
+    for v in dados.get("jobs", []):
+        if (v.get("expiryDate") or agora) < agora:
+            continue
+        paises = v.get("locationRestrictions") or []
+        mensal_brl = v.get("currency") == "BRL" and v.get("salaryPeriod") == "monthly"
+        vaga = {
+            "titulo": v["title"], "empresa": v.get("companyName") or "", "link": v["applicationLink"], "canal": "Himalayas",
+            "pais": "BR" if not paises or "Brazil" in paises else paises[0],
+            "descricao": limpar_html(v.get("description")),
+            "salario_max": v.get("maxSalary") if mensal_brl else None,
+            "publicada_em": datetime.fromtimestamp(v["pubDate"], timezone.utc).isoformat() if v.get("pubDate") else None,
+        }
+        # o site só lista remotas, mas às vezes o próprio anúncio diz que é híbrida ou presencial
+        vaga["modalidade"] = modalidade_da_vaga(vaga) or "remoto"
+        yield dict(vaga, local="Remoto, Brasil" if vaga["modalidade"] == "remoto" else "Brasil")
+
+
+def buscar_himalayas(avisar=print, obter=baixar, pausa=1.5):
+    unicas = {}
+    for busca in BUSCAS_HIMALAYAS:
+        for pagina in range(1, MAXIMO_DE_PAGINAS + 1):
+            try:
+                dados = json.loads(obter(_HIMALAYAS.format(urllib.parse.quote(busca), pagina))[1])
+                for vaga in ler_himalayas(dados):
+                    unicas.setdefault(vaga["link"], vaga)
+            except Exception as erro:
+                avisar(f"  Himalayas ({busca}): não deu para ler ({erro})")
+                break
+            time.sleep(pausa)
+            if pagina * (dados.get("limit") or 20) >= (dados.get("totalCount") or 0):
+                break
+    return list(unicas.values())
 
 
 # ---------- Alertas por e-mail ----------
