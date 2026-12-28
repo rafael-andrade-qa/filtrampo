@@ -2,30 +2,6 @@
 // fora carregar o leitor de PDF (pdf.js), que é servido junto do app.
 // O leitor só copia o que está no arquivo; o que ele errar, a pessoa corrige na tela.
 
-// Nome -> sinônimos. O formato é o que robo/regras.py usa para comparar com as vagas.
-const HABILIDADES = {
-  "Testes de API": ["testes de api", "teste de api", "testes de apis", "api testing", "apis rest", "api rest"],
-  "Testes de contrato": ["testes de contrato", "teste de contrato", "contract testing"],
-  "Testes E2E": ["e2e", "end to end", "ponta a ponta"],
-  "Testes manuais": ["testes manuais", "teste manual", "testes funcionais", "testes exploratorios"],
-  "Automação de testes": ["automacao de testes", "testes automatizados", "automacao de teste"],
-  "Performance": ["testes de performance", "testes de carga", "teste de carga", "testes de desempenho", "teste de performance", "testes de estresse"],
-  "Acessibilidade": ["testes de acessibilidade", "acessibilidade", "wcag"],
-  "CI/CD": ["ci cd", "integracao continua", "pipelines", "esteira"],
-  "Metodologias ágeis": ["scrum", "kanban", "metodologias ageis", "agile"],
-  "IA aplicada a QA": ["inteligencia artificial", "ia generativa", "chatgpt", "claude", "copilot"],
-  "Banco de dados": ["sql", "sql server", "mysql", "postgresql", "postgres", "banco de dados", "bancos de dados"],
-  "Docker e contêineres": ["docker", "containers", "conteineres"],
-  "Cypress": ["cypress"], "Playwright": ["playwright"], "Selenium": ["selenium", "webdriver"], "Appium": ["appium"], "Robot Framework": ["robot framework"],
-  "Postman": ["postman"], "RestAssured": ["rest assured", "restassured"], "SoapUI": ["soapui", "soap ui"], "Cucumber": ["cucumber", "bdd", "gherkin"],
-  "K6": ["k6"], "JMeter": ["jmeter"], "Gatling": ["gatling"],
-  "Jenkins": ["jenkins"], "GitHub Actions": ["github actions"], "Kubernetes": ["kubernetes", "k8s"], "SonarQube": ["sonarqube", "sonar"], "Jira": ["jira"],
-  "MongoDB": ["mongodb", "mongo"], "Kafka": ["kafka"], "SAP": ["sap"],
-  "Python": ["python"], "Java": ["java"], "JavaScript": ["javascript"], "TypeScript": ["typescript"], "Ruby": ["ruby"], "C#": ["c#"],
-  "AWS": ["aws", "amazon web services"], "Azure": ["azure", "azure devops"], "GCP": ["gcp", "google cloud"],
-  "Certificação ISTQB": ["istqb", "ctfl", "bstqb"],
-};
-
 // Igual a robo/texto.py.
 export const normalizar = (t) => (t ?? "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9+#]+/g, " ").trim();
 const compacto = (t) => normalizar(t).replaceAll(" ", "");
@@ -52,10 +28,11 @@ function comprovar(sinonimos, c) {
   return { situacao: "falta", prova: "Não consta no currículo" };
 }
 
+// dicionario: nome -> sinônimos, como em areas.js. É o formato que robo/regras.py usa para comparar com as vagas.
 // O que não mudou de um currículo para o outro fica como estava, com os ajustes já feitos.
-export function atualizarHabilidades(atuais, antes, depois) {
+export function atualizarHabilidades(atuais, antes, depois, dicionario) {
   const conhecidas = new Set(atuais.flatMap((h) => [h.nome, ...(h.sinonimos ?? [])].map(normalizar)));
-  const novas = Object.entries(HABILIDADES).filter(([nome, s]) => ![nome, ...s].some((t) => conhecidas.has(normalizar(t))))
+  const novas = Object.entries(dicionario).filter(([nome, s]) => ![nome, ...s].some((t) => conhecidas.has(normalizar(t))))
     .map(([nome, sinonimos]) => ({ nome, sinonimos, ...comprovar(sinonimos, depois) }));
   return [...atuais.map((h) => {
     const sinonimos = h.sinonimos?.length ? h.sinonimos : [h.nome];

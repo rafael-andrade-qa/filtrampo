@@ -1,6 +1,6 @@
 // Guarda só os arquivos do app, para abrir sem internet. Dados do banco nunca entram no cache.
-const CACHE = "vagas-qa-v14";
-const ARQUIVOS = ["./", "index.html", "estilo.css", "app.js", "elemento.js", "dados.js", "cadastro.html", "cadastro.css", "cadastro.js", "curriculo.js", "privacidade.html", "privacidade.js", "config.js", "manifest.webmanifest", "icone-192.png", "icone.svg"];
+const CACHE = "vagas-qa-v15";
+const ARQUIVOS = ["./", "index.html", "estilo.css", "app.js", "elemento.js", "dados.js", "cadastro.html", "cadastro.css", "cadastro.js", "curriculo.js", "areas.js", "privacidade.html", "privacidade.js", "config.js", "manifest.webmanifest", "icone-192.png", "icone.svg"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS.map((a) => new Request(a, { cache: "reload" })))).then(() => self.skipWaiting()));

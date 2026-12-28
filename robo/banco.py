@@ -5,7 +5,7 @@ import urllib.parse
 import urllib.request
 
 CAMPOS = ("chave", "titulo", "empresa", "link", "canal", "local", "nivel", "contrato", "salario_max",
-          "nota", "preliminar", "motivo", "requisitos", "avisos", "status", "descricao", "publicada_em")
+          "nota", "preliminar", "motivo", "requisitos", "avisos", "status", "descricao", "publicada_em", "modalidade", "internacional")
 
 
 class ErroBanco(Exception):

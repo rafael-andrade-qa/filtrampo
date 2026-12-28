@@ -1,6 +1,6 @@
 # Filtrampo
 
-Busca vagas de QA, aplica regras eliminatórias, dá uma nota com justificativa e mostra tudo em um app de celular para aprovação.
+Busca vagas em 18 áreas, aplica regras eliminatórias, dá uma nota com justificativa e mostra tudo em um app de celular para aprovação.
 
 ```
 robô (seu computador) ──> Supabase (banco com login) <── app (GitHub Pages)
@@ -32,7 +32,7 @@ python -m robo testar
 ## 2. Banco (Supabase)
 
 1. Crie um projeto em supabase.com.
-2. No **SQL Editor**, rode, nesta ordem, `esquema.sql`, `cadastro.sql`, `excluir_conta.sql` e `aceites.sql`, da pasta `supabase`. Os arquivos `testar_*.sql` conferem a exclusão e o aceite com contas fictícias e desfazem tudo no fim.
+2. No **SQL Editor**, rode, nesta ordem, `esquema.sql`, `cadastro.sql`, `excluir_conta.sql`, `aceites.sql` e `areas.sql`, da pasta `supabase`. Os arquivos `testar_*.sql` conferem a exclusão e o aceite com contas fictícias e desfazem tudo no fim.
 3. Em **Authentication**, crie o seu usuário (e-mail e senha) e **desative novos cadastros**.
 4. Nas chaves de API do projeto, copie a URL e a chave **pública** (publishable ou anon). Nunca use a chave secreta.
 5. Preencha `docs/config.js` com a URL e a chave pública.
@@ -42,7 +42,7 @@ Depois: `python -m robo rodar`.
 
 ### Cadastro
 
-`python -m robo cadastro` leva uma única vez as regras de `config.json`, `perfil.json` e `curriculo.json` para o banco. A partir daí vale o cadastro do banco, que se muda na tela **Perfil** do app: nível, nomes de cargo, modelo, cidade, contrato, piso, inglês, empresas bloqueadas e vagas afirmativas. Mudar o bloqueio só no `config.json` deixa de ter efeito.
+`python -m robo cadastro` leva uma única vez as regras de `config.json`, `perfil.json` e `curriculo.json` para o banco. A partir daí vale o cadastro do banco, que se muda na tela **Perfil** do app: área, nomes de vaga, nível, vagas só no Brasil ou também fora, modelo, cidade, contrato, piso, inglês, empresas bloqueadas e vagas afirmativas. Mudar o bloqueio só no `config.json` deixa de ter efeito.
 
 A escolha de vagas afirmativas pode revelar um dado sensível. Ela fica em uma tabela separada, só com autorização, e apagar a resposta remove a linha.
 
@@ -80,7 +80,7 @@ O robô usa um login próprio, que não lê nem altera nenhuma tabela. Ele só c
 
 O registro do servidor mostra só quantidades, sem dados de pessoas. Alertas por e-mail e PDFs de currículo não rodam no servidor.
 
-Cada cargo é uma entrada em `CARGOS` (`robo/cadastro.py`), com sinônimos, contexto e buscas próprias. Cargo sem entrada usa os nomes que a pessoa escreveu.
+Cada área é uma entrada em `docs/areas.js`, com nomes, contexto, buscas, fontes e habilidades próprias. Em "Outra área", valem os nomes que a pessoa escreveu. A pesquisa que levou às áreas e aos sites está em [AREAS.md](AREAS.md).
 
 ## Currículo por vaga
 
@@ -92,9 +92,13 @@ O que a vaga pede vem primeiro. O robô só reordena e omite trechos do original
 
 | Fonte | Como entra |
 |---|---|
-| Himalayas (vagas remotas de várias empresas) | API pública, só vagas em português abertas ao Brasil; as encerradas saem do app na busca seguinte |
+| Himalayas (vagas remotas de várias empresas) | API pública; em português, ou em qualquer língua se alguém quiser vagas de fora |
+| Jobicy (vagas remotas) | API pública, no máximo uma leitura por hora |
+| Comunidades brasileiras no GitHub (TI, dados e design) | API oficial, anúncios de até 60 dias |
 | Sites de carreira em Lever, Greenhouse e Ashby | API pública |
 | LinkedIn | Alerta por e-mail |
+
+Vaga encerrada na Himalayas, na Jobicy ou no GitHub sai do app na busca seguinte.
 
 InfoJobs, Trampos, Coodesh e Remotar proíbem robôs nos termos de uso, então o robô não os acessa. Vale o mesmo cuidado para qualquer site novo: conferir os termos e o `robots.txt` antes.
 
@@ -104,6 +108,6 @@ O robô já consulta as empresas de `robo/empresas.py`; o bloqueio do `config.js
 
 ## Regras de avaliação
 
-Descarta: empresa bloqueada, vaga fora do Brasil, vaga repetida, salário informado abaixo do piso e o que não combina com o cadastro (nível, modelo, cidade, contrato, inglês e vaga afirmativa de grupo que a pessoa não marcou, que o app nem mostra). Sem cadastro, vale: Pleno ou Sênior, remota, PJ ou CLT, sem inglês. Quando o cadastro muda, as descartadas são reavaliadas.
+Descarta: empresa bloqueada, vaga só para quem mora em outro país, vaga de fora que aceita o Brasil (se a pessoa quer só as daqui), vaga repetida, salário informado abaixo do piso e o que não combina com o cadastro (nível, modelo, cidade, contrato, inglês e vaga afirmativa de grupo que a pessoa não marcou, que o app nem mostra). Sem cadastro, vale: Pleno ou Sênior, remota, PJ ou CLT, sem inglês. Quando o cadastro muda, as descartadas são reavaliadas.
 
 Nota: `1 + 3 × cobertura dos requisitos`, mais 0,4 se for PJ, 0,3 se o nível estiver claro e 0,3 se tiver menos de 24 h. Requisito comprovado em um cargo vale 1; só citado na lista de ferramentas, 0,6; desejável pesa metade. Perde 1 ponto a vaga que cita uma cidade e não diz se é remota; alertas sem descrição ficam de fora desse desconto.

@@ -1,5 +1,5 @@
 import { dados, PrecisaEntrar } from "./dados.js";
-import { avisar, h, icone, menu, paginar, porta, quantosCabem, redondo, simbolo } from "./elemento.js";
+import { abrirFolha, avisar, fecharFolha, h, icone, menu, paginar, porta, quantosCabem, redesenharFolha, redondo, simbolo } from "./elemento.js";
 
 const ETAPAS = { aprovada: "Para enviar", enviada: "Enviada", em_analise: "Em análise", entrevista: "Entrevista", proposta: "Proposta", encerrada: "Encerrada", descartada: "Descartada" };
 const SITUACOES = { atende: ["feito", "Atende"], parcial: ["parcial", "Parcial"], falta: ["tirar", "Falta"] };
@@ -8,18 +8,23 @@ const app = document.getElementById("app");
 const est = { tela: "hoje", aba: "hoje", etapa: null, vagaId: null, paginas: {}, cabem: Infinity, medida: null, desmarcadas: new Set(), marcadas: new Set(), d: null, ocupado: false };
 
 // O que a lista mostra. "Avisos" são só os sérios (empresa bloqueada citada, modelo não informado): quase toda vaga omite o salário.
-const PADRAO = { nota: 3, avisos: false, descartadas: false };
+const PADRAO = { nota: 3, avisos: false, descartadas: false, contrato: "", modelo: "", pais: "", origem: "" };
 const CHAVE_FILTRO = "vagas-qa-filtro";
 est.filtro = { ...PADRAO };
 try {
   const salvo = JSON.parse(localStorage.getItem(CHAVE_FILTRO));
-  if (salvo) est.filtro = { nota: [0, 3, 4].includes(salvo.nota) ? salvo.nota : 3, avisos: salvo.avisos === true, descartadas: salvo.descartadas === true };
+  if (salvo) est.filtro = { nota: [0, 3, 4].includes(salvo.nota) ? salvo.nota : 3, avisos: salvo.avisos === true, descartadas: salvo.descartadas === true,
+    ...Object.fromEntries(["contrato", "modelo", "pais", "origem"].map((k) => [k, typeof salvo[k] === "string" ? salvo[k] : ""])) };
 } catch { /* sem armazenamento: vale o padrão */ }
 const noPadrao = () => Object.keys(PADRAO).every((k) => est.filtro[k] === PADRAO[k]);
 const notaBaixa = (v) => v.status === "descartada" && /^Nota /.test(v.motivo ?? "");
 // Empresa bloqueada e vaga repetida nunca entram na lista, com filtro nenhum.
 const listavel = (v) => v.status === "nova" || (v.status === "descartada" && !/^(Empresa bloqueada|Parece a mesma vaga)/.test(v.motivo ?? ""));
+const paisDe = (v) => v.internacional ? "fora" : "brasil";
+const combina = (v, f = est.filtro) => (!f.contrato || (v.contrato ?? "").split("/").includes(f.contrato)) && (!f.modelo || v.modalidade === f.modelo)
+  && (!f.pais || paisDe(v) === f.pais) && (!f.origem || v.canal === f.origem);
 function passa(v) {
+  if (!combina(v)) return false;
   if (v.status === "descartada" && !notaBaixa(v)) return est.filtro.descartadas;
   return (v.nota ?? 0) >= est.filtro.nota && (est.filtro.avisos || !grave(v));
 }
@@ -28,7 +33,8 @@ function filtrar(campos, foco) {
   try { localStorage.setItem(CHAVE_FILTRO, JSON.stringify(est.filtro)); } catch { /* vale só agora */ }
   est.paginas.novas = 0;
   desenhar();
-  app.querySelector(`[data-foco="${foco}"]`)?.focus({ preventScroll: true });
+  redesenharFolha();
+  document.querySelector(`[data-foco="${foco}"]`)?.focus({ preventScroll: true });
 }
 
 const br = (iso, op) => new Intl.DateTimeFormat("pt-BR", op).format(new Date(iso));
@@ -104,19 +110,28 @@ function enviei(v) {
 const botaoAbrir = (v) => { const url = linkSeguro(v.link); return url && redondo("abrir", `Abrir anúncio: ${v.titulo}`, { href: url, target: "_blank", rel: "noopener noreferrer" }); };
 const comIcone = (nome, texto, classe = "") => h("span", { class: `com-icone ${classe}` }, icone(nome), h("span", {}, texto));
 
-// O botão diz o filtro em uso; tocar nele abre as opções ali mesmo.
-function filtro(fora) {
-  const f = est.filtro;
-  const opcao = (nome, ligada, campos) => h("button", { type: "button", class: "etapa", "aria-pressed": String(ligada), "data-foco": `f-${nome}`, onclick: () => filtrar(campos, `f-${nome}`) }, nome);
-  return {
-    botao: h("button", { type: "button", class: "filtro", "aria-expanded": String(Boolean(est.filtrando)), "data-foco": "filtro", onclick: () => {
-      est.filtrando = !est.filtrando; desenhar(); app.querySelector('[data-foco="filtro"]')?.focus({ preventScroll: true });
-    } }, icone("filtro"), h("span", { class: "uma" }, [f.nota ? `Nota ${f.nota}+` : "Todas as notas", !f.avisos && "sem avisos", f.descartadas && "descartadas"].filter(Boolean).join(" · "))),
-    opcoes: est.filtrando ? h("div", { class: "papel filtros", role: "group", "aria-label": "Filtro da lista" },
-      h("span", {}, "Nota"), h("div", { class: "etapas" }, [[0, "Todas"], [3, "3+"], [4, "4+"]].map(([n, nome]) => opcao(nome, f.nota === n, { nota: n }))),
-      h("span", {}, "Incluir"), h("div", { class: "etapas" }, opcao("Com avisos", f.avisos, { avisos: !f.avisos }), opcao("Descartadas", f.descartadas, { descartadas: !f.descartadas })),
-      fora || !noPadrao() ? [h("span", { class: "suave" }, fora ? plural(fora, "de fora", "de fora") : ""), noPadrao() ? h("span") : h("button", { type: "button", class: "limpar", onclick: () => filtrar(PADRAO, "filtro") }, "Voltar ao padrão")] : null) : null,
+// Conteúdo do pop-up do filtro. Só oferece o que existe na lista.
+const foraDoFiltro = (lista) => lista.filter((v) => !passa(v) && (v.status === "nova" || notaBaixa(v)));
+const MODELOS = { remoto: "Remoto", hibrido: "Híbrido", presencial: "Presencial" };
+function opcoesDoFiltro() {
+  const f = est.filtro, lista = est.d.vagas.filter(listavel), mostradas = lista.filter(passa).length, fora = foraDoFiltro(lista).length;
+  const opcao = (foco, nome, ligada, campos) => h("button", { type: "button", class: "etapa", "aria-pressed": String(ligada), "data-foco": foco, onclick: () => filtrar(campos, foco) }, nome);
+  const grupo = (nome, botoes) => [h("span", {}, nome), h("div", { class: "etapas", role: "group", "aria-label": nome }, botoes)];
+  // com um valor só na lista, não há o que filtrar
+  const valores = (nome, chave, achados, nomes = {}) => {
+    const itens = [...new Set([...achados, f[chave]])].filter(Boolean).sort();
+    return itens.length > 1 || f[chave] ? grupo(nome, ["", ...itens].map((v) => opcao(`f-${chave}-${v}`, v ? nomes[v] ?? v : "Todos", f[chave] === v, { [chave]: v }))) : null;
   };
+  return [h("div", { class: "filtros" },
+    grupo("Nota", [[0, "Todas"], [3, "3+"], [4, "4+"]].map(([n, nome]) => opcao(`f-nota-${n}`, nome, f.nota === n, { nota: n }))),
+    grupo("Incluir", [opcao("f-avisos", "Com avisos", f.avisos, { avisos: !f.avisos }), opcao("f-descartadas", "Descartadas", f.descartadas, { descartadas: !f.descartadas })]),
+    valores("Contrato", "contrato", lista.flatMap((v) => (v.contrato ?? "").split("/"))),
+    valores("Modelo", "modelo", lista.map((v) => v.modalidade), MODELOS),
+    valores("Onde", "pais", lista.map(paisDe), { brasil: "Brasil", fora: "Fora" }),
+    valores("Site", "origem", lista.map((v) => v.canal))),
+  fora ? h("div", { class: "suave" }, plural(fora, "vaga fica de fora.", "vagas ficam de fora.")) : null,
+  h("div", { class: `acoes${noPadrao() ? " unica" : ""}` }, noPadrao() ? null : h("button", { type: "button", class: "btn neutro grande", onclick: () => filtrar(PADRAO, "f-nota-3") }, "Padrão"),
+    h("button", { type: "button", class: "btn cheio grande", onclick: fecharFolha }, mostradas ? `Ver ${plural(mostradas, "vaga", "vagas")}` : "Fechar"))];
 }
 
 // Cada vaga volta ao estado em que estava: a lista pode misturar novas e descartadas.
@@ -133,8 +148,7 @@ function telaHoje() {
   const { vagas, robo } = est.d;
   const listaveis = vagas.filter(listavel);
   const novas = listaveis.filter(passa).sort((a, b) => (b.nota ?? -1) - (a.nota ?? -1));
-  const fora = listaveis.filter((v) => !passa(v) && (v.status === "nova" || notaBaixa(v))).length;
-  const { botao: botaoFiltro, opcoes } = filtro(fora);
+  const fora = foraDoFiltro(listaveis).length;
   const proxima = vagas.filter((v) => v.status === "entrevista" && v.compromisso_em && new Date(v.compromisso_em) > Date.now() - 3600e3)
     .sort((a, b) => a.compromisso_em.localeCompare(b.compromisso_em))[0];
   const prontas = emPaginas("prontas", vagas.filter((v) => v.status === "aprovada"), 3);
@@ -159,8 +173,8 @@ function telaHoje() {
           h("button", { class: "texto", onclick: () => abrir(v) }, h("span", { class: "forte uma" }, v.titulo), h("span", { class: "suave uma" }, linhaMeta(v))),
           botaoAbrir(v), redondo("feito", `Já enviei: ${v.titulo}`, { onclick: () => enviei(v) }))))) : null,
       h("section", {},
-        h("div", { class: "cabeca lado" }, h("h2", {}, novas.length ? `Para aprovar · ${novas.length}` : "Para aprovar"), botaoFiltro),
-        opcoes,
+        h("div", { class: "cabeca lado" }, h("h2", {}, novas.length ? `Para aprovar · ${novas.length}` : "Para aprovar"), redondo("filtro", noPadrao() ? "Filtrar vagas" : "Filtrar vagas, filtro alterado",
+          { class: `redondo filtro${noPadrao() ? "" : " mudou"}`, "aria-haspopup": "dialog", "data-foco": "filtro", onclick: () => abrirFolha("Filtrar vagas", opcoesDoFiltro) })),
         h("div", { class: "papel" }, fatia.length ? fatia.map((v) => {
           const linha = h("div", { "data-lista": "", class: `vaga${selecionada(v) ? "" : " fora"}` },
             h("label", { class: "marca" }, h("input", { type: "checkbox", checked: selecionada(v), "aria-label": `Incluir ${v.titulo}, ${nomeEmpresa(v)}`, onchange: () => {
@@ -261,8 +275,7 @@ function telaPipeline() {
   const descartadas = est.etapa === "descartada";
   const detalhe = (v) => !descartadas && [v.proximo, v.compromisso_em && diaHora(v.compromisso_em)].filter(Boolean).join(" · ");
   return [
-    h("header", {}, simbolo(), h("div", { class: "texto" }, h("h1", {}, "Candidaturas"), dados.exemplo ? h("div", { class: "suave" }, "Dados de exemplo") : null),
-      dados.exemplo ? null : redondo("sair", "Sair da conta", { onclick: () => { dados.sair(); telaEntrar(); } })),
+    h("header", {}, simbolo(), h("div", { class: "texto" }, h("h1", {}, "Candidaturas"), dados.exemplo ? h("div", { class: "suave" }, "Dados de exemplo") : null)),
     h("main", {},
       h("div", { class: "etapas" }, Object.entries(ETAPAS).map(([k, nome]) =>
         h("button", { class: `etapa${conta(k) ? "" : " vazia"}`, "aria-pressed": String(k === est.etapa), "data-foco": k, onclick: () => {
@@ -315,7 +328,7 @@ const AJUSTE = { hoje: [3, 0], vaga: [4, 0], pipeline: [3, 50] };
 function desenhar() {
   if (est.tela === "vaga" && !est.d.vagas.some((v) => v.id === est.vagaId)) recuar();
   const { clientHeight, clientWidth } = document.documentElement;
-  const chave = [est.tela, est.vagaId, est.etapa, clientHeight, clientWidth, est.filtrando, ...Object.values(est.filtro)].join();
+  const chave = [est.tela, est.vagaId, est.etapa, clientHeight, clientWidth, ...Object.values(est.filtro)].join();
   if (est.medida?.chave !== chave || est.medida.d !== est.d) {
     est.cabem = Infinity;
     mostrar();

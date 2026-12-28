@@ -77,6 +77,18 @@ def esta_em_ingles(texto):
     return ingles > portugues
 
 
+_ESPANHOL = {"el", "los", "las", "con", "y", "una", "del", "en", "nuestro", "nuestra", "trabajo", "al", "su"}
+
+
+def idioma(texto):
+    """'pt', 'en', 'es' ou None se o texto for curto demais para saber."""
+    palavras = normalizar(texto).split()
+    if len(palavras) < 30:
+        return None
+    contas = {"pt": _PORTUGUES - {"de", "que", "e"}, "en": _INGLES, "es": _ESPANHOL}
+    return max(contas, key=lambda i: sum(p in contas[i] for p in palavras))
+
+
 _VALOR = re.compile(
     r"R\$\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{2}))?\s*(k\b|mil\b)?\s*(/\s*h\b|/\s*hora|por hora|a hora)?",
     re.I,

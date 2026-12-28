@@ -1,28 +1,29 @@
 // Cadastro. Quem já entrou no app edita o próprio, guardado no banco.
 // Quem não entrou cria a conta, se o cadastro estiver aberto. Fechado, vê uma demonstração: nada é enviado.
 import { dados, PrecisaEntrar } from "./dados.js";
-import { avisar, comBolinha, h, icone, menu, paginar, porta, quantosCabem, redondo, simbolo } from "./elemento.js";
+import { abrirFolha, avisar, comBolinha, fecharFolha, h, icone, menu, paginar, porta, quantosCabem, redesenharFolha, redondo, simbolo } from "./elemento.js";
 import { atualizarHabilidades, lerPdf, vazio } from "./curriculo.js";
+import base from "./areas.js";
 
 const app = document.getElementById("app");
 const real = dados.entrou;
 let guiado = true; // passo a passo do primeiro cadastro; depois, cada mudança é salva sozinha
 
-// Um cargo por entrada; os termos vêm marcados e a pessoa ajusta. Os nomes são os de robo/cadastro.py.
-const CARGOS = {
-  "QA / Testes de software": {
-    direto: ["QA", "Tester", "Testador", "Analista de testes", "SDET", "Engenheiro de testes", "Automação de testes", "Qualidade de software"],
-    contexto: ["Analista de qualidade", "Engenheiro de qualidade"],
-  },
-};
-const cargo = Object.keys(CARGOS)[0];
-const { direto, contexto } = CARGOS[cargo];
+// Os nomes da área vêm marcados e a pessoa ajusta. Em "Outra área", ela escreve os próprios.
+const OUTRA = "Outra área";
+const direto = () => Object.keys(base.areas[r.cargo]?.diretos ?? {});
+const contexto = () => Object.keys(base.areas[r.cargo]?.com_contexto ?? {});
+function dicionario() {
+  const area = base.areas[r.cargo] ?? { pacotes: ["escritorio"] };
+  return Object.assign({}, ...(area.pacotes ?? []).map((p) => base.pacotes[p]), area.habilidades);
+}
 
 // Código no banco -> texto na tela.
 const NIVEIS = { estagio: "Estágio", junior: "Júnior", pleno: "Pleno", senior: "Sênior" };
 const MODELOS = { remoto: "Remoto", hibrido: "Híbrido", presencial: "Presencial" };
 const CONTRATOS = { PJ: "PJ", CLT: "CLT" };
 const INGLES = { nao: "Sem inglês", le: "Leio e escrevo", conversa: "Converso" };
+const ONDE = { brasil: "Só no Brasil", fora: "Também fora" };
 const GRUPOS = { negras: "Pessoas negras (pretas e pardas)", indigenas: "Pessoas indígenas", pcd: "Pessoas com deficiência (PCD)", mulheres: "Mulheres", lgbt: "Pessoas LGBTQIA+", "50mais": "Pessoas 50+" };
 
 const EXEMPLO = {
@@ -35,7 +36,7 @@ const EXEMPLO = {
 const r = {
   email: "fulano@example.com", senha: "senha-de-exemplo", termos: false,
   curriculo: null, habilidades: [], rascunho: false, // rascunho: PDF lido e ainda não confirmado
-  niveis: new Set(["pleno"]), nomes: new Set([...direto, ...contexto]), proprios: [],
+  niveis: new Set(["pleno"]), cargo: "", nomes: new Set(), proprios: [], onde: "brasil",
   modelos: new Set(["remoto"]), cidade: "", contratos: new Set(["PJ", "CLT"]), pisos: {}, ingles: "nao",
   bloqueio: [], grupos: new Set(), consentimento: false,
 };
@@ -125,7 +126,7 @@ const porLinha = (t) => t.split("\n").map((l) => l.trim()).filter(Boolean);
 
 function reavaliar() {
   mexeu = true;
-  r.habilidades = atualizarHabilidades(r.habilidades, avaliado, r.curriculo);
+  r.habilidades = atualizarHabilidades(r.habilidades, avaliado, r.curriculo, dicionario());
   avaliado = structuredClone(r.curriculo);
 }
 function usarCurriculo(novo, texto) {
@@ -235,6 +236,28 @@ function conferirCurriculo() {
   return r.rascunho && "Confira e toque em Usar este currículo.";
 }
 
+const areas = () => escolha("Toque na que combina com você", "radio", iguais([...Object.keys(base.areas), OUTRA]), (v) => v === r.cargo, trocarArea);
+const nomesDaVaga = () => [
+  direto().length > 0 && varias("Desmarque os que não servem", iguais([...direto(), ...r.proprios]), r.nomes, true),
+  !direto().length && r.proprios.length > 0 && varias("Seus nomes", iguais(r.proprios), r.nomes, true),
+  contexto().length > 0 && varias("Só se o anúncio falar da área", iguais(contexto()), r.nomes, true),
+  acrescentar("Outro nome", (t) => {
+    const achado = [...direto(), ...contexto(), ...r.proprios].find((x) => igual(x, t));
+    if (!achado) r.proprios.push(t);
+    r.nomes.add(achado ?? t);
+  }),
+];
+// Troca os nomes pelos da área nova. O que o currículo comprova fica; o que faltava na área antiga sai da conta.
+function trocarArea(area) {
+  const { cargo, nomes, proprios, habilidades } = r;
+  Object.assign(r, { cargo: area, proprios: [] });
+  r.nomes = new Set([...direto(), ...contexto()]);
+  if (r.curriculo) r.habilidades = atualizarHabilidades(habilidades.filter((x) => x.situacao !== "falta" || x.desligada), avaliado, r.curriculo, dicionario());
+  fecharFolha();
+  desenhar();
+  if (cargo) avisar("Área trocada", () => { Object.assign(r, { cargo, nomes, proprios, habilidades }); desenhar(); });
+}
+
 const linkPrivacidade = () => h("a", { class: "simples", href: "privacidade.html" }, icone("cadeado"), "Privacidade");
 
 const PASSOS = [
@@ -249,37 +272,34 @@ const PASSOS = [
       : !r.termos && "Marque que leu a política para continuar.",
     resumo: () => r.email.trim() },
 
+  { nome: "Área", icone: "busca", titulo: "O que você procura", ajuda: "Define quais vagas a busca traz.",
+    corpo: () => [
+      h("div", { class: "papel" }, item("Área", "busca", r.cargo || "Toque para escolher", () => abrirFolha("Sua área", areas)),
+        r.cargo && item("Nomes nos anúncios", "hoje", r.nomes.size ? `${r.nomes.size} ${r.nomes.size === 1 ? "marcado" : "marcados"}` : "Escreva pelo menos um", () => abrirFolha("Nomes nos anúncios", nomesDaVaga))),
+      varias("Nível", Object.entries(NIVEIS), r.niveis),
+    ],
+    conferir: () => !r.cargo ? "Escolha sua área." : !r.nomes.size ? "Inclua ou marque pelo menos um nome de vaga." : r.nomes.size > 60 ? "Use até 60 nomes." : !r.niveis.size && "Escolha pelo menos um nível.",
+    campos: () => ({ cargo: r.cargo, niveis: emOrdem(NIVEIS, r.niveis), termos: [...r.nomes] }),
+    resumo: () => r.cargo ? `${r.cargo} · ${separar(nomesDe(NIVEIS, r.niveis))}` : "Não escolhida" },
+
   { nome: "Currículo", icone: "curriculo", titulo: "Seu currículo", ajuda: "Define a nota das vagas e o PDF de cada candidatura.",
     corpo: telaDoCurriculo, conferir: conferirCurriculo, campos: () => ({ curriculo: r.curriculo, habilidades: r.habilidades }),
     resumo: () => r.curriculo ? `${ativas().length} ${ativas().length === 1 ? "habilidade" : "habilidades"}` : "Não enviado" },
 
-  { nome: "Cargo", icone: "busca", titulo: "Cargo que você procura", ajuda: cargo,
-    corpo: () => [
-      varias("Nível", Object.entries(NIVEIS), r.niveis),
-      varias("Como aparece nos anúncios", iguais([...direto, ...r.proprios]), r.nomes),
-      acrescentar("Outro nome", (t) => {
-        const achado = [...direto, ...contexto, ...r.proprios].find((x) => igual(x, t));
-        if (!achado) r.proprios.push(t);
-        r.nomes.add(achado ?? t);
-      }),
-      varias("Só se o anúncio falar de software", iguais(contexto), r.nomes),
-    ],
-    conferir: () => !r.niveis.size ? "Escolha pelo menos um nível." : !r.nomes.size ? "Deixe pelo menos um nome marcado." : r.nomes.size > 60 && "Use até 60 nomes.",
-    campos: () => ({ cargo, niveis: emOrdem(NIVEIS, r.niveis), termos: [...r.nomes] }),
-    resumo: () => `${separar(nomesDe(NIVEIS, r.niveis))} · ${r.nomes.size} ${r.nomes.size === 1 ? "nome" : "nomes"}` },
-
   { nome: "Condições", icone: "condicoes", titulo: "Suas condições", ajuda: "Vaga fora disso é descartada, com o motivo.",
     corpo: () => [
+      escolha("Vagas", "radio", Object.entries(ONDE), (v) => v === r.onde, (v, _, texto) => { r.onde = v; desenhar(texto); }),
+      r.onde === "fora" && h("p", { class: "suave" }, `Só entram as que aceitam quem mora no Brasil.${r.ingles === "nao" ? " Quase todas pedem inglês." : ""}`),
       varias("Modelo de trabalho", Object.entries(MODELOS), r.modelos, true),
       precisaCidade() && campo("Sua cidade", { value: r.cidade, placeholder: "Curitiba, PR", maxlength: "80" }, (v) => { r.cidade = v; }),
       varias("Contrato", Object.entries(CONTRATOS), r.contratos, true),
       tabelaDePisos(),
-      escolha("Inglês", "radio", Object.entries(INGLES), (v) => v === r.ingles, (v) => { r.ingles = v; }),
+      escolha("Inglês", "radio", Object.entries(INGLES), (v) => v === r.ingles, (v, _, texto) => { r.ingles = v; desenhar(texto); }),
     ],
     conferir: () => !r.modelos.size ? "Escolha pelo menos um modelo." : precisaCidade() && !/[a-z]/i.test(r.cidade) ? "Informe sua cidade."
       : !r.contratos.size ? "Escolha pelo menos um contrato." : Object.values(r.pisos).some((p) => Object.values(p).some((x) => x < 0)) && "O salário não pode ser negativo.",
-    campos: () => ({ modelos: emOrdem(MODELOS, r.modelos), cidade: precisaCidade() ? r.cidade.trim() : null, contratos: emOrdem(CONTRATOS, r.contratos), pisos: r.pisos, ingles: r.ingles }),
-    resumo: () => [separar(nomesDe(MODELOS, r.modelos)), precisaCidade() && r.cidade.trim(), separar(nomesDe(CONTRATOS, r.contratos)), INGLES[r.ingles]].filter(Boolean).join(" · ") },
+    campos: () => ({ modelos: emOrdem(MODELOS, r.modelos), cidade: precisaCidade() ? r.cidade.trim() : null, contratos: emOrdem(CONTRATOS, r.contratos), pisos: r.pisos, ingles: r.ingles, onde: r.onde }),
+    resumo: () => [separar(nomesDe(MODELOS, r.modelos)), precisaCidade() && r.cidade.trim(), separar(nomesDe(CONTRATOS, r.contratos)), INGLES[r.ingles], r.onde === "fora" && "Brasil e fora"].filter(Boolean).join(" · ") },
 
   { nome: "Empresas bloqueadas", icone: "bloqueio", titulo: "Empresas que você não quer", ajuda: "Vagas delas nunca aparecem.",
     corpo: empresas, conferir: () => false, campos: () => ({ bloqueio: r.bloqueio }),
@@ -306,10 +326,10 @@ function preencher({ linha, grupos }) {
   r.consentimento = grupos.length > 0;
   if (!linha) return;
   Object.assign(r, { curriculo: linha.curriculo, habilidades: linha.habilidades, cidade: linha.cidade ?? "", pisos: linha.pisos, ingles: linha.ingles, bloqueio: linha.bloqueio,
-    niveis: new Set(linha.niveis), modelos: new Set(linha.modelos), contratos: new Set(linha.contratos), nomes: new Set(linha.termos) });
+    cargo: linha.cargo, onde: linha.onde ?? "brasil", niveis: new Set(linha.niveis), modelos: new Set(linha.modelos), contratos: new Set(linha.contratos), nomes: new Set(linha.termos) });
   if (r.curriculo) r.curriculo = { ...vazio(), ...r.curriculo };
   avaliado = structuredClone(r.curriculo);
-  r.proprios = linha.termos.filter((t) => !direto.includes(t) && !contexto.includes(t));
+  r.proprios = linha.termos.filter((t) => !direto().includes(t) && !contexto().includes(t));
 }
 
 // ---- Salvar sozinho. Só vai ao banco o que mudou e está válido; o resto espera a pessoa completar.
@@ -374,7 +394,7 @@ function fecharPasso() {
   mexeu = false;
 }
 // Sai para outra aba do app sem perder nada calado: o que falta é dito uma vez, e o segundo toque sai.
-async function sair(href) {
+async function sair(href, antes) {
   fecharPasso();
   const i = primeiroProblema(), salvou = await guardar();
   if (!insistiu && (i >= 0 || !salvou)) {
@@ -382,6 +402,7 @@ async function sair(href) {
     insistiu = true;
     return;
   }
+  antes?.();
   location.href = href;
 }
 const barra = () => menu("pessoa", (aba, href) => { if (aba !== "pessoa") sair(href); else if (passo !== RESUMO) ir(RESUMO); return true; }, semResposta() > 0 || !r.curriculo);
@@ -410,14 +431,15 @@ function experiencia() {
   ];
 }
 
-const item = (nome, figura, situacaoDele, destino, falta) => h("button", { type: "button", class: "linha lado abre", "aria-label": `Mudar ${nome}: ${situacaoDele}`, onclick: () => ir(destino) },
+const item = (nome, figura, situacaoDele, destino, falta) => h("button", { type: "button", class: "linha lado abre", "aria-label": `Mudar ${nome}: ${situacaoDele}`, onclick: () => typeof destino === "function" ? destino() : ir(destino) },
   h("span", { class: "item" }, comBolinha(icone(figura), falta), h("span", {}, h("span", { class: "suave" }, nome), h("span", {}, situacaoDele))), icone("editar"));
 
 function resumo() {
   const i = guiado ? -1 : primeiroProblema();
   erro = h("div", { class: "alerta", role: "status" }, i >= 0 ? `${PASSOS[i].nome}: ${problemaDe(i)}` : "");
   return [
-    h("header", {}, h("div", { class: "titulo" }, real ? simbolo() : redondo("voltar", "Voltar", { onclick: () => ir(RESUMO - 1) }), h("h1", { tabindex: "-1" }, real ? "Perfil" : "Tudo certo?"), indicador())),
+    h("header", {}, h("div", { class: "titulo" }, real ? simbolo() : redondo("voltar", "Voltar", { onclick: () => ir(RESUMO - 1) }), h("h1", { tabindex: "-1" }, real ? "Perfil" : "Tudo certo?"), indicador(),
+      real && redondo("sair", "Sair da conta", { onclick: () => sair("./", () => dados.sair()) }))),
     h("main", {}, h("div", { class: "papel" },
       perguntas.length ? item("Anos de experiência", "pergunta", faltam(), RESPOSTAS, semResposta() > 0) : null,
       PASSOS.slice(primeiro).map((p, i) => item(p.nome, p.icone, p.resumo(), i + primeiro, real && p.nome === "Currículo" && !r.curriculo))), erro,
@@ -520,14 +542,15 @@ function desenhar(foco) {
   mostrar();
   const linhas = app.querySelectorAll("[data-lista]");
   if (linhas.length) { cabem = quantosCabem(linhas, 3, 60); mostrar(); }
+  redesenharFolha();
   agendar();
   if (!foco) return;
-  const alvo = [...app.querySelectorAll("[data-foco]")].find((e) => e.dataset.foco === foco)
-    ?? [...app.querySelectorAll(".opcao")].find((e) => e.textContent === foco)?.querySelector("input");
+  const alvo = [...document.querySelectorAll("[data-foco]")].find((e) => e.dataset.foco === foco)
+    ?? [...document.querySelectorAll(".opcao")].find((e) => e.textContent === foco)?.querySelector("input");
   alvo?.focus({ preventScroll: true });
 }
 
-for (const evento of ["input", "change"]) app.addEventListener(evento, agendar);
+for (const evento of ["input", "change"]) document.addEventListener(evento, agendar);
 addEventListener("online", () => { if (real && !guiado) guardar(); });
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden || !real || guiado) return;

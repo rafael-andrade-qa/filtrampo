@@ -1,45 +1,43 @@
 """O cadastro da pessoa: nomes de cargo, e a troca entre arquivos privados, banco e regras."""
+import json
 import re
+from pathlib import Path
 
 from .texto import normalizar
 
 _NADA = re.compile(r"(?!)")
 
-# Tudo o que depende do cargo fica aqui. Para atender outra área, acrescente uma entrada (e a mesma em docs/cadastro.js).
+# Tudo o que depende da área está em docs/areas.js, que o app também usa.
 CARGO_PADRAO = "QA / Testes de software"
-CARGOS = {
-    CARGO_PADRAO: {
-        "nome": "QA de software",
-        # nome mostrado no app -> variações aceitas no título (texto já normalizado)
-        "diretos": {
-            "QA": "qa|quality assurance|quality engineer",
-            "Tester": "tester|test engineer",
-            "Testador": "testador[a]?",
-            "Analista de testes": "analista de testes?",
-            "SDET": "sdet",
-            "Engenheiro de testes": "engenheir[oa] de testes?",
-            "Automação de testes": "automacao de testes?|testes automatizados",
-            "Qualidade de software": "qualidade de software|testes? de software",
-        },
-        # só valem quando a descrição fala da área
-        "com_contexto": {
-            "Analista de qualidade": "(analista|especialista) (de |em |da )?(qualidade|testes?)",
-            "Engenheiro de qualidade": "engenheir[oa] (de |em |da )?(qualidade|testes?)",
-        },
-        "contexto": re.compile(r"\b(software|selenium|cypress|playwright|postman|scrum|casos de teste|testes automatizados)\b"),
-        # QA de atendimento avalia conversas com clientes: só vale se a descrição falar da área
-        "engano": re.compile(r"\b(support|suporte|atendimento|customer|call center|contact center|sac)\b"),
-        "buscas": ("QA", "testes", "tester", "qualidade de software"),
-    },
-}
+_LIGACAO = " (?:(?:de|da|do|das|dos|em|e|a|para|com|no|na|jr|junior|pl|pleno|sr|senior|i|ii|iii|trainee) )*"
+
+
+def expandir(padrao):
+    """'analista~dados' aceita 'analista de dados' e 'analista pleno de dados'."""
+    return padrao.replace("~", _LIGACAO)
+
+
+def _inteiras(padrao):
+    return re.compile(rf"(?<![a-z0-9])({expandir(padrao)})(?![a-z0-9+#])") if padrao else _NADA
+
+
+def _ler_areas(arquivo=Path(__file__).resolve().parents[1] / "docs" / "areas.js"):
+    areas = json.loads(arquivo.read_text(encoding="utf-8").split("\nexport default", 1)[1])["areas"]
+    return {nome: {"nome": a["nome"], "buscas": tuple(a["buscas"]), "jobicy": tuple(a.get("jobicy", ())), "github": tuple(a.get("github", ())),
+                   "diretos": {n: expandir(p) for n, p in a["diretos"].items()},
+                   "com_contexto": {n: expandir(p) for n, p in a.get("com_contexto", {}).items()},
+                   **{c: _inteiras(a.get(c)) for c in ("contexto", "engano", "fora")}} for nome, a in areas.items()}
+
+
+CARGOS = _ler_areas()
 TODOS_OS_TERMOS = [*CARGOS[CARGO_PADRAO]["diretos"], *CARGOS[CARGO_PADRAO]["com_contexto"]]
 
 
 def cargo_de(config):
     """As regras do cargo da pessoa. Cargo sem entrada acima usa só os nomes que ela escreveu."""
     nome = config.get("cargo") or CARGO_PADRAO
-    return CARGOS.get(nome) or {"nome": nome, "diretos": {}, "com_contexto": {}, "contexto": _NADA, "engano": _NADA,
-                                "buscas": tuple(config.get("termos") or ())[:6]}
+    return CARGOS.get(nome) or {"nome": nome, "diretos": {}, "com_contexto": {}, "contexto": _NADA, "engano": _NADA, "fora": _NADA,
+                                "jobicy": (), "github": (), "buscas": tuple(config.get("termos") or ())[:6]}
 
 
 def buscas(configs):
@@ -51,7 +49,15 @@ def buscas(configs):
     return list(unicas.values())
 
 
-_REGRAS = ("cargo", "niveis", "termos", "modelos", "cidade", "contratos", "pisos", "ingles", "bloqueio", "nota_minima")
+def onde_buscar(configs):
+    """O que procurar e em quais fontes, para atender todas as pessoas de uma vez."""
+    configs = list(configs)
+    juntar = lambda fonte: tuple(dict.fromkeys(x for c in configs for x in cargo_de(c)[fonte]))
+    return {"buscas": buscas(configs), "jobicy": juntar("jobicy"), "github": juntar("github"),
+            "fora": any(c.get("onde") == "fora" for c in configs)}
+
+
+_REGRAS = ("cargo", "niveis", "termos", "modelos", "cidade", "contratos", "pisos", "ingles", "bloqueio", "nota_minima", "onde")
 
 
 def padroes_do_titulo(termos=None, cargo=CARGOS[CARGO_PADRAO]):
@@ -69,7 +75,7 @@ def aplicar(linha, grupos, config, perfil, curriculo=None):
         return config, perfil, curriculo
     habilidades = [dict(h, situacao="falta", prova="Você desmarcou no cadastro") if h.get("desligada") else h
                    for h in linha["habilidades"]]
-    return (dict(config, grupos=grupos, **{c: linha[c] for c in _REGRAS}),
+    return (dict(config, grupos=grupos, **{c: linha[c] for c in _REGRAS if c in linha}),
             {"habilidades": habilidades}, linha.get("curriculo") or curriculo)
 
 
@@ -77,4 +83,4 @@ def dos_arquivos(config, perfil, curriculo=None):
     """A primeira linha do cadastro, com as regras que já valiam nos arquivos."""
     return {"cargo": CARGO_PADRAO, "niveis": list(config["pisos"]), "termos": TODOS_OS_TERMOS, "modelos": ["remoto"], "cidade": None,
             "contratos": ["PJ", "CLT"], "pisos": config["pisos"], "ingles": "nao", "bloqueio": config["bloqueio"],
-            "habilidades": perfil["habilidades"], "curriculo": curriculo, "nota_minima": config["nota_minima"]}
+            "habilidades": perfil["habilidades"], "curriculo": curriculo, "nota_minima": config["nota_minima"], "onde": "brasil"}

@@ -1,6 +1,7 @@
 """Lê vagas de APIs públicas de carreira e de alertas recebidos por e-mail."""
 import email
 import email.policy
+import html
 import imaplib
 import json
 import re
@@ -13,7 +14,7 @@ from html.parser import HTMLParser
 
 from .cadastro import CARGO_PADRAO, CARGOS
 from .regras import modalidade_da_vaga
-from .texto import limpar_html
+from .texto import idioma, limpar_html
 
 # O robô nunca abre páginas do LinkedIn: o contrato de usuário proíbe acesso automatizado.
 DOMINIOS_PROIBIDOS = ("linkedin.com", "lnkd.in")
@@ -109,7 +110,7 @@ def buscar_portais(portais, avisar=print, obter=baixar, pausa=1.5):
 # ---------- Himalayas: API pública de vagas remotas ----------
 # Condições (himalayas.app/api): usar o link sem alterar, dar crédito, retirar as encerradas e não repassar a outros agregadores.
 
-_HIMALAYAS = "https://himalayas.app/jobs/api/search?q={}&country=BR&languages=pt&sort=recent&page={}"
+_HIMALAYAS = "https://himalayas.app/jobs/api/search?q={}&country=BR{}&sort=recent&page={}"
 MAXIMO_DE_PAGINAS = 8
 
 
@@ -119,6 +120,7 @@ def ler_himalayas(dados, agora=None):
         if (v.get("expiryDate") or agora) < agora:
             continue
         paises = v.get("locationRestrictions") or []
+        so_brasil = paises == ["Brazil"]
         mensal_brl = v.get("currency") == "BRL" and v.get("salaryPeriod") == "monthly"
         vaga = {
             "titulo": v["title"], "empresa": v.get("companyName") or "", "link": v["applicationLink"], "canal": "Himalayas",
@@ -129,46 +131,148 @@ def ler_himalayas(dados, agora=None):
         }
         # o site só lista remotas, mas às vezes o próprio anúncio diz que é híbrida ou presencial
         vaga["modalidade"] = modalidade_da_vaga(vaga) or "remoto"
-        yield dict(vaga, local="Remoto, Brasil" if vaga["modalidade"] == "remoto" else "Brasil")
+        lugar = "Brasil" if so_brasil or vaga["pais"] != "BR" or idioma(vaga["descricao"]) in (None, "pt") else "Brasil e outros países (global)"
+        yield dict(vaga, local=f"Remoto, {lugar}" if vaga["modalidade"] == "remoto" else lugar)
 
 
-def encerradas_na_himalayas(links, avisar=print, obter=baixar, pausa=1.5):
-    """Dos links dados, os que a Himalayas diz que fecharam (410). Na dúvida, a vaga fica."""
-    fechadas = set()
+# site -> (nome, caminho da vaga, consulta, códigos que significam "fechada")
+_CONSULTAS = {
+    "himalayas.app": ("Himalayas", r"/companies/[^/]+/jobs/[^/]+", lambda c: f"https://himalayas.app/jobs/api{c}", (410,)),
+    "jobicy.com": ("Jobicy", r"/jobs/\d+[^/]*/?", lambda c: f"https://jobicy.com/api/jobs?jobId={re.search(r'[0-9]+', c)[0]}", (404, 410)),
+    "github.com": ("GitHub", r"/[^/]+/[^/]+/issues/\d+", lambda c: f"https://api.github.com/repos{c}", (404, 410)),
+}
+
+
+def _fechou(site, corpo):
+    """Resposta normal de uma vaga que já não está aberta."""
+    dados = json.loads(corpo) if site != "himalayas.app" else {}
+    return dados.get("state") == "closed" if site == "github.com" else site == "jobicy.com" and dados.get("jobs") == []
+
+
+def encerradas(links, avisar=print, obter=baixar, pausa=1.5):
+    """Dos links dados, os que o site diz que fecharam. Na dúvida, a vaga fica."""
+    fechadas, parados = set(), set()
     for link in links:
         partes = urllib.parse.urlsplit(link)
-        if partes.hostname != "himalayas.app" or not re.fullmatch(r"/companies/[^/]+/jobs/[^/]+", partes.path):
+        nome, caminho, consulta, codigos = _CONSULTAS.get(partes.hostname, ("", "(?!)", None, ()))
+        if partes.hostname in parados or not re.fullmatch(caminho, partes.path):
             continue
         try:
-            obter(f"https://himalayas.app/jobs/api{partes.path}")
-        except urllib.error.HTTPError as erro:
-            if erro.code == 410:
+            if _fechou(partes.hostname, obter(consulta(partes.path))[1]):
                 fechadas.add(link)
-            elif erro.code == 429:
-                avisar("  Himalayas: limite de consultas; o resto fica para a próxima busca")
-                break
+        except urllib.error.HTTPError as erro:
+            if erro.code in codigos:
+                fechadas.add(link)
+            elif erro.code in (403, 429):
+                avisar(f"  {nome}: limite de consultas; o resto fica para a próxima busca")
+                parados.add(partes.hostname)
         except Exception as erro:
-            avisar(f"  Himalayas: não deu para conferir se há vagas encerradas ({type(erro).__name__})")
-            break
+            avisar(f"  {nome}: não deu para conferir se há vagas encerradas ({type(erro).__name__})")
+            parados.add(partes.hostname)
         time.sleep(pausa)
     return fechadas
 
 
-def buscar_himalayas(avisar=print, obter=baixar, pausa=1.5, buscas=CARGOS[CARGO_PADRAO]["buscas"]):
-    unicas = {}
+def _com_calma(obter, url, pausa):
+    """Se o site pedir para ir mais devagar, espera e tenta mais uma vez."""
+    try:
+        return obter(url)
+    except urllib.error.HTTPError as erro:
+        if erro.code != 429:
+            raise
+        time.sleep(pausa * 40)
+        return obter(url)
+
+
+def buscar_himalayas(avisar=print, obter=baixar, pausa=1.5, buscas=CARGOS[CARGO_PADRAO]["buscas"], fora=False):
+    """Com 'fora', lê também anúncios em outras línguas que aceitam quem mora no Brasil."""
+    unicas, linguas = {}, "" if fora else "&languages=pt"
     for busca in buscas:
         for pagina in range(1, MAXIMO_DE_PAGINAS + 1):
             try:
-                dados = json.loads(obter(_HIMALAYAS.format(urllib.parse.quote(busca), pagina))[1])
+                dados = json.loads(_com_calma(obter, _HIMALAYAS.format(urllib.parse.quote(busca), linguas, pagina), pausa)[1])
                 for vaga in ler_himalayas(dados):
                     unicas.setdefault(vaga["link"], vaga)
             except Exception as erro:
                 avisar(f"  Himalayas ({busca}): não deu para ler ({erro})")
+                if getattr(erro, "code", None) == 429:  # já esperou uma vez: o resto fica para a próxima busca
+                    return list(unicas.values())
                 break
             time.sleep(pausa)
             if pagina * (dados.get("limit") or 20) >= (dados.get("totalCount") or 0):
                 break
     return list(unicas.values())
+
+
+# ---------- Jobicy: API pública de vagas remotas ----------
+# Condições (jobicy.com/jobs-rss-feed): dar crédito, usar o link deles, retirar as encerradas e ler no máximo uma vez por hora.
+
+_JOBICY = "https://jobicy.com/api/jobs?count=100&geo={}&industry={}{}"
+
+
+def ler_jobicy(dados):
+    for v in dados.get("jobs", []):
+        lugares = ", ".join(p.strip() for p in (v.get("jobGeo") or "").split(","))
+        mensal_brl = v.get("salaryCurrency") == "BRL" and (v.get("salaryPeriod") or "").startswith("month")
+        yield {
+            "titulo": html.unescape(v["jobTitle"]), "empresa": html.unescape(v.get("companyName") or ""), "link": v["url"], "canal": "Jobicy",
+            "local": f"Remoto, {lugares}" if lugares else "Remoto", "modalidade": "remoto", "descricao": limpar_html(v.get("jobDescription")),
+            "salario_max": v.get("salaryMax") if mensal_brl else None, "publicada_em": v.get("pubDate"),
+        }
+
+
+def buscar_jobicy(avisar=print, obter=baixar, pausa=1.5, setores=(), fora=False):
+    vagas, cursor = [], ""
+    if not setores:
+        return vagas
+    for _ in range(MAXIMO_DE_PAGINAS):
+        try:
+            dados = json.loads(obter(_JOBICY.format("brazil,latam,anywhere" if fora else "brazil", ",".join(setores), cursor))[1])
+            vagas.extend(ler_jobicy(dados))
+        except Exception as erro:
+            avisar(f"  Jobicy: não deu para ler ({erro})")
+            break
+        time.sleep(pausa)
+        if not dados.get("hasMore") or not dados.get("nextCursor"):
+            break
+        cursor = "&cursor=" + urllib.parse.quote(dados["nextCursor"], safe="")
+    return vagas
+
+
+# ---------- Comunidades brasileiras que publicam vagas no GitHub ----------
+# API oficial, sem login: até 60 consultas por hora. Cada anúncio é uma "issue" aberta.
+
+DIAS_NO_GITHUB = 60
+
+
+def ler_github(dados, agora=None):
+    limite = (agora or datetime.now(timezone.utc)) - timedelta(days=DIAS_NO_GITHUB)
+    for v in dados:
+        if "pull_request" in v or datetime.fromisoformat(v["created_at"]) < limite:
+            continue
+        marcas = [m["name"] for m in v.get("labels") or []]
+        locais = " / ".join(re.findall(r"\[([^\]]+)\]", v["title"]))
+        titulo = re.sub(r"\s*\[[^\]]*\]\s*", " ", v["title"]).strip(" -|")
+        partes = re.fullmatch(r"(.+)\s(?:na|no|@|at)\s+(.+)", titulo)  # "Cargo na Empresa"
+        titulo, empresa = (p.strip() for p in partes.groups()) if partes else (titulo, "")
+        lugar = f"{locais} {'' if locais else ' '.join(marcas)}".lower()
+        yield {
+            "titulo": titulo, "empresa": empresa, "link": v["html_url"], "canal": "GitHub",
+            "local": locais or ("Remoto" if "remoto" in lugar else ""), "publicada_em": v["created_at"],
+            "modalidade": "remoto" if re.search(r"remot", lugar) else "hibrido" if re.search(r"h[ií]brid", lugar) else "presencial" if re.search(r"presencial|alocado", lugar) else None,
+            "descricao": "\n".join(filter(None, [re.sub(r"[#*_`>]+", "", v.get("body") or ""), ", ".join(marcas)])),
+        }
+
+
+def buscar_github(avisar=print, obter=baixar, pausa=1.5, repositorios=()):
+    vagas = []
+    for repositorio in repositorios:
+        try:
+            vagas.extend(ler_github(json.loads(obter(f"https://api.github.com/repos/{repositorio}/issues?state=open&per_page=100")[1])))
+        except Exception as erro:
+            avisar(f"  GitHub ({repositorio}): não deu para ler ({erro})")
+        time.sleep(pausa)
+    return vagas
 
 
 # ---------- Alertas por e-mail ----------

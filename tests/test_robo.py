@@ -2,6 +2,7 @@ import imaplib
 import json
 import tempfile
 import unittest
+from collections import Counter
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from pathlib import Path
@@ -10,7 +11,7 @@ from urllib.error import HTTPError
 from robo import cadastro, ciclo, configurar, curriculo, empresas, fontes, regras
 from robo.__main__ import rodar_no_servidor
 from robo.banco import ErroBanco, Servidor
-from robo.texto import esta_em_ingles, limpar_html, maior_salario
+from robo.texto import esta_em_ingles, idioma, limpar_html, maior_salario, normalizar
 
 AGORA = datetime(2026, 12, 28, 12, tzinfo=timezone.utc)
 CONFIG = {
@@ -324,6 +325,55 @@ class Fontes(unittest.TestCase):
                 {**self.HIMALAYAS, "expiryDate": None, "applicationLink": f"https://himalayas.app/{pagina}"}]})
         self.assertEqual(len(fontes.buscar_himalayas(avisos.append, obter, 0)), 2)
         self.assertEqual((len(pedidos), len(avisos)), (7, 1))
+        self.assertTrue(all("languages=pt" in p for p in pedidos))
+
+    def test_himalayas_espera_quando_o_site_pede_calma(self):
+        pedidos, avisos = [], []
+
+        def obter(url):
+            pedidos.append(url)
+            if len(pedidos) == 1:
+                raise HTTPError(url, 429, "", {}, None)
+            return url, json.dumps({"jobs": [{**self.HIMALAYAS, "expiryDate": None}]})
+        self.assertEqual(len(fontes.buscar_himalayas(avisos.append, obter, 0, ["QA"], fora=True)), 1)
+        self.assertEqual((len(pedidos), avisos), (2, []))
+        self.assertNotIn("languages", pedidos[0])
+
+    def test_himalayas_para_se_o_limite_continuar(self):
+        pedidos, avisos = [], []
+
+        def obter(url):
+            pedidos.append(url)
+            raise HTTPError(url, 429, "", {}, None)
+        self.assertEqual(fontes.buscar_himalayas(avisos.append, obter, 0, ["QA", "testes", "tester"]), [])
+        self.assertEqual((len(pedidos), len(avisos)), (2, 1))
+
+    def test_jobicy_segue_as_paginas_e_so_consulta_se_a_area_usa(self):
+        pedidos = []
+
+        def obter(url):
+            pedidos.append(url)
+            n = len(pedidos)
+            return url, json.dumps({"hasMore": n == 1, "nextCursor": "a/b=", "jobs": [
+                {"jobTitle": "QA &amp; Tester", "companyName": "Boa", "url": f"https://jobicy.com/jobs/{n}-qa", "jobGeo": "Brazil,  USA",
+                 "jobDescription": "<p>Testes</p>", "pubDate": "2026-12-28T03:00:00+00:00"}]})
+        vagas = fontes.buscar_jobicy(print, obter, 0, ("qa-testing", "engineering"))
+        self.assertEqual([(v["titulo"], v["local"], v["modalidade"]) for v in vagas], [("QA & Tester", "Remoto, Brazil, USA", "remoto")] * 2)
+        self.assertIn("geo=brazil&industry=qa-testing,engineering", pedidos[0])
+        self.assertTrue(pedidos[1].endswith("cursor=a%2Fb%3D"))
+        self.assertEqual(fontes.buscar_jobicy(print, obter, 0), [])
+        self.assertEqual(len(pedidos), 2)
+
+    def test_github_le_o_anuncio_e_ignora_antigos_e_mudancas_de_codigo(self):
+        base = {"html_url": "https://github.com/x/vagas/issues/1", "created_at": "2026-12-20T00:00:00Z", "labels": [{"name": "PJ"}], "body": "## Vaga\nTestes de **API**"}
+        ler = lambda **c: list(fontes.ler_github([{**base, **c}], AGORA))
+        v, = ler(title="[Remoto] QA Pleno na Empresa Boa")
+        self.assertEqual((v["titulo"], v["empresa"], v["local"], v["modalidade"]), ("QA Pleno", "Empresa Boa", "Remoto", "remoto"))
+        self.assertEqual(avaliar(**v)["contrato"], "PJ")
+        self.assertEqual(ler(title="[Recife - Híbrido] QA @ Boa")[0]["modalidade"], "hibrido")
+        self.assertEqual((ler(title="QA Pleno")[0]["empresa"], ler(title="QA Pleno")[0]["modalidade"]), ("", None))
+        self.assertEqual(ler(title="QA", created_at="2026-05-01T00:00:00Z"), [])
+        self.assertEqual(ler(title="QA", pull_request={}), [])
 
     def test_alerta_do_linkedin(self):
         html = """<style>a{}</style><a href="https://www.linkedin.com/comm/jobs/view/123?trk=x"><img></a>
@@ -536,6 +586,18 @@ class Encerradas(unittest.TestCase):
         self.assertEqual(self.rodar([self.gravada(n) for n in "abc"], {"a": 410, "b": 429, "c": 410}), {"a": ciclo.ENCERRADA})
         self.assertEqual(self.consultas, ["a", "b"])
 
+    def test_jobicy_e_github_dizem_se_a_vaga_fechou(self):
+        abertas = {"https://api.github.com/repos/x/vagas/issues/1": {"state": "open"}, "https://api.github.com/repos/x/vagas/issues/2": {"state": "closed"},
+                   "https://jobicy.com/api/jobs?jobId=10": {"jobs": [{}]}}
+
+        def obter(url):
+            if url not in abertas:
+                raise HTTPError(url, 404, "", {}, None)
+            return url, json.dumps(abertas[url])
+        gh, jb = "https://github.com/x/vagas/issues/{}", "https://jobicy.com/jobs/{}-qa"
+        self.assertEqual(fontes.encerradas([gh.format(1), gh.format(2), jb.format(10), jb.format(11), "https://outro.com/1"], print, obter, 0),
+                         {gh.format(2), jb.format(11)})
+
     def test_encerrada_nao_volta_sozinha_mas_volta_se_reabrir(self):
         fechada = ciclo.encerrar(self.gravada("a"))
         self.rodar([fechada], {})
@@ -690,11 +752,78 @@ class Cadastro(unittest.TestCase):
         self.assertEqual(self.com(so_contexto, titulo="Analista de Qualidade Pleno", descricao="Software. Testes de API."), "nova")
         self.assertIn("Não é vaga", self.com(so_contexto, titulo="Analista de Qualidade Pleno", descricao="Alimentos."))
 
-    def test_nomes_do_app_sao_os_do_robo(self):
-        app = (Path(__file__).parents[1] / "docs" / "cadastro.js").read_text(encoding="utf-8")
-        for t in cadastro.TODOS_OS_TERMOS:
+    def test_vaga_de_fora_so_aparece_para_quem_quer(self):
+        ingles = "We are looking for you and your team with the best people. " * 5
+        for local, daqui, fora in (("Remoto, LATAM, USA", "Vaga internacional", "nova"), ("Remoto, Anywhere", "Vaga internacional", "nova"),
+                                   ("Remoto, Mexico", "Vaga fora do Brasil", "Vaga fora do Brasil"), ("Sofia, Bulgaria", "Vaga fora do Brasil", "Vaga fora do Brasil"),
+                                   ("São Paulo, Brazil (Remote)", "nova", "nova"), ("Remote", "nova", "nova")):
+            with self.subTest(local):
+                self.assertEqual(self.com({"ingles": "le", "onde": "brasil"}, local=local, descricao=ingles), daqui)
+                self.assertEqual(self.com({"ingles": "le", "onde": "fora"}, local=local, descricao=ingles), fora)
+        # anúncio em português é vaga daqui, mesmo que aceite a América Latina toda
+        self.assertEqual(self.com({"onde": "brasil"}, local="LATAM", descricao=vaga()["descricao"] + "\nVocê vai trabalhar com uma equipe para os produtos." * 5), "nova")
+        r = regras.avaliar(vaga(local="Remoto, LATAM", descricao=ingles), {**CONFIG, "ingles": "le", "onde": "fora"}, PERFIL, agora=AGORA)
+        self.assertEqual((r["internacional"], r["modalidade"]), (True, "remoto"))
+
+    def test_vaga_internacional_nao_ocupa_o_banco(self):
+        banco, bruta = BancoFalso(), vaga(local="Remoto, LATAM", descricao="We are looking for you and your team with the best people. " * 5)
+        ciclo.avaliar_e_gravar(banco, [bruta], [], {}, CONFIG, PERFIL, lambda *_: None)
+        self.assertEqual(banco.inseridas, [])
+
+    def test_genero_entre_parenteses_e_nivel_no_meio_nao_atrapalham(self):
+        for t in ("Engenheiro(a) de Testes", "Analista Pleno de Testes", "Testador(a) Sênior", "Analista de Homologação e Testes"):
             with self.subTest(t):
-                self.assertIn(json.dumps(t, ensure_ascii=False), app)
+                self.assertEqual(self.com({}, titulo=t), "nova")
+
+    def test_gerente_de_contas_nao_e_chefia(self):
+        self.assertIsNone(regras.nivel_da_vaga("Gerente de Contas"))
+        self.assertEqual(regras.nivel_da_vaga("Gerente de Projetos Sênior"), "senior")
+        self.assertEqual(regras.nivel_da_vaga("Gerente de TI"), "fora")
+
+    # área -> (títulos que são dela, títulos parecidos que não são)
+    AREAS = {
+        "Desenvolvimento de software": (("Desenvolvedor(a) Backend Java", "Pessoa Desenvolvedora Mobile", "Tech Lead"), ("Desenvolvedor de Negócios", "Analista de Testes", "Engenheiro de Dados")),
+        "Dados e inteligência artificial": (("Analista de Dados Pleno", "Cientista de Dados", "Engenheiro(a) de IA"), ("Analista de Proteção de Dados", "Técnico de Data Center")),
+        "Infraestrutura, nuvem e segurança": (("Analista de Segurança da Informação", "SRE Pleno", "Administrador de Redes"), ("Técnico de Segurança do Trabalho", "Cloud Sales")),
+        "Suporte técnico de TI": (("Analista Jr de Suporte", "Técnico de Informática", "Help Desk"), ("Assistente de Vendas",)),
+        "Produto e projetos": (("Product Owner", "Gerente de Projetos", "Analista de Processos"), ("Gerente de Projetos de Marketing", "Engenheiro de Obras")),
+        "Design e UX": (("UX/UI Designer", "Diretor de Arte", "Editor de Vídeos"), ("Designer Instrucional", "Designer de Interiores")),
+        "Marketing e conteúdo": (("Social Media", "Gestor de Tráfego Pago", "Redator"), ("Operador de Telemarketing", "Advogado Redator")),
+        "Vendas e comercial": (("Vendedor(a) Interno", "SDR", "Executivo(a) de Contas"), ("Salesforce Developer", "Analista Contábil")),
+        "Atendimento e sucesso do cliente": (("Atendente de SAC", "Customer Success Pleno", "Recepcionista"), ("Atendimento Farmácia", "Desenvolvedor")),
+        "Administrativo": (("Auxiliar Administrativo", "Secretária Executiva", "Assistente Virtual"), ("Auxiliar Contábil", "Engenheiro Administrativo")),
+        "Financeiro e contabilidade": (("Assistente Financeiro", "Contador(a)", "Analista Pleno Fiscal"), ("Desenvolvedor Financeiro",)),
+        "Recursos humanos": (("Analista de RH", "Tech Recruiter", "Auxiliar de Departamento Pessoal"), ("Engenheiro de Dados",)),
+        "Jurídico": (("Advogado(a) Trabalhista", "Assistente Jurídico"), ("Gerente de Relacionamento Pessoa Jurídica",)),
+        "Logística e compras": (("Analista de Logística", "Comprador Pleno", "Auxiliar de Estoque"), ("Engenheiro de Software Logística",)),
+        "Saúde": (("Enfermeiro(a)", "Técnico de Enfermagem", "Psicólogo Clínico"), ("Vendedor Hospitalar", "Analista de Dados em Saúde")),
+        "Educação": (("Professora de História", "Tutor EAD", "Designer Instrucional"), ("Professor de Vendas", "Coordenador de Segurança")),
+        "Engenharia e arquitetura": (("Engenheiro Civil", "Projetista Revit", "Técnico de Segurança do Trabalho"), ("Engenheiro de Software", "Arquiteto de Soluções")),
+    }
+
+    def test_cada_area_reconhece_os_proprios_titulos(self):
+        self.assertEqual(set(self.AREAS) | {cadastro.CARGO_PADRAO}, set(cadastro.CARGOS))
+        for area, (certos, errados) in self.AREAS.items():
+            conf = {"cargo": area, "termos": [*cadastro.CARGOS[area]["diretos"], *cadastro.CARGOS[area]["com_contexto"]]}
+            for t in certos + errados:
+                with self.subTest(f"{area}: {t}"):
+                    resultado = self.com(conf, titulo=t, descricao="Contratação PJ.")
+                    (self.assertNotIn if t in certos else self.assertIn)("Não é vaga", resultado)
+
+    def test_base_das_areas_esta_completa(self):
+        texto = (Path(__file__).parents[1] / "docs" / "areas.js").read_text(encoding="utf-8").split("\nexport default", 1)[1]
+        repetidas = []
+        base = json.loads(texto, object_pairs_hook=lambda ps: repetidas.extend(k for k, n in Counter(k for k, _ in ps).items() if n > 1) or dict(ps))
+        self.assertEqual(repetidas, [])
+        for nome, area in base["areas"].items():
+            with self.subTest(nome):
+                self.assertTrue(area["buscas"] and area["habilidades"])
+                self.assertLessEqual(len(area["diretos"]) + len(area.get("com_contexto", {})), 60)  # limite do banco
+                self.assertTrue(set(area.get("pacotes", ())) <= set(base["pacotes"]))
+                self.assertEqual(bool(area.get("com_contexto")) and not area.get("contexto"), False)
+        for grupo in [*base["pacotes"].values(), *(a["habilidades"] for a in base["areas"].values())]:
+            for s in (s for lista in grupo.values() for s in lista):
+                self.assertEqual(s, normalizar(s))  # sem acento nem pontuação, senão nunca combina
 
     def test_modelo_e_cidade(self):
         hibrido = {"modelos": ["remoto", "hibrido"], "cidade": "Curitiba, PR"}
@@ -825,6 +954,12 @@ class Textos(unittest.TestCase):
     def test_idioma(self):
         self.assertTrue(esta_em_ingles("We are looking for you and your team with the best people " * 5))
         self.assertFalse(esta_em_ingles("Buscamos uma pessoa para o time de testes com foco em qualidade " * 5))
+
+    def test_reconhece_a_lingua_do_anuncio(self):
+        self.assertEqual(idioma("Você vai trabalhar com uma equipe para os produtos do time. " * 5), "pt")
+        self.assertEqual(idioma("El equipo trabaja con los clientes y una red del sector en la región. " * 5), "es")
+        self.assertEqual(idioma("You will work with our team and the clients for this product. " * 5), "en")
+        self.assertIsNone(idioma("Remoto"))
 
     def test_limpar_html_ignora_script(self):
         self.assertEqual(limpar_html("<p>a</p><script>x</script><li>b</li>"), "a\nb")

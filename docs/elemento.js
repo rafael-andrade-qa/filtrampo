@@ -84,6 +84,29 @@ export function menu(atual, aoTocar, falta) {
     h("a", { href, "aria-current": aba === atual ? "page" : null, "aria-label": aba === "pessoa" && falta ? "Perfil, há algo a preencher" : null, onclick: (e) => { if (aoTocar(aba, href)) e.preventDefault(); } },
       comBolinha(icone(aba), aba === "pessoa" && falta), nome)));
 }
+// Pop-up que sobe do rodapé, para opções que não precisam ocupar a tela. `corpo` é chamado de novo a cada mudança.
+let folha = null;
+export function abrirFolha(titulo, corpo) {
+  const origem = document.activeElement?.dataset.foco; // a tela pode ter sido redesenhada: acha o botão pelo nome
+  const dentro = h("div", { class: "folha-corpo" });
+  const montar = () => dentro.replaceChildren(...[corpo()].flat(Infinity).filter(Boolean));
+  const fechar = () => {
+    if (folha?.caixa !== caixa) return;
+    folha = null;
+    caixa.close();
+    caixa.remove();
+    if (origem) document.querySelector(`[data-foco="${origem}"]`)?.focus({ preventScroll: true });
+  };
+  const caixa = h("dialog", { class: "folha", "aria-label": titulo, onclick: (e) => { if (e.target === caixa) fechar(); }, onclose: fechar },
+    h("div", { class: "folha-topo" }, h("h2", {}, titulo), redondo("tirar", "Fechar", { onclick: fechar })), dentro);
+  folha = { montar, caixa, fechar };
+  montar();
+  document.body.append(caixa);
+  caixa.showModal();
+}
+export const redesenharFolha = () => folha?.montar();
+export const fecharFolha = () => folha?.fechar();
+
 export const comBolinha = (figura, mostrar) => h("span", { class: mostrar ? "sinal ligado" : "sinal" }, figura);
 
 // O teclado do celular cobre a página sem encolhê-la. Aqui o campo em uso fica sempre acima dele:
@@ -93,6 +116,9 @@ const tela = globalThis.visualViewport;
 function acimaDoTeclado() {
   const campo = document.activeElement?.matches(DIGITA) ? document.activeElement : null;
   const teclado = campo && tela.scale === 1 ? Math.max(0, Math.round(innerHeight - tela.height)) : 0;
+  const caixa = campo?.closest("dialog");
+  document.documentElement.style.setProperty("--teclado", caixa && teclado > 100 ? `${Math.max(0, Math.round(teclado - tela.offsetTop))}px` : "0px");
+  if (caixa) { campo.scrollIntoView({ block: "nearest" }); return; } // o pop-up inteiro sobe
   document.body.style.paddingBottom = teclado > 100 ? `${teclado}px` : "";
   if (teclado <= 100) return;
   const { top, bottom } = campo.getBoundingClientRect(), fim = tela.offsetTop + tela.height - 16;
@@ -102,6 +128,7 @@ function acimaDoTeclado() {
 if (tela) {
   let espera;
   tela.addEventListener("resize", acimaDoTeclado);
+  tela.addEventListener("scroll", () => { if (document.activeElement?.closest("dialog")) acimaDoTeclado(); });
   document.addEventListener("focusin", (e) => {
     if (!e.target.matches(DIGITA)) return;
     clearTimeout(espera);

@@ -5,6 +5,9 @@
 <script type="module">
 // Roda por tests/test_curriculo_app.py. Dados fictícios.
 import { atualizarHabilidades, emColunas, montar, vazio } from "../docs/curriculo.js";
+import base from "../docs/areas.js";
+
+const qa = base.areas["QA / Testes de software"].habilidades;
 
 const falhas = [];
 let feitos = 0;
@@ -44,17 +47,17 @@ igual("Recuo sem marcador vira tópico", datas.curriculo.experiencias.map((e) =>
 igual("Parte sem lugar é avisada", datas.fora, ["Projetos"]);
 
 const antes = { ...vazio(), experiencias: [{ empresa: "Empresa Alfa", cargo: "QA", periodo: "2020 - 2022", texto: [], itens: ["Testes com Cypress"] }], ferramentas: [{ grupo: "Web", itens: ["JavaScript", "C#"] }] };
-const novas = atualizarHabilidades([], null, antes);
+const novas = atualizarHabilidades([], null, antes, qa);
 const uma = (lista, nome) => { const { situacao, prova } = lista.find((h) => h.nome === nome); return [situacao, prova]; };
 igual("Citada na experiência", uma(novas, "Cypress"), ["atende", "Empresa Alfa, 2020 a 2022"]);
 igual("Só na lista", uma(novas, "C#"), ["parcial", "Só na lista de ferramentas"]);
 igual("JavaScript não é Java", uma(novas, "Java"), ["falta", "Não consta no currículo"]);
 const ajustada = novas.map((h) => h.nome === "Cypress" ? { ...h, situacao: "parcial", prova: "Ajuste meu", desligada: true } : h);
 const mudado = structuredClone(antes); mudado.ferramentas = [];
-igual("Ajuste feito fica se nada mudou nela", uma(atualizarHabilidades(ajustada, antes, mudado), "Cypress"), ["parcial", "Ajuste meu"]);
-igual("Sai do currículo, sai da nota", uma(atualizarHabilidades(ajustada, antes, mudado), "C#")[0], "falta");
+igual("Ajuste feito fica se nada mudou nela", uma(atualizarHabilidades(ajustada, antes, mudado, qa), "Cypress"), ["parcial", "Ajuste meu"]);
+igual("Sai do currículo, sai da nota", uma(atualizarHabilidades(ajustada, antes, mudado, qa), "C#")[0], "falta");
 mudado.experiencias = [];
-igual("A escolha de desmarcar é mantida", atualizarHabilidades(ajustada, antes, mudado).find((h) => h.nome === "Cypress").desligada, true);
+igual("A escolha de desmarcar é mantida", atualizarHabilidades(ajustada, antes, mudado, qa).find((h) => h.nome === "Cypress").desligada, true);
 
 document.getElementById("saida").textContent = falhas.length ? falhas.join("\n") : `OK ${feitos}`;
 </script>

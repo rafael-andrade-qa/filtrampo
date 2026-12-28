@@ -7,15 +7,22 @@ import hashlib
 import re
 from datetime import datetime, timezone
 
+from . import cadastro
 from .cadastro import cargo_de, padroes_do_titulo
-from .texto import (compactar, esta_em_ingles, frases, maior_salario, normalizar, semelhanca)
+from .texto import (compactar, esta_em_ingles, frases, idioma, maior_salario, normalizar, semelhanca)
 
 FORA_DO_CARGO = "Não é vaga de "  # começo do motivo; estas nem vão para o banco
+OUTRO_PAIS, INTERNACIONAL = "Vaga fora do Brasil", "Vaga internacional"
+NAO_GRAVAR = (FORA_DO_CARGO, OUTRO_PAIS, INTERNACIONAL)
 
 # Textos da mesma empresa costumam repetir benefícios e apresentação; só quase idênticos são repetidos.
 _LIMITE_REPETIDA, _LIMITE_MESMA_EMPRESA = 0.85, 0.97
 
 _LIDERANCA = re.compile(r"\b(gerente|coordenador[a]?|head|diretor[a]?)\b")
+# Cargos com nome de chefia que não chefiam.
+_NAO_LIDERA = re.compile(cadastro.expandir(
+    r"\b(gerente~(contas?|projetos?|produtos?|programas?|relacionamento|negocios|comunidades?)|coordenadora?~(pedagogic[oa]|curso)|diretora?~arte)\b"))
+_FLEXAO = re.compile(r"(?<=\w)\s?\((a|o|as|os|a/o|o/a)\)|(?<=[a-z])/(a|o)\b", re.I)  # "Vendedor(a)" e "Vendedor/a"
 NIVEIS = {  # do mais baixo ao mais alto
     "estagio": re.compile(r"\b(estagi[a-z]*|trainee|aprendiz)\b"),
     "junior": re.compile(r"\b(jr|junior)\b"),
@@ -68,6 +75,27 @@ def local_fora_do_brasil(local):
     return bool(_LOCAL_FORA.search(t)) and not _ACEITA_BRASIL.search(t)
 
 
+_BRASILEIRO = re.compile(r"\b(brasil|brazil|br|sao paulo|rio de janeiro|belo horizonte|curitiba|porto alegre|florianopolis|recife|campinas|brasilia|fortaleza|salvador|"
+                         r"goiania|manaus|vitoria|joinville|blumenau|maringa|londrina|uberlandia|ribeirao preto|sao jose dos campos|barueri|osasco|sorocaba|belem|joao pessoa|cuiaba|sp|rj|mg)\b")
+_SEM_LUGAR = re.compile(r"\b(remot[oa]s?|remote|hybrid|hibrid[oa]|on ?site|presencial|home office|any location|full time)\b")
+_AMPLO = re.compile(r"\b(latam|latin america|america latina|south america|america do sul|americas|worldwide|global|anywhere|mundo)\b")
+
+
+def origem(vaga):
+    """'brasil', 'mundo' (de fora, mas aceita quem mora aqui) ou 'fora' (só para quem mora em outro país)."""
+    pais, local = (vaga.get("pais") or "").upper(), normalizar(vaga.get("local"))
+    if pais and pais not in ("BR", "BRA", "BRASIL", "BRAZIL") or not pais and local_fora_do_brasil(vaga.get("local")):
+        return "fora"
+    lingua = idioma(vaga.get("descricao"))
+    if lingua in (None, "pt"):
+        return "brasil"
+    # anúncio em outra língua que cita um lugar, e o lugar não é daqui
+    if not pais and _SEM_LUGAR.sub(" ", local).strip() and not _BRASILEIRO.search(local) and not _AMPLO.search(local):
+        return "fora"
+    varios = _AMPLO.search(local) or (_BRASILEIRO.search(local) and _LOCAL_FORA.search(local))
+    return "mundo" if varios else "brasil"
+
+
 _LOCAL_AMPLO = re.compile(
     r"\b(brasil|brazil|br|latam|latin america|america latina|south america|america do sul|americas|"
     r"worldwide|global|anywhere|todo o|qualquer lugar)\b")
@@ -88,7 +116,7 @@ def fora_da_cidade(local, cidade):
 
 def nivel_da_vaga(titulo, aceitos=_NIVEIS_PADRAO):
     """O nível aceito que o título cita, 'fora' se só cita outros, ou None se não cita nenhum."""
-    t = normalizar(titulo)
+    t = _NAO_LIDERA.sub(" ", normalizar(_FLEXAO.sub("", titulo)))
     if _LIDERANCA.search(t):
         return "fora"
     citados = [n for n, padrao in NIVEIS.items() if padrao.search(t)]
@@ -233,7 +261,7 @@ def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
     agora = agora or datetime.now(timezone.utc)
     descricao = vaga.get("descricao") or ""
     tudo = f"{vaga['titulo']}\n{vaga.get('local') or ''}\n{descricao}"
-    titulo = normalizar(vaga["titulo"])
+    titulo = normalizar(_FLEXAO.sub("", vaga["titulo"]))
     # Sem cadastro, valem as preferências do dono do projeto: remoto, Pleno ou Sênior, PJ ou CLT, sem inglês.
     aceitos = config.get("niveis") or _NIVEIS_PADRAO
     modelos = config.get("modelos") or ["remoto"]
@@ -248,16 +276,17 @@ def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
     maximo = vaga.get("salario_max") or maior_salario(descricao)
     modalidade = modalidade_da_vaga(vaga)
     ingles = exige_ingles(descricao)
+    de_onde = origem(vaga)
     avisos = []
 
     saida = dict(vaga, chave=chave(vaga), nivel=nivel if nivel != "fora" else None,
                  contrato="/".join(contratos) or None, salario_max=maximo, nota=None,
-                 requisitos=[], avisos=avisos, preliminar=False)
+                 requisitos=[], avisos=avisos, preliminar=False, modalidade=modalidade, internacional=de_onde == "mundo")
 
     def descartar(motivo):
         return dict(saida, status="descartada", motivo=motivo)
 
-    if not (certo.search(titulo) or (talvez.search(titulo) and fala_da_area)):
+    if cargo["fora"].search(titulo) or not (certo.search(titulo) or (talvez.search(titulo) and fala_da_area)):
         return descartar(FORA_DO_CARGO + cargo["nome"])
     # Sem descrição (alerta), fica para a pessoa decidir.
     if cargo["engano"].search(titulo) and descricao and not fala_da_area:
@@ -267,10 +296,10 @@ def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
         return descartar(f"Empresa bloqueada: {bloqueada}")
     if nivel == "fora":
         return descartar("Nível fora do que você procura")
-    if vaga.get("pais") and vaga["pais"].upper() not in ("BR", "BRA", "BRASIL", "BRAZIL"):
-        return descartar("Vaga fora do Brasil")
-    if not vaga.get("pais") and local_fora_do_brasil(vaga.get("local")):
-        return descartar("Vaga fora do Brasil")
+    if de_onde == "fora":
+        return descartar(OUTRO_PAIS)
+    if de_onde == "mundo" and config.get("onde") != "fora":
+        return descartar(INTERNACIONAL)
     if modalidade and modalidade not in modelos:
         return descartar("Não é remota" if modelos == ["remoto"] else "Modelo de trabalho fora do que você procura")
     if modalidade in ("hibrido", "presencial") and fora_da_cidade(vaga.get("local"), config.get("cidade")):
@@ -320,6 +349,8 @@ def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
             desconto = DESCONTO_SEM_MODALIDADE
             texto = f"Não diz se é remota e cita {vaga['local'].strip()}. Perdeu 1 ponto."
         avisos.append({"grave": True, "texto": texto})
+    if de_onde == "mundo":
+        avisos.append({"grave": False, "texto": "Vaga de fora do Brasil que aceita quem mora aqui." + (" O anúncio é em espanhol." if idioma(descricao) == "es" else "")})
     if ingles == "talvez":
         avisos.append({"grave": False, "texto": "Cita inglês sem dizer o nível."})
     if maximo is None:

@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from . import cadastro, fontes, regras
 
 # Se a mesma vaga vier de mais de um lugar, vale o canal mais direto (número menor).
-_ORDEM = {"Himalayas": 1, "LinkedIn": 2}
+_ORDEM = {"GitHub": 1, "Himalayas": 2, "Jobicy": 2, "LinkedIn": 3}
 
 
 ENCERRADA = "Vaga encerrada"  # o app esconde as que têm este motivo
@@ -14,12 +14,12 @@ CONFERIR_POR_RODADA = 100
 
 
 def procurar_encerradas(conhecidas, brutas, avisar=print, obter=fontes.baixar, pausa=1.5):
-    """Links da Himalayas que fecharam. Só pergunta pelas que sumiram da busca e que ninguém decidiu ainda."""
+    """Links que o próprio site diz que fecharam. Só pergunta pelas que sumiram da busca e que ninguém decidiu ainda."""
     abertas = {v["link"].split("?")[0] for v in brutas}
-    duvida = [v for v in conhecidas if v["canal"] == "Himalayas" and v["status"] in ("nova", "descartada")
+    duvida = [v for v in conhecidas if v["canal"] in ("Himalayas", "Jobicy", "GitHub") and v["status"] in ("nova", "descartada")
               and v.get("motivo") != ENCERRADA and v["link"].split("?")[0] not in abertas]
     links = list(dict.fromkeys(v["link"] for v in sorted(duvida, key=lambda v: v["status"] != "nova")))
-    return fontes.encerradas_na_himalayas(links[:CONFERIR_POR_RODADA], avisar, obter, pausa)
+    return fontes.encerradas(links[:CONFERIR_POR_RODADA], avisar, obter, pausa)
 
 
 def encerrar(vaga):
@@ -31,10 +31,13 @@ def _ordem(vaga):
     return _ORDEM.get(vaga["canal"], 0)
 
 
-def coletar(config, conhecidas=(), avisar=print, obter=fontes.baixar, pausa=1.5, buscas=None):
+def coletar(config, conhecidas=(), avisar=print, obter=fontes.baixar, pausa=1.5, onde=None):
     """Busca em todas as fontes. Só abre a página de vagas da Gupy que ainda não conhece."""
     brutas = fontes.buscar_portais(config["portais"], avisar, obter, pausa)
-    brutas.extend(fontes.buscar_himalayas(avisar, obter, pausa, buscas or cadastro.buscas([config])))
+    onde = onde or cadastro.onde_buscar([config])
+    brutas.extend(fontes.buscar_himalayas(avisar, obter, pausa, onde["buscas"], onde["fora"]))
+    brutas.extend(fontes.buscar_jobicy(avisar, obter, pausa, onde["jobicy"], onde["fora"]))
+    brutas.extend(fontes.buscar_github(avisar, obter, pausa, onde["github"]))
     try:
         alertas = fontes.buscar_emails(config.get("email"), avisar)
     except Exception as erro:
@@ -91,7 +94,7 @@ def reavaliar(conhecidas, trocadas, config, perfil, respostas, agora=None):
         # o bônus de vaga recente vale pelo dia em que ela entrou; senão a nota cairia sozinha
         entrada = datetime.fromisoformat(v["criada_em"]) if v.get("criada_em") else agora
         nova = regras.avaliar(v, config, perfil, respostas, (), entrada)
-        if any(nova[c] != v.get(c) for c in ("nota", "status", "motivo", "requisitos", "avisos")):
+        if any(nova[c] != v.get(c) for c in ("nota", "status", "motivo", "requisitos", "avisos", "modalidade", "internacional")):
             mudancas.append((v["id"], nova))
     return mudancas
 
@@ -125,7 +128,7 @@ def rodar_todos(servidor, portais, avisar=print, obter=fontes.baixar, pausa=1.5)
             avisar(f"  Um cadastro não pôde ser lido ({type(erro).__name__})")
     if not preparadas:
         return 0, falhas
-    brutas = coletar({"portais": portais}, (), avisar, obter, pausa, cadastro.buscas(c for _, c, _ in preparadas))
+    brutas = coletar({"portais": portais}, (), avisar, obter, pausa, cadastro.onde_buscar(c for _, c, _ in preparadas))
     atendidas, prontas = 0, []
 
     def tentar(acao):  # o problema de uma pessoa não para as outras
@@ -160,7 +163,7 @@ def avaliar_e_gravar(banco, brutas, conhecidas, respostas, config, perfil, avisa
     trocas += fechadas
     trocadas |= {i for i, _ in fechadas}
     mudancas = reavaliar(conhecidas, trocadas, config, perfil, respostas)
-    gravar = [v for v in novas if not v["motivo"].startswith(regras.FORA_DO_CARGO)]
+    gravar = [v for v in novas if not v["motivo"].startswith(regras.NAO_GRAVAR)]
     banco.inserir(gravar)
     for id_, vaga in trocas + mudancas:
         banco.atualizar(id_, vaga)
