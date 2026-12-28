@@ -1,0 +1,440 @@
+import imaplib
+import json
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from email.message import EmailMessage
+from pathlib import Path
+
+from robo import ciclo, configurar, empresas, fontes, regras
+from robo.banco import ErroBanco
+from robo.texto import esta_em_ingles, limpar_html, maior_salario
+
+AGORA = datetime(2026, 12, 28, 12, tzinfo=timezone.utc)
+CONFIG = {
+    "nota_minima": 3.0,
+    "pisos": {"pleno": {"PJ": 6000, "CLT": 4000}, "senior": {"PJ": 9000, "CLT": 7000}},
+    "bloqueio": [
+        {"nome": "Acme", "contem": ["acme"]},
+        {"nome": "Norte", "contem": ["norte seguro"], "nome_exato": ["norte", "norte bank"]},
+        {"nome": "eExemplo", "contem": ["eexemplo"]},
+        {"nome": "XYZ", "contem": ["xyz"]},
+    ],
+    "portais": [],
+}
+PERFIL = {"habilidades": [
+    {"nome": "Testes de API", "sinonimos": ["testes de api"], "situacao": "atende", "prova": "Cargo X"},
+    {"nome": "Testes E2E", "sinonimos": ["e2e"], "situacao": "atende", "prova": "Cargo X"},
+    {"nome": "Cypress", "sinonimos": ["cypress"], "situacao": "parcial", "prova": "Lista"},
+    {"nome": "Java", "sinonimos": ["java"], "situacao": "parcial", "prova": "Lista"},
+    {"nome": "C#", "sinonimos": ["c#"], "situacao": "parcial", "prova": "Lista"},
+    {"nome": "AWS", "sinonimos": ["aws"], "situacao": "falta", "prova": "Não consta"},
+]}
+
+
+def vaga(**campos):
+    base = {"titulo": "Analista de QA Sênior", "empresa": "Empresa Boa", "link": "https://ex.com/1",
+            "canal": "Gupy", "local": "Remoto", "publicada_em": "2026-12-28T06:00:00+00:00",
+            "descricao": "Contratação PJ.\nExperiência com testes de API.\nVivência em testes E2E."}
+    return {**base, **campos}
+
+
+def avaliar(respostas=None, conhecidas=(), **campos):
+    return regras.avaliar(vaga(**campos), CONFIG, PERFIL, respostas, conhecidas, AGORA)
+
+
+class Filtros(unittest.TestCase):
+    def descartada(self, trecho, **campos):
+        r = avaliar(**campos)
+        self.assertEqual(r["status"], "descartada", r)
+        self.assertIn(trecho, r["motivo"])
+
+    def test_vaga_boa_passa_com_nota_maxima(self):
+        r = avaliar()
+        self.assertEqual((r["status"], r["nota"], r["contrato"]), ("nova", 5, "PJ"))
+
+    def test_titulos_que_nao_sao_qa(self):
+        for t in ("Desenvolvedor Backend", "Analista de Qualidade de Alimentos", "Product Manager"):
+            with self.subTest(t):
+                self.descartada("Não é vaga de QA", titulo=t, descricao="Atuar na fábrica.")
+
+    def test_titulos_de_qa(self):
+        for t in ("QA Engineer Pleno", "Analista de Testes Sr.", "SDET", "Engenheira de Qualidade de Software"):
+            with self.subTest(t):
+                self.assertEqual(avaliar(titulo=t)["status"], "nova")
+
+    def test_nivel(self):
+        for t in ("QA Júnior", "Estágio em QA", "Analista de Testes Jr", "Gerente de QA"):
+            with self.subTest(t):
+                self.descartada("Nível", titulo=t)
+
+    def test_bloqueio_pega_variacoes_do_nome(self):
+        for e in ("ACME Ltda.", "Norte", "Norte Seguro S.A.", "e-Exemplo", "eExemplo Tecnologia", "XYZ Digital"):
+            with self.subTest(e):
+                self.descartada("bloqueada", empresa=e)
+
+    def test_bloqueio_nao_pega_nomes_parecidos(self):
+        for e in ("Norte Digital", "Norte Azul Tech", "Microxyza"):
+            with self.subTest(e):
+                self.assertEqual(avaliar(empresa=e)["status"], "nova")
+
+    def test_consultoria_que_cita_empresa_bloqueada_gera_alerta_grave(self):
+        r = avaliar(descricao=vaga()["descricao"] + "\nCliente: Norte Seguro.")
+        self.assertEqual(r["status"], "nova")
+        self.assertTrue(any(a["grave"] and "Norte" in a["texto"] for a in r["avisos"]))
+
+    def test_modalidade(self):
+        self.descartada("remota", local="São Paulo (Híbrido)")
+        self.descartada("remota", modalidade="presencial")
+        self.descartada("remota", local="São Paulo", descricao="Modelo híbrido, 2 dias remoto. Testes de API.")
+
+    def test_presencial_com_intensificador_descarta(self):
+        for frase in ("Modelo de trabalho: 100% presencial", "Regime totalmente presencial", "Atuar de forma híbrida em Osasco"):
+            with self.subTest(frase):
+                self.descartada("remota", local="Curitiba", descricao=vaga()["descricao"] + "\n" + frase)
+
+    def test_qa_de_atendimento_nao_e_qa_de_software(self):
+        self.descartada("Não é vaga de QA", titulo="Quality Assurance (Support)",
+                        descricao="Analisar interações com clientes por e-mail e chat.")
+        ok = avaliar(titulo="QA Engineer - Customer Support", descricao=vaga()["descricao"] + "\nTestes automatizados com Cypress.")
+        self.assertEqual(ok["status"], "nova")
+        self.assertEqual(avaliar(titulo="QA Support", descricao="", canal="LinkedIn")["status"], "nova")
+
+    def test_evento_presencial_nao_descarta_vaga_remota(self):
+        d = vaga()["descricao"] + "\nTemos um encontro presencial por ano."
+        self.assertEqual(avaliar(descricao=d)["status"], "nova")
+
+    def test_sem_informar_modalidade_gera_alerta_grave(self):
+        r = avaliar(local="Brasil")
+        self.assertTrue(any(a["grave"] and "remota" in a["texto"] for a in r["avisos"]))
+
+    def test_ingles(self):
+        base = vaga()["descricao"]
+        self.descartada("inglês", descricao=base + "\nInglês avançado.")
+        for ok in ("Inglês intermediário é um diferencial.", "Não é necessário inglês fluente.", "Desejável inglês avançado."):
+            with self.subTest(ok):
+                self.assertEqual(avaliar(descricao=base + "\n" + ok)["status"], "nova")
+
+    def test_pais(self):
+        self.descartada("fora do Brasil", pais="PT")
+        self.assertEqual(avaliar(pais="BR")["status"], "nova")
+
+    def test_sem_pais_usa_o_local(self):
+        for l in ("Barcelona", "Medellín (Remoto)", "Remote - US", "Buenos Aires; Mexico; Peru", "United Arab Emirates"):
+            with self.subTest(l):
+                self.descartada("fora do Brasil", local=l, modalidade="remoto")
+        for l in ("Brazil", "Remoto", "", None, "Rio de Janeiro; São Paulo, Sao Paulo, Brazil", "Mexico; Brazil",
+                  "Remote - LATAM", "Londrina, PR"):
+            with self.subTest(l):
+                self.assertEqual(avaliar(local=l, modalidade="remoto")["status"], "nova")
+
+    def test_pais_informado_vale_mais_que_o_local(self):
+        self.assertEqual(avaliar(pais="BR", local="Santiago", modalidade="remoto")["status"], "nova")
+
+
+class Salario(unittest.TestCase):
+    def test_leitura(self):
+        casos = {"R$ 8.000,00 a R$ 10.500,00": 10500, "até R$ 9k": 9000, "R$ 12 mil": 12000,
+                 "R$ 60/hora": 60 * 168, "VR de R$ 1.200,00": None, "a combinar": None, "R$ 7500": 7500}
+        for texto, esperado in casos.items():
+            with self.subTest(texto):
+                self.assertEqual(maior_salario(texto), esperado)
+
+    def test_limites_exatos_por_nivel_e_contrato(self):
+        casos = [("QA Pleno", "PJ", 6000), ("QA Pleno", "CLT", 4000), ("QA Sênior", "PJ", 9000), ("QA Sênior", "CLT", 7000)]
+        for titulo, contrato, piso in casos:
+            with self.subTest(titulo=titulo, contrato=contrato):
+                texto = f"Contrato {contrato}. Testes de API. Testes E2E. Salário R$ {{}}."
+                self.assertEqual(avaliar(titulo=titulo, descricao=texto.format(piso))["status"], "nova")
+                self.assertEqual(avaliar(titulo=titulo, descricao=texto.format(piso - 1))["status"], "descartada")
+
+    def test_sem_nivel_nem_contrato_usa_o_menor_piso(self):
+        self.assertEqual(regras.piso_salarial(CONFIG["pisos"], None, []), 4000)
+
+
+class Nota(unittest.TestCase):
+    def test_requisito_faltando_baixa_a_nota(self):
+        com_falta = avaliar(descricao=vaga()["descricao"] + "\nAWS.")
+        self.assertLess(com_falta["nota"], avaliar()["nota"])
+
+    def test_desejavel_pesa_menos_que_obrigatorio(self):
+        base = vaga()["descricao"]
+        self.assertGreater(avaliar(descricao=base + "\nDiferenciais\nAWS")["nota"], avaliar(descricao=base + "\nAWS")["nota"])
+
+    def test_cidade_sem_dizer_se_e_remota_perde_um_ponto(self):
+        cheia = avaliar()["nota"]
+        for l in ("São Paulo, Brazil", "Belo Horizonte, MG"):
+            with self.subTest(l):
+                r = avaliar(local=l)
+                self.assertEqual(r["nota"], cheia - 1)
+                self.assertTrue(any(a["grave"] and "remota" in a["texto"] for a in r["avisos"]))
+        for l in ("Brasil", "Brazil", "LATAM", "", None):
+            with self.subTest(l):
+                self.assertEqual(avaliar(local=l)["nota"], cheia)
+        self.assertEqual(avaliar(local="São Paulo", modalidade="remoto")["nota"], cheia)
+
+    def test_alerta_sem_descricao_nao_perde_ponto_pela_cidade(self):
+        self.assertEqual(avaliar(local="São Paulo, SP", descricao="", canal="LinkedIn")["nota"],
+                         avaliar(local="Remoto", descricao="", canal="LinkedIn")["nota"])
+
+    def test_resposta_do_usuario_muda_a_nota(self):
+        d = vaga()["descricao"] + "\nCypress."
+        zero, nada, tres = (avaliar({"Cypress": 0}, descricao=d), avaliar(descricao=d), avaliar({"Cypress": 3}, descricao=d))
+        self.assertLess(zero["nota"], nada["nota"])
+        self.assertLess(nada["nota"], tres["nota"])
+
+    def test_java_nao_confunde_com_javascript_e_c_sharp_funciona(self):
+        nomes = {r["nome"] for r in avaliar(descricao="JavaScript, C# e testes de API")["requisitos"]}
+        self.assertEqual(nomes, {"C#", "Testes de API"})
+
+    def test_alerta_sem_descricao_tem_nota_preliminar(self):
+        r = avaliar(descricao="", canal="LinkedIn")
+        self.assertTrue(r["preliminar"])
+        self.assertEqual(r["status"], "nova")
+
+    def test_pergunta_so_o_que_esta_parcial_e_sem_resposta(self):
+        v = [avaliar(descricao="Cypress, Java, AWS e testes de API")]
+        self.assertEqual(regras.perguntas_pendentes(v, PERFIL, {"Java": 2}), ["Cypress"])
+
+
+class Repetidas(unittest.TestCase):
+    def test_canal_direto_vence_o_linkedin(self):
+        novas, _ = ciclo.separar([vaga(canal="LinkedIn", descricao=""), vaga(canal="Gupy")], [], CONFIG, PERFIL, {}, AGORA)
+        self.assertEqual([v["canal"] for v in novas], ["Gupy"])
+
+    def test_troca_linkedin_ja_gravado_por_canal_direto(self):
+        antiga = dict(avaliar(canal="LinkedIn", descricao=""), id="1")
+        novas, trocas = ciclo.separar([vaga()], [antiga], CONFIG, PERFIL, {}, AGORA)
+        self.assertEqual((novas, trocas[0][0], trocas[0][1]["canal"]), ([], "1", "Gupy"))
+
+    def test_nao_mexe_no_que_ja_foi_decidido(self):
+        antiga = dict(avaliar(canal="LinkedIn", descricao=""), id="1", status="enviada")
+        self.assertEqual(ciclo.separar([vaga()], [antiga], CONFIG, PERFIL, {}, AGORA), ([], []))
+
+    def test_mesmo_texto_em_outra_consultoria(self):
+        longo = vaga()["descricao"] + " " + " ".join(f"palavra{i}" for i in range(60))
+        novas, _ = ciclo.separar([vaga(descricao=longo), vaga(empresa="Outra", link="https://ex.com/2", descricao=longo)],
+                                 [], CONFIG, PERFIL, {}, AGORA)
+        self.assertEqual([v["status"] for v in novas], ["nova", "descartada"])
+
+    def test_mesma_empresa_so_repete_se_o_texto_for_quase_identico(self):
+        comum = vaga()["descricao"] + " " + " ".join(f"palavra{i}" for i in range(60))
+        cartoes = vaga(titulo="QA Sênior | Cartões", descricao=comum + " cartoes credito fatura limite")
+        helix = vaga(titulo="QA Sênior | Hélix", link="https://ex.com/2", descricao=comum + " helix plataforma dados interna")
+        copia = dict(cartoes, titulo="QA Sênior (Cartões) SP", link="https://ex.com/3")
+        novas, _ = ciclo.separar([cartoes, helix, copia], [], CONFIG, PERFIL, {}, AGORA)
+        self.assertEqual([v["status"] for v in novas], ["nova", "nova", "descartada"])
+        outra, _ = ciclo.separar([cartoes, dict(helix, empresa="Outra")], [], CONFIG, PERFIL, {}, AGORA)
+        self.assertEqual(outra[1]["status"], "descartada")
+
+
+class Fontes(unittest.TestCase):
+    def test_robo_nunca_acessa_o_linkedin(self):
+        for url in ("https://www.linkedin.com/jobs/view/1/", "https://lnkd.in/abc", "https://linkedin.com"):
+            with self.subTest(url), self.assertRaises(fontes.AcessoProibido):
+                fontes.baixar(url)
+        with self.assertRaises(fontes.AcessoProibido):
+            fontes._Redirecionar().redirect_request(None, None, 302, "", {}, "https://br.linkedin.com/x")
+
+    def test_lever(self):
+        v, = fontes.ler_lever("CI&T", [{"text": "QA", "hostedUrl": "https://j/1", "country": "BR", "workplaceType": "remote",
+                                        "categories": {"location": "Brazil"}, "createdAt": 1767000000000,
+                                        "descriptionPlain": "Oi", "lists": [{"text": "Requisitos", "content": "<li>Cypress</li>"}]}])
+        self.assertEqual((v["modalidade"], v["pais"]), ("remoto", "BR"))
+        self.assertIn("Cypress", v["descricao"])
+
+    def test_greenhouse_com_html_escapado(self):
+        v, = fontes.ler_greenhouse("X", {"jobs": [{"title": "QA", "absolute_url": "https://j/1", "location": {"name": "Remoto"},
+                                                   "content": "&lt;p&gt;Testes &amp;amp; API&lt;/p&gt;"}]})
+        self.assertEqual(v["descricao"], "Testes & API")
+
+    def test_uma_fonte_quebrada_nao_derruba_as_outras(self):
+        def obter(url):
+            if "ruim" in url:
+                raise OSError("fora do ar")
+            return url, json.dumps({"jobs": [{"title": "QA", "absolute_url": "https://j/1"}]})
+        avisos = []
+        vagas = fontes.buscar_portais([{"tipo": "greenhouse", "codigo": c, "empresa": c} for c in ("ruim", "bom")], avisos.append, obter, 0)
+        self.assertEqual((len(vagas), len(avisos)), (1, 1))
+
+    def test_empresas_padrao_entram_sem_cadastro_e_sem_repetir(self):
+        minha = {"tipo": "greenhouse", "codigo": "VTEX", "empresa": "Meu nome"}
+        juntas = empresas.juntar([minha])
+        self.assertEqual(len(juntas), len(empresas.PADRAO))
+        self.assertEqual(juntas[0], minha)
+        self.assertEqual(empresas.juntar(None), empresas.PADRAO)
+        self.assertTrue(all(p["tipo"] in fontes.PORTAIS for p in empresas.PADRAO))
+
+    def test_alerta_do_linkedin(self):
+        html = """<style>a{}</style><a href="https://www.linkedin.com/comm/jobs/view/123?trk=x"><img></a>
+        <a href="https://www.linkedin.com/comm/jobs/view/123?trk=y">QA Sênior</a><p>Empresa Boa · Brasil (Remoto)</p>
+        <a href="https://www.linkedin.com/comm/jobs/view/123">Ver vaga</a>
+        <a href="https://www.linkedin.com/comm/jobs/view/456">QA Pleno</a><p>Outra · São Paulo (Híbrido)</p>"""
+        a, b = fontes.ler_alerta_linkedin(html)
+        self.assertEqual((a["titulo"], a["empresa"], a["local"]), ("QA Sênior", "Empresa Boa", "Brasil (Remoto)"))
+        self.assertEqual(b["link"], "https://www.linkedin.com/jobs/view/456/")
+
+    def test_pagina_com_dados_estruturados(self):
+        ld = {"@type": "JobPosting", "title": "QA Pleno", "hiringOrganization": {"name": "Boa"},
+              "jobLocationType": "TELECOMMUTE", "description": "<p>Testes de API</p>"}
+        html = f'<script type="application/ld+json">{json.dumps(ld)}</script>'
+        v = fontes.completar_pela_pagina(vaga(empresa=""), lambda u: (u, html))
+        self.assertEqual((v["empresa"], v["modalidade"], v["descricao"]), ("Boa", "remoto", "Testes de API"))
+
+    def test_email_abre_a_caixa_so_para_leitura(self):
+        msg = EmailMessage()
+        msg["Subject"], msg["Date"] = "Vagas", "Mon, 28 Dec 2026 08:00:00 -0300"
+        msg.set_content("texto")
+        msg.add_alternative('<a href="https://www.linkedin.com/jobs/view/9">QA Sênior</a><p>Boa · Remoto</p>', subtype="html")
+        chamadas = []
+
+        class Caixa:
+            def __init__(self, servidor): pass
+            def login(self, *a): pass
+            def select(self, pasta, readonly=False): chamadas.append(readonly)
+            def search(self, *a): chamadas.append(a); return "OK", [b"1"]
+            def fetch(self, n, o): chamadas.append(o); return "OK", [(b"", msg.as_bytes())]
+            def logout(self): pass
+
+        conf = {"ativo": True, "servidor": "s", "usuario": "u", "senha_de_app": "p", "remetentes": {"LinkedIn": ["a@linkedin.com"]}}
+        v, = fontes.buscar_emails(conf, conectar=Caixa, agora=datetime(2026, 12, 28))
+        self.assertEqual(v["titulo"], "QA Sênior")
+        self.assertIs(chamadas[0], True)
+        self.assertIn("26-Dec-2026", chamadas[1])
+        self.assertIn("PEEK", chamadas[2])
+
+
+class ConfigurarEmail(unittest.TestCase):
+    def rodar(self, aceita):
+        class Caixa:
+            def __init__(self, servidor): pass
+            def login(self, usuario, senha):
+                if not aceita:
+                    raise imaplib.IMAP4.error("recusado")
+            def logout(self): pass
+
+        with tempfile.TemporaryDirectory() as pasta:
+            arquivo = Path(pasta) / "config.json"
+            arquivo.write_text(json.dumps({"nota_minima": 3, "email": {"ativo": False, "dias": 2}}), encoding="utf-8")
+            falas = []
+            ok = configurar.configurar_email(arquivo, "voce@exemplo.com", falas.append,
+                                             perguntar_senha=lambda _: "abcd efgh ijkl", conectar=Caixa)
+            self.assertEqual([f.name for f in Path(pasta).iterdir()], ["config.json"])
+            self.assertNotIn("abcd", " ".join(falas))
+            return ok, json.loads(arquivo.read_text(encoding="utf-8"))
+
+    def test_salva_so_depois_que_o_gmail_aceita(self):
+        ok, config = self.rodar(aceita=True)
+        self.assertTrue(ok)
+        self.assertEqual(config, {"nota_minima": 3, "email": {"ativo": True, "dias": 2, "usuario": "voce@exemplo.com",
+                                                              "senha_de_app": "abcdefghijkl"}})
+
+    def test_le_a_senha_de_um_arquivo(self):
+        casos = [("abcd efgh ijkl mnop", "utf-8", "abcdefghijklmnop"), ("abcdefghijklmnop\r\n", "utf-16", "abcdefghijklmnop"),
+                 ("Senha de app: abcd efgh ijkl mnop", "utf-8-sig", "abcdefghijklmnop"),
+                 ("vagas\nabcd efgh ijkl mnop\n", "utf-8", "abcdefghijklmnop"), ("", "utf-8", ""), ("curta", "utf-8", ""),
+                 ("abcd efgh ijkl mnop\nqrst uvwx yzab cdef", "utf-8", "")]
+        with tempfile.TemporaryDirectory() as pasta:
+            arquivo = Path(pasta) / "senha.txt"
+            for texto, codificacao, esperada in casos:
+                with self.subTest(texto):
+                    arquivo.write_bytes(texto.encode(codificacao))
+                    self.assertEqual(configurar.senha_do_arquivo(arquivo), esperada)
+
+    def test_recusa_nao_muda_o_arquivo(self):
+        ok, config = self.rodar(aceita=False)
+        self.assertFalse(ok)
+        self.assertEqual(config, {"nota_minima": 3, "email": {"ativo": False, "dias": 2}})
+
+
+class ConfigurarBanco(unittest.TestCase):
+    def rodar(self, js, aceita=True):
+        class Conexao:
+            def __init__(self, *a): pass
+            def vagas(self):
+                if not aceita:
+                    raise ErroBanco("400")
+                return []
+
+        with tempfile.TemporaryDirectory() as pasta:
+            arquivo, app = Path(pasta) / "config.json", Path(pasta) / "config.js"
+            arquivo.write_text(json.dumps({"nota_minima": 3}), encoding="utf-8")
+            app.write_text(js, encoding="utf-8")
+            falas = []
+            ok = configurar.configurar_banco(arquivo, app, "voce@exemplo.com", falas.append,
+                                             perguntar_senha=lambda _: "segredo ficticio", conectar=Conexao)
+            self.assertNotIn("segredo", " ".join(falas))
+            return ok, json.loads(arquivo.read_text(encoding="utf-8"))
+
+    JS = 'export const SUPABASE_URL = "https://x.supabase.co";\nexport const SUPABASE_CHAVE_PUBLICA = "publica";\n'
+
+    def test_usa_o_endereco_do_app_e_salva_o_login(self):
+        ok, config = self.rodar(self.JS)
+        self.assertTrue(ok)
+        self.assertEqual(config, {"nota_minima": 3, "supabase": {"url": "https://x.supabase.co", "chave_publica": "publica",
+                                                                 "email": "voce@exemplo.com", "senha": "segredo ficticio"}})
+
+    def test_login_recusado_ou_app_sem_endereco_nao_salva(self):
+        vazio = 'export const SUPABASE_URL = "";\nexport const SUPABASE_CHAVE_PUBLICA = "";\n'
+        for js, aceita in ((self.JS, False), (vazio, True)):
+            with self.subTest(aceita=aceita):
+                self.assertEqual(self.rodar(js, aceita), (False, {"nota_minima": 3}))
+
+
+class BancoFalso:
+    def __init__(self, vagas=(), pausado=False, respostas=None):
+        self._v, self._p, self._r = list(vagas), pausado, respostas or {}
+        self.inseridas, self.atualizadas, self.perguntas, self.resumo = [], [], [], None
+
+    def pausado(self): return self._p
+    def vagas(self): return self._v
+    def respostas(self): return self._r
+    def inserir(self, v): self.inseridas += v
+    def atualizar(self, i, v): self.atualizadas.append((i, v))
+    def perguntar(self, h): self.perguntas += h
+    def registrar_rodada(self, r, q): self.resumo = r
+
+
+class Rodada(unittest.TestCase):
+    CONF = dict(CONFIG, portais=[{"tipo": "greenhouse", "codigo": "x", "empresa": "Boa"}])
+
+    @staticmethod
+    def obter(url):
+        texto = "Contrato PJ. 100% remoto. Testes de API e testes E2E com Cypress."
+        return url, json.dumps({"jobs": [{"title": "QA Sênior", "absolute_url": "https://j/1", "content": texto},
+                                         {"title": "Vendedor", "absolute_url": "https://j/2", "content": "Vender."}]})
+
+    def rodar(self, banco):
+        return ciclo.rodar(banco, self.CONF, PERFIL, lambda *_: None, self.obter, 0)
+
+    def test_grava_so_o_que_interessa_e_pergunta(self):
+        b = BancoFalso()
+        self.assertEqual(self.rodar(b), {"lidas": 2, "novas": 1, "descartadas": 0})
+        self.assertEqual([v["titulo"] for v in b.inseridas], ["QA Sênior"])
+        self.assertEqual(b.perguntas, ["Cypress"])
+
+    def test_pausado_nao_faz_nada(self):
+        b = BancoFalso(pausado=True)
+        self.assertIsNone(self.rodar(b))
+        self.assertEqual(b.inseridas, [])
+
+    def test_resposta_nova_refaz_a_nota_do_que_espera_decisao(self):
+        b = BancoFalso()
+        self.rodar(b)
+        b2 = BancoFalso([dict(b.inseridas[0], id="1")], respostas={"Cypress": 4})
+        self.rodar(b2)
+        self.assertEqual(b2.inseridas, [])
+        self.assertGreater(b2.atualizadas[0][1]["nota"], b.inseridas[0]["nota"])
+
+
+class Textos(unittest.TestCase):
+    def test_idioma(self):
+        self.assertTrue(esta_em_ingles("We are looking for you and your team with the best people " * 5))
+        self.assertFalse(esta_em_ingles("Buscamos uma pessoa para o time de testes com foco em qualidade " * 5))
+
+    def test_limpar_html_ignora_script(self):
+        self.assertEqual(limpar_html("<p>a</p><script>x</script><li>b</li>"), "a\nb")
+
+
+if __name__ == "__main__":
+    unittest.main()

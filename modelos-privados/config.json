@@ -1,0 +1,56 @@
+{
+  "nota_minima": 3.0,
+  "pisos": {
+    "pleno": {
+      "PJ": 0,
+      "CLT": 0
+    },
+    "senior": {
+      "PJ": 0,
+      "CLT": 0
+    }
+  },
+  "bloqueio": [
+    {
+      "nome": "Empresa Exemplo",
+      "contem": [
+        "empresa exemplo"
+      ]
+    }
+  ],
+  "portais": [
+    {
+      "tipo": "lever",
+      "codigo": "ciandt",
+      "empresa": "CI&T"
+    },
+    {
+      "tipo": "greenhouse",
+      "codigo": "vtex",
+      "empresa": "VTEX"
+    }
+  ],
+  "email": {
+    "ativo": false,
+    "servidor": "imap.gmail.com",
+    "usuario": "",
+    "senha_de_app": "",
+    "dias": 2,
+    "remetentes": {
+      "LinkedIn": [
+        "jobalerts-noreply@linkedin.com",
+        "jobs-noreply@linkedin.com"
+      ],
+      "Gupy": [
+        "gupy.com.br",
+        "gupy.io"
+      ]
+    }
+  },
+  "supabase": {
+    "url": "",
+    "chave_publica": "",
+    "email": "",
+    "senha": ""
+  }
+}

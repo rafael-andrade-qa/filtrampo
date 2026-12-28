@@ -1,0 +1,21 @@
+{
+  "habilidades": [
+    {
+      "nome": "Testes de API",
+      "sinonimos": [
+        "testes de api",
+        "api rest"
+      ],
+      "situacao": "atende",
+      "prova": "Empresa X, 2023"
+    },
+    {
+      "nome": "Cypress",
+      "sinonimos": [
+        "cypress"
+      ],
+      "situacao": "parcial",
+      "prova": "Só na lista de ferramentas"
+    }
+  ]
+}
