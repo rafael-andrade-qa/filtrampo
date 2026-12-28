@@ -33,8 +33,10 @@ O Windows pode impedir programas de gravar em Documentos. Por isso a pasta priva
 
 1. Escrever o leitor de alertas do Indeed com o primeiro e-mail real.
 2. Ampliar as fontes em `robo/empresas.py`, sem pedir cadastro manual ao dono.
-3. Currículo adaptado por vaga, só com fatos do original.
+3. Transformar em produto para várias pessoas: login, cadastro, cargo com sinônimos e currículo enviado pelo app. Em desenho com o dono.
 4. Envio automático fora do LinkedIn, com Playwright.
 5. Telas de Métricas e Regras.
+
+Feito: currículo adaptado por vaga (`robo/curriculo.py`), que só reordena e omite trechos do original.
 
 Rode os testes depois de cada mudança no robô e crie um teste para cada regra nova.

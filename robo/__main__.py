@@ -1,4 +1,4 @@
-"""Uso: python -m robo testar | rodar | vigiar [--minutos 120] | email | banco [--usuario voce@exemplo.com]"""
+"""Uso: python -m robo testar | rodar | vigiar [--minutos 120] | curriculos | email | banco [--usuario voce@exemplo.com]"""
 import argparse
 import json
 import os
@@ -7,7 +7,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import ciclo, configurar, empresas
+from . import ciclo, configurar, curriculo, empresas
 from .banco import Banco
 
 PADRAO = Path(__file__).resolve().parents[2] / "vagas-qa-privado"
@@ -24,7 +24,7 @@ def main():
     if sys.version_info < (3, 11):
         sys.exit("O robô precisa do Python 3.11 ou mais novo.")
     p = argparse.ArgumentParser(prog="robo")
-    p.add_argument("acao", choices=["testar", "rodar", "vigiar", "email", "banco"])
+    p.add_argument("acao", choices=["testar", "rodar", "vigiar", "curriculos", "email", "banco"])
     p.add_argument("--usuario", help="e-mail do login (para as ações email e banco)")
     p.add_argument("--senha-em", type=Path, help="arquivo .txt com a senha de app (só para a ação email)")
     p.add_argument("--minutos", type=int, default=120, help="intervalo do modo vigiar (mínimo 30)")
@@ -56,9 +56,24 @@ def main():
     if not s["url"] or not s["senha"]:
         sys.exit("Preencha a parte 'supabase' do config.json antes de rodar.")
 
+    def entrar():
+        return Banco(s["url"], s["chave_publica"], s["email"], s["senha"])
+
+    def gerar_curriculos(banco):
+        original = carregar("curriculo.json", a.privado)
+        return curriculo.gerar_aprovadas(banco.vagas(), original, perfil, a.privado / "curriculos")
+
     def uma_rodada():
         print(f"[{datetime.now():%d/%m %H:%M}]", end=" ", flush=True)
-        ciclo.rodar(Banco(s["url"], s["chave_publica"], s["email"], s["senha"]), config, perfil)
+        banco = entrar()
+        rodou = ciclo.rodar(banco, config, perfil)
+        if rodou and (a.privado / "curriculo.json").exists():
+            gerar_curriculos(banco)
+
+    if a.acao == "curriculos":
+        if not gerar_curriculos(entrar()):
+            print("Nenhum currículo novo: só vagas aprovadas e ainda sem PDF entram.")
+        return
 
     if a.acao == "rodar":
         uma_rodada()

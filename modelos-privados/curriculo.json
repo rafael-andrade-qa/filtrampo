@@ -1,0 +1,21 @@
+{
+  "_leia": "Copie aqui o texto do seu currículo. O robô só reordena e omite trechos; nunca escreve texto novo.",
+  "nome": "Fulano de Tal",
+  "titulo": "Analista de Qualidade de Software",
+  "contato": ["Brasil", "fulano@example.com"],
+  "resumo": ["Um ou mais parágrafos de resumo."],
+  "competencias": ["Testes de API", "Automação de testes"],
+  "ferramentas": [
+    {"grupo": "Automação Web", "itens": ["Selenium", "Cypress"]}
+  ],
+  "experiencias": [
+    {
+      "empresa": "Empresa X",
+      "cargo": "Analista de QA",
+      "periodo": "janeiro de 2023 - atual",
+      "texto": ["O que você fez nesse cargo."],
+      "itens": ["Testes manuais", "Testes de API"]
+    }
+  ],
+  "formacao": ["Faculdade X · Curso Y · 2018 - 2022"]
+}

@@ -3,6 +3,7 @@ __pycache__/
 .env
 config.json
 perfil.json
+curriculo.json
 !modelos-privados/*.json
 vagas-qa-privado/
 *.pdf

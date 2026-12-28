@@ -62,6 +62,12 @@ O robô consulta apenas mensagens dos remetentes listados e não as marca como l
 
 Abra `iniciar.bat` (Windows) ou `./iniciar.sh` (Mac/Linux). Busca a cada 2 horas enquanto a janela estiver aberta e o computador acordado.
 
+## Currículo por vaga
+
+Com `curriculo.json` na pasta privada (modelo em `modelos-privados/`), cada vaga aprovada ganha um PDF em `vagas-qa-privado/curriculos/`, gerado na rodada seguinte ou com `python -m robo curriculos`. Precisa do Edge ou do Chrome instalado.
+
+O que a vaga pede vem primeiro. O robô só reordena e omite trechos do original: um teste barra qualquer texto que não esteja lá, ou que mude de empresa.
+
 ## De onde vêm as vagas
 
 | Fonte | Como entra |

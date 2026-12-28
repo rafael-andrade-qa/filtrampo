@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from pathlib import Path
 
-from robo import ciclo, configurar, empresas, fontes, regras
+from robo import ciclo, configurar, curriculo, empresas, fontes, regras
 from robo.banco import ErroBanco
 from robo.texto import esta_em_ingles, limpar_html, maior_salario
 
@@ -483,6 +483,70 @@ class Rodada(unittest.TestCase):
         self.rodar(b2)
         self.assertEqual(b2.inseridas, [])
         self.assertGreater(b2.atualizadas[0][1]["nota"], b.inseridas[0]["nota"])
+
+
+class Curriculo(unittest.TestCase):
+    ORIGINAL = {
+        "nome": "Fulano de Tal", "titulo": "Analista de QA", "contato": ["fulano@example.com"], "resumo": ["Resumo <b>."],
+        "competencias": ["Testes manuais", "Testes de API"],
+        "ferramentas": [{"grupo": "Gestão", "itens": ["Jira"]}, {"grupo": "Web", "itens": ["Selenium", "Cypress"]}],
+        "experiencias": [
+            {"empresa": "Nova", "cargo": "QA Sr.", "periodo": "2025 - atual", "texto": ["Fiz testes."],
+             "itens": [f"Item {n}" for n in range(8)] + ["Testes E2E"]},
+            {"empresa": "Antiga", "cargo": "QA Jr.", "periodo": "2020 - 2024", "texto": [], "itens": ["Testes de API"]}],
+        "formacao": ["Faculdade X"]}
+
+    def adaptar(self, **campos):
+        return curriculo.adaptar(self.ORIGINAL, vaga(**campos), PERFIL)
+
+    def test_o_que_a_vaga_pede_vem_primeiro(self):
+        c = self.adaptar(descricao="Testes de API, E2E e Cypress.")
+        self.assertEqual(c["competencias"], ["Testes de API", "Testes manuais"])
+        self.assertEqual((c["ferramentas"][0]["grupo"], c["ferramentas"][0]["itens"]), ("Web", ["Cypress", "Selenium"]))
+        self.assertEqual(c["experiencias"][0]["itens"][:2], ["Testes E2E", "Item 0"])
+        self.assertEqual(len(c["experiencias"][0]["itens"]), curriculo.MAXIMO_DE_ITENS)
+        self.assertEqual([e["empresa"] for e in c["experiencias"]], ["Nova", "Antiga"])
+
+    def test_pedido_que_nao_esta_no_curriculo_nao_aparece(self):
+        c = self.adaptar(descricao="Exige AWS, Java e testes de API.")
+        self.assertNotRegex(curriculo.em_html(c), "AWS|Java")
+
+    def test_barra_texto_novo_e_item_trocado_de_empresa(self):
+        c = json.loads(json.dumps(self.ORIGINAL))
+        curriculo.conferir(c, self.ORIGINAL)
+        c["competencias"].append("AWS")
+        with self.assertRaises(curriculo.TextoForaDoOriginal):
+            curriculo.conferir(c, self.ORIGINAL)
+        c = json.loads(json.dumps(self.ORIGINAL))
+        c["experiencias"][1]["itens"].append("Testes E2E")
+        with self.assertRaises(curriculo.TextoForaDoOriginal):
+            curriculo.conferir(c, self.ORIGINAL)
+        c = json.loads(json.dumps(self.ORIGINAL))
+        c["experiencias"].pop()
+        with self.assertRaises(curriculo.TextoForaDoOriginal):
+            curriculo.conferir(c, self.ORIGINAL)
+
+    def test_html_escapa_o_texto(self):
+        self.assertIn("Resumo &lt;b&gt;.", curriculo.em_html(self.ORIGINAL))
+
+    def test_gera_so_para_aprovada_e_uma_vez(self):
+        def imprimir(texto, destino):
+            destino.parent.mkdir(parents=True)
+            destino.write_text(texto, encoding="utf-8")
+
+        vagas = [dict(vaga(empresa="A/B: C#"), status="aprovada", chave="abcdef123"), dict(vaga(), status="nova", chave="x")]
+        with tempfile.TemporaryDirectory() as pasta:
+            gerar = lambda: curriculo.gerar_aprovadas(vagas, self.ORIGINAL, PERFIL, pasta, lambda *_: None, imprimir)
+            feito, = gerar()
+            self.assertEqual(feito.relative_to(pasta).as_posix(), "a-b-c-analista-de-qa-senior-abcdef/curriculo-fulano-de-tal.pdf")
+            self.assertEqual(gerar(), [])
+
+    def test_falha_ao_imprimir_nao_derruba_a_rodada(self):
+        def imprimir(*_): raise RuntimeError("sem navegador")
+        avisos = []
+        with tempfile.TemporaryDirectory() as pasta:
+            curriculo.gerar_aprovadas([dict(vaga(), status="aprovada", chave="abc")], self.ORIGINAL, PERFIL, pasta, avisos.append, imprimir)
+        self.assertIn("sem navegador", avisos[0])
 
 
 class Textos(unittest.TestCase):

@@ -167,6 +167,10 @@ def chave(vaga):
     return hashlib.sha1(base.encode()).hexdigest()
 
 
+def padrao_da_habilidade(hab):
+    return re.compile(r"\b(" + "|".join(re.escape(normalizar(s)) for s in hab["sinonimos"]) + r")(?![a-z0-9+#])")
+
+
 def _requisitos(descricao, perfil, respostas):
     """Cruza o que a vaga pede com o que o currículo comprova."""
     lista = frases(descricao)
@@ -182,7 +186,7 @@ def _requisitos(descricao, perfil, respostas):
 
     saida = []
     for hab in perfil["habilidades"]:
-        padrao = re.compile(r"\b(" + "|".join(re.escape(normalizar(s)) for s in hab["sinonimos"]) + r")(?![a-z0-9+#])")
+        padrao = padrao_da_habilidade(hab)
         onde = [i for i, t in enumerate(normalizadas) if padrao.search(t)]
         if not onde:
             continue
