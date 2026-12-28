@@ -62,6 +62,7 @@ O formato comum da vaga: `titulo`, `empresa`, `link`, `canal`, `local`, `pais`, 
 | `ia.py` | Único arquivo que chama a API da Anthropic; custo e chave |
 | `candidatura.py` | **Decide** o que vai em cada campo. Sem navegador |
 | `muse.py` | Preenchimento híbrido: quem dirige, o pacote do Muse e as travas das respostas dele. Sem navegador e sem rede |
+| `prospeccao.py` | Prospecção híbrida: confere e importa as vagas que o Muse achou navegando com a pessoa |
 | `navegador.py` | **Lê e escreve** na página. Único que usa o Playwright |
 | `configurar.py` | Guarda senhas na pasta privada, pelos comandos de instalação |
 
@@ -181,6 +182,8 @@ Travas no código, antes de escrever qualquer coisa (`conferir_respostas`):
 - O que o Muse escreveu aparece marcado para a pessoa e fica no registro da candidatura com a origem (`resumo_das_origens`: bot, Muse, pessoa).
 - O anúncio e a página são material de leitura. Ordem escondida neles não é obedecida.
 
+**Prospecção híbrida:** o robô continua sem abrir o LinkedIn (`DOMINIOS_PROIBIDOS`). Quem navega é o Muse, no navegador da pessoa, a pedido dela e em ritmo de pessoa — sessão assistida, não raspagem. O que ele acha vira `prospectadas.json` na pasta privada; `prospeccao.importar` confere (título, endereço https, repetida no lote), limpa o link do LinkedIn para só o número da vaga e grava pelo caminho de sempre: mesma chave de deduplicação, mesmas regras, mesma nota. O `vigiar` importa sozinho quando o arquivo aparece, e `python -m robo importar` faz na mão. O arquivo importado vira `prospectadas-importadas.json`. Frequência: sessão curta, quando a pessoa pede, poucas vagas por vez — o limite de 50 por lote em `prospeccao.py` é trava, não meta. Na candidatura simplificada do LinkedIn, o Muse prepara e para na revisão; quem envia é a pessoa. Na vaga que leva ao site da empresa, vale o preenchimento híbrido acima.
+
 **Aprendizado:** o que o Muse resolve vira caminho do bot. `equivalencias` guarda a pergunta com outras palavras ligada à resposta pronta que serviu, só quando o valor é exatamente o que a pessoa escreveu e a pergunta serve para outras vagas. `roteiro_do_site` guarda o site e os rótulos resolvidos, sem nenhum valor da pessoa. Na segunda vez, `quem_dirige` manda o bot.
 
 **Ordem sugerida:** 1) feito: `robo/muse.py` com quem dirige, pacote, travas, equivalências e roteiro, e testes com respostas fictícias, inclusive erradas; 2) ligar a formulários fictícios de `tests/`; 3) piloto com o dono: cinco candidaturas reais com o Muse dirigindo, parando antes de enviar, medindo campos obrigatórios em branco (`campos_obrigatorios_em_branco`), intervenções e correções contra o bot sozinho; 4) guardar equivalências e roteiros na pasta privada e reaproveitar; 5) feito: a ponte do app é a situação `muse` com o pacote na pasta privada, e o dono chama o Muse pelo chat; depois, se valer, o Muse olha a fila sozinho. Se o Muse for um serviço novo recebendo dados da pessoa, ele entra em `docs/privacidade.html` no mesmo commit.
@@ -205,6 +208,7 @@ Travas no código, antes de escrever qualquer coisa (`conferir_respostas`):
 | `test_avaliador.py` | Nota ATS, travas, pedidos do app e custo da IA |
 | `test_candidatura.py` | Decisões do bot, travas, formulários fictícios no navegador, Métricas e o que app e bot têm de igual |
 | `test_muse.py` | Preenchimento híbrido: quem dirige, pacote, travas das respostas do Muse e aprendizado |
+| `test_prospeccao.py` | Prospecção híbrida: conferência e importação das vagas prospectadas |
 | `test_curriculo_app.py`, `test_exclusao.py` | Leitura do PDF e exclusão de conta |
 | `formulario.html`, `solides.html`, `gupy.html`, `inhire.html`, `outro_site.html` | Páginas fictícias no formato de cada site |
 | `casos_ia.json` | Currículos fictícios de `comparar-ia` |
