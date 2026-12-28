@@ -21,8 +21,11 @@ header :focus-visible{outline-color:var(--lima)}
 h1{margin:0;font:800 23px/28px var(--titulo);letter-spacing:-.01em;overflow-wrap:anywhere}
 h1.vaga-titulo{font-size:18px;line-height:22px}
 h2{margin:0;font:700 16px/20px var(--titulo)}
-main{flex:1;padding:12px 16px 16px;display:flex;flex-direction:column;gap:16px}
+main{flex:1;padding:12px 16px;display:flex;flex-direction:column;gap:16px}
 section{display:flex;flex-direction:column;gap:6px}
+.cheia,.cheia>.papel{flex:1 0 auto}
+.cheia>.papel{display:flex;flex-direction:column}
+.cheia .vaga{flex:1 0 auto}
 .suave{color:var(--suave);font-size:13px;line-height:18px}
 .papel{background:var(--papel);border-radius:14px;overflow:hidden}
 .corpo{padding:12px 14px;display:flex;flex-direction:column;gap:8px}
@@ -46,7 +49,7 @@ section{display:flex;flex-direction:column;gap:6px}
 .redondo:disabled{opacity:.3}
 .paginas{display:flex;align-items:center;justify-content:center;gap:2px}
 .paginas .redondo:last-child .icone{transform:scaleX(-1)}
-.rodape{display:flex;align-items:center;gap:8px;padding:6px}
+.rodape{display:flex;align-items:center;gap:8px;padding:6px 0 0}
 .rodape .btn{flex:1}
 .entrevista{background:var(--escuro);color:#fff;border:0;border-radius:14px;padding:10px 14px;display:flex;align-items:center;gap:12px;text-align:left;width:100%}
 .entrevista .texto{flex:1;min-width:0}

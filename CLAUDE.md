@@ -29,7 +29,7 @@ Leia o `ROTEIRO.md` para saber aonde o projeto quer chegar, onde está e o próx
 - O campo em uso fica sempre visível acima do teclado (`acimaDoTeclado` em `docs/elemento.js`, vale para toda página).
 - Economizar espaço vertical: títulos curtos, blocos compactos, pouco texto de apoio.
 - Ícones conhecidos, no traço e nas cores do produto (`icone` em `docs/elemento.js`). Botão só com ícone precisa de nome acessível.
-- Listas longas têm paginação (`paginar` em `docs/elemento.js`), não rolagem sem fim. Ação em lote vale só para a página à vista. A quantidade por página vem da altura do celular (`quantosCabem`), para a tela caber sem rolar.
+- Listas longas têm paginação (`paginar` em `docs/elemento.js`), não rolagem sem fim. Ação em lote vale só para a página à vista. A quantidade por página vem da altura do celular (`quantosCabem`), para a tela caber sem rolar. Em Vagas, a sobra se divide entre as linhas (`.cheia`), com a mesma margem acima e abaixo do botão de aprovar.
 - As três abas (Vagas, Candidaturas e Perfil; no código, `hoje`, `pipeline` e `pessoa`) são telas principais: barra embaixo e sem seta. Tudo o que se abre dentro delas tem a seta de voltar no canto superior esquerdo.
 - A lista de vagas abre no filtro padrão: nota 3 ou mais e sem avisos sérios. A pessoa muda no botão do filtro, que é só o ícone (com uma marca verde quando está fora do padrão) e abre um pop-up; a escolha fica no aparelho. Empresa bloqueada e vaga repetida não entram com filtro nenhum.
 - Opções que não precisam ficar à vista vão em pop-up (`abrirFolha` em `docs/elemento.js`), para poupar espaço vertical.

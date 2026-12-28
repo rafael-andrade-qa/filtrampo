@@ -227,7 +227,8 @@ function telaHoje() {
         h("div", { class: "papel" }, prontas.fatia.map((v) => h("div", { class: "linha acao lado" },
           h("button", { class: "texto", onclick: () => abrir(v) }, h("span", { class: "forte uma" }, v.titulo), h("span", { class: "suave uma" }, [resumoDoPedido(pedidoDe(v)), linhaMeta(v)].filter(Boolean).join(" · "))),
           botaoAbrir(v), redondo("feito", `Já enviei: ${v.titulo}`, { onclick: () => enviei(v) }))))) : null,
-      h("section", {},
+      // Página completa ocupa a altura toda: o que sobra se divide entre as linhas. A última, mais curta, não estica.
+      h("section", { class: fatia.length === est.cabem ? "cheia" : null },
         h("div", { class: "cabeca lado" }, h("h2", {}, novas.length ? `Para aprovar · ${novas.length}` : "Para aprovar"), redondo("filtro", noPadrao() ? "Filtrar vagas" : "Filtrar vagas, filtro alterado",
           { class: `redondo filtro${noPadrao() ? "" : " mudou"}`, "aria-haspopup": "dialog", "data-foco": "filtro", onclick: () => abrirFolha("Filtrar vagas", opcoesDoFiltro) })),
         h("div", { class: "papel" }, fatia.length ? fatia.map((v) => {
