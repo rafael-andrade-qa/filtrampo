@@ -27,8 +27,8 @@ legend{padding:0;margin-bottom:6px;font-size:15px;line-height:20px;font-weight:7
 .linha{padding:4px 6px 4px 14px;gap:8px}
 .linha>div{padding:6px 0;min-width:0;overflow-wrap:anywhere}
 .item{display:flex;align-items:center;gap:12px;flex:1}
-.item>.icone{color:var(--verde)}
-.item>span>span{display:block}
+.item>.sinal{color:var(--verde)}
+.item>span:not(.sinal)>span{display:block}
 .abre{width:100%;border-width:0 0 1px;background:none;text-align:left;padding:9px 14px}
 .abre>.icone{color:var(--verde)}
 .titulo .redondo{margin-left:-12px}

@@ -27,7 +27,7 @@ class Supabase {
       if (codigo === "email_not_confirmed") throw new PrecisaEntrar("Confirme seu e-mail pelo link que enviamos.");
       throw new PrecisaEntrar("E-mail ou senha não conferem.");
     }
-    if (!r.ok) throw new Error("O banco não respondeu. Tente de novo.");
+    if (!r.ok) throw new Error("O serviço não respondeu. Tente de novo.");
     this.#guardar(await r.json());
   }
   entrar(email, senha) { return this.#autenticar("password", { email, password: senha }); }
@@ -56,8 +56,8 @@ class Supabase {
     return true;
   }
   async situacao() {
-    const [aceites, cadastros] = await Promise.all([this.#pedir("GET", `aceites?select=versao&versao=eq.${POLITICA}`), this.#pedir("GET", "cadastros?select=user_id")]);
-    return { aceitou: aceites.length > 0, temCadastro: cadastros.length > 0 };
+    const [aceites, cadastros] = await Promise.all([this.#pedir("GET", `aceites?select=versao&versao=eq.${POLITICA}`), this.#pedir("GET", "cadastros?select=nome:curriculo-%3E%3Enome")]);
+    return { aceitou: aceites.length > 0, temCadastro: cadastros.length > 0, temCurriculo: Boolean(cadastros[0]?.nome) };
   }
   aceitar() { return this.#pedir("POST", "aceites?on_conflict=user_id,versao", [{ versao: POLITICA }], "resolution=ignore-duplicates,return=minimal"); }
   // O banco só aceita se a senha foi digitada há pouco (supabase/excluir_conta.sql).
@@ -100,7 +100,7 @@ class Supabase {
       keepalive: Boolean(envio) && envio.length < 20000,
     });
     if (r.status === 401) { this.#guardar(null); throw new PrecisaEntrar(); }
-    if (!r.ok) throw new Error(`O banco recusou a operação (${r.status}).`);
+    if (!r.ok) throw new Error(`Não deu para concluir. Tente de novo (erro ${r.status}).`);
     const texto = await r.text();
     return texto ? JSON.parse(texto) : null;
   }
@@ -115,6 +115,7 @@ class Supabase {
     return { vagas: vagas.filter((v) => !oculta(v)), perguntas, robo: robo[0] ?? { pausado: false } };
   }
   mudar(ids, campos) { return this.#pedir("PATCH", `vagas?id=in.(${ids.map(encodeURIComponent).join(",")})`, campos); }
+  perguntas() { return this.#pedir("GET", "perguntas?select=id,habilidade,anos&order=habilidade"); }
   responder(id, anos) { return this.#pedir("PATCH", `perguntas?id=eq.${encodeURIComponent(id)}`, { anos }); }
   pausar(pausado) { return this.#pedir("POST", "robo?on_conflict=user_id", [{ pausado }], "resolution=merge-duplicates,return=minimal"); }
 }
@@ -151,7 +152,7 @@ class Exemplo {
     };
   }
   async cadastroAberto() { return false; }
-  async situacao() { return { aceitou: true, temCadastro: true }; }
+  async situacao() { return { aceitou: true, temCadastro: true, temCurriculo: true }; }
   async carregar() { const d = structuredClone(this.d); return { ...d, perguntas: d.perguntas.filter((p) => p.anos == null) }; }
   async mudar(ids, campos) { this.d.vagas.forEach((v) => ids.includes(v.id) && Object.assign(v, campos)); }
   async responder(id, anos) { this.d.perguntas.find((p) => p.id === id).anos = anos; }

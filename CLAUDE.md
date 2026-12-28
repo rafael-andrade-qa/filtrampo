@@ -27,7 +27,10 @@ Leia o `README.md` para a arquitetura e a instalação.
 - Economizar espaço vertical: títulos curtos, blocos compactos, pouco texto de apoio.
 - Ícones conhecidos, no traço e nas cores do produto (`icone` em `docs/elemento.js`). Botão só com ícone precisa de nome acessível.
 - Listas longas têm paginação (`paginar` em `docs/elemento.js`), não rolagem sem fim. Ação em lote vale só para a página à vista. A quantidade por página vem da altura do celular (`quantosCabem`), para a tela caber sem rolar.
-- As três abas (Hoje, Pipeline e Cadastro) são telas principais: barra embaixo e sem seta. Tudo o que se abre dentro delas tem a seta de voltar no canto superior esquerdo.
+- As três abas (Vagas, Candidaturas e Perfil; no código, `hoje`, `pipeline` e `pessoa`) são telas principais: barra embaixo e sem seta. Tudo o que se abre dentro delas tem a seta de voltar no canto superior esquerdo.
+- A lista de vagas abre no filtro padrão: nota 3 ou mais e sem avisos sérios. A pessoa muda no botão do filtro, e a escolha fica no aparelho. Empresa bloqueada e vaga repetida não entram com filtro nenhum.
+- O que falta preencher fica no Perfil, com bolinha vermelha na aba e no item, até ser respondido.
+- Textos para o público, não para quem programa: "busca" em vez de "robô", nada de "banco" ou "pipeline".
 - Edição é salva sozinha, sem botão de confirmar, com "Salvo" à vista e "Desfazer" ao tirar algo. Botão só para ações (aprovar vaga, excluir conta), para o passo a passo do primeiro cadastro e para trocar o currículo pelo do PDF, que a pessoa precisa conferir antes.
 - O cabeçalho é fixo e de cor diferente do fundo: no iOS 26, sem isso, o topo fica embaçado.
 

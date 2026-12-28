@@ -36,6 +36,8 @@ const TRACOS = {
   sair: "M10 4H5v16h5M15 8l4 4-4 4M19 12H9",
   cadeado: "M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3",
   lixeira: "M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13M10.500 11v5M13.500 11v5",
+  filtro: "M4 7h16M7 12h10M10 17h4",
+  pergunta: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.500 9.700a2.500 2.500 0 1 1 3.700 2.200c-.800.450-1.200.950-1.200 1.900M12 16.800v.1",
   relogio:"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.500 2",
 };
 export function icone(nome) {
@@ -53,11 +55,13 @@ export function redondo(nome, rotulo, props = {}) {
 }
 
 // As três telas principais. Elas não têm seta de voltar; só o que se abre dentro delas tem.
-// aoTocar(aba, endereço) devolve true quando a própria página cuida da troca.
-export function menu(atual, aoTocar) {
-  return h("nav", { "aria-label": "Principal" }, [["hoje", "Hoje", "./"], ["pipeline", "Pipeline", "./#pipeline"], ["pessoa", "Cadastro", "cadastro.html"]].map(([aba, nome, href]) =>
-    h("a", { href, "aria-current": aba === atual ? "page" : null, onclick: (e) => { if (aoTocar(aba, href)) e.preventDefault(); } }, icone(aba), nome)));
+// aoTocar(aba, endereço) devolve true quando a própria página cuida da troca. Com algo a preencher, o Perfil ganha a bolinha.
+export function menu(atual, aoTocar, falta) {
+  return h("nav", { "aria-label": "Principal" }, [["hoje", "Vagas", "./"], ["pipeline", "Candidaturas", "./#pipeline"], ["pessoa", "Perfil", "cadastro.html"]].map(([aba, nome, href]) =>
+    h("a", { href, "aria-current": aba === atual ? "page" : null, "aria-label": aba === "pessoa" && falta ? "Perfil, há algo a preencher" : null, onclick: (e) => { if (aoTocar(aba, href)) e.preventDefault(); } },
+      comBolinha(icone(aba), aba === "pessoa" && falta), nome)));
 }
+export const comBolinha = (figura, mostrar) => h("span", { class: mostrar ? "sinal ligado" : "sinal" }, figura);
 
 let relogio;
 export function avisar(texto, acao, nome = "Desfazer") {

@@ -42,7 +42,7 @@ Depois: `python -m robo rodar`.
 
 ### Cadastro
 
-`python -m robo cadastro` leva uma única vez as regras de `config.json`, `perfil.json` e `curriculo.json` para o banco. A partir daí vale o cadastro do banco, que se muda na tela **Cadastro** do app: nível, nomes de cargo, modelo, cidade, contrato, piso, inglês, empresas bloqueadas e vagas afirmativas. Mudar o bloqueio só no `config.json` deixa de ter efeito.
+`python -m robo cadastro` leva uma única vez as regras de `config.json`, `perfil.json` e `curriculo.json` para o banco. A partir daí vale o cadastro do banco, que se muda na tela **Perfil** do app: nível, nomes de cargo, modelo, cidade, contrato, piso, inglês, empresas bloqueadas e vagas afirmativas. Mudar o bloqueio só no `config.json` deixa de ter efeito.
 
 A escolha de vagas afirmativas pode revelar um dado sensível. Ela fica em uma tabela separada, só com autorização, e apagar a resposta remove a linha.
 

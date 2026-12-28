@@ -7,6 +7,30 @@ const app = document.getElementById("app");
 // aba é a tela principal em uso; tela só difere dela com uma vaga aberta.
 const est = { tela: "hoje", aba: "hoje", etapa: null, vagaId: null, paginas: {}, cabem: Infinity, medida: null, desmarcadas: new Set(), marcadas: new Set(), d: null, ocupado: false };
 
+// O que a lista mostra. "Avisos" são só os sérios (empresa bloqueada citada, modelo não informado): quase toda vaga omite o salário.
+const PADRAO = { nota: 3, avisos: false, descartadas: false };
+const CHAVE_FILTRO = "vagas-qa-filtro";
+est.filtro = { ...PADRAO };
+try {
+  const salvo = JSON.parse(localStorage.getItem(CHAVE_FILTRO));
+  if (salvo) est.filtro = { nota: [0, 3, 4].includes(salvo.nota) ? salvo.nota : 3, avisos: salvo.avisos === true, descartadas: salvo.descartadas === true };
+} catch { /* sem armazenamento: vale o padrão */ }
+const noPadrao = () => Object.keys(PADRAO).every((k) => est.filtro[k] === PADRAO[k]);
+const notaBaixa = (v) => v.status === "descartada" && /^Nota /.test(v.motivo ?? "");
+// Empresa bloqueada e vaga repetida nunca entram na lista, com filtro nenhum.
+const listavel = (v) => v.status === "nova" || (v.status === "descartada" && !/^(Empresa bloqueada|Parece a mesma vaga)/.test(v.motivo ?? ""));
+function passa(v) {
+  if (v.status === "descartada" && !notaBaixa(v)) return est.filtro.descartadas;
+  return (v.nota ?? 0) >= est.filtro.nota && (est.filtro.avisos || !grave(v));
+}
+function filtrar(campos, foco) {
+  Object.assign(est.filtro, campos);
+  try { localStorage.setItem(CHAVE_FILTRO, JSON.stringify(est.filtro)); } catch { /* vale só agora */ }
+  est.paginas.novas = 0;
+  desenhar();
+  app.querySelector(`[data-foco="${foco}"]`)?.focus({ preventScroll: true });
+}
+
 const br = (iso, op) => new Intl.DateTimeFormat("pt-BR", op).format(new Date(iso));
 const diaHora = (iso) => br(iso, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 const numero = (n) => Number(n).toLocaleString("pt-BR", { minimumFractionDigits: 1 });
@@ -49,14 +73,14 @@ async function agir(acao, texto, desfazer) {
 }
 const mudar = (ids, campos, texto, antes) => agir(() => dados.mudar(ids, campos), texto, antes && (() => agir(() => dados.mudar(ids, antes), "Desfeito")));
 
-// Vagas com alerta grave começam desmarcadas.
-const selecionada = (v) => est.marcadas.has(v.id) || (!grave(v) && !est.desmarcadas.has(v.id));
+// Vagas com alerta grave e descartadas começam desmarcadas.
+const selecionada = (v) => est.marcadas.has(v.id) || (v.status === "nova" && !grave(v) && !est.desmarcadas.has(v.id));
 function alternar(v) {
   const estava = selecionada(v);
   est.marcadas.delete(v.id); est.desmarcadas.delete(v.id);
   (estava ? est.desmarcadas : est.marcadas).add(v.id);
 }
-const NOMES = { hoje: "Hoje", pipeline: "Pipeline" };
+const NOMES = { hoje: "Vagas", pipeline: "Candidaturas" };
 function ir(tela, vagaId = null) {
   liberar();
   Object.assign(est, { tela, vagaId, aba: tela === "vaga" ? est.aba : tela });
@@ -65,8 +89,8 @@ function ir(tela, vagaId = null) {
 }
 const abrir = (v) => ir("vaga", v.id);
 const recuar = () => Object.assign(est, { tela: est.aba, vagaId: null });
-// O Cadastro é outra página: o próprio link leva até lá.
-const barra = () => menu(est.aba, (aba) => aba !== "pessoa" && (ir(aba), true));
+// O Perfil é outra página: o próprio link leva até lá.
+const barra = () => menu(est.aba, (aba) => aba !== "pessoa" && (ir(aba), true), est.semCurriculo || est.d.perguntas.length > 0);
 
 const emPaginas = (lista, itens, porPagina) => paginar(lista, itens, est.paginas[lista] ?? 0, porPagina, (n, foco) => {
   est.paginas[lista] = n;
@@ -80,9 +104,37 @@ function enviei(v) {
 const botaoAbrir = (v) => { const url = linkSeguro(v.link); return url && redondo("abrir", `Abrir anúncio: ${v.titulo}`, { href: url, target: "_blank", rel: "noopener noreferrer" }); };
 const comIcone = (nome, texto, classe = "") => h("span", { class: `com-icone ${classe}` }, icone(nome), h("span", {}, texto));
 
+// O botão diz o filtro em uso; tocar nele abre as opções ali mesmo.
+function filtro(fora) {
+  const f = est.filtro;
+  const opcao = (nome, ligada, campos) => h("button", { type: "button", class: "etapa", "aria-pressed": String(ligada), "data-foco": `f-${nome}`, onclick: () => filtrar(campos, `f-${nome}`) }, nome);
+  return {
+    botao: h("button", { type: "button", class: "filtro", "aria-expanded": String(Boolean(est.filtrando)), "data-foco": "filtro", onclick: () => {
+      est.filtrando = !est.filtrando; desenhar(); app.querySelector('[data-foco="filtro"]')?.focus({ preventScroll: true });
+    } }, icone("filtro"), h("span", { class: "uma" }, [f.nota ? `Nota ${f.nota}+` : "Todas as notas", !f.avisos && "sem avisos", f.descartadas && "descartadas"].filter(Boolean).join(" · "))),
+    opcoes: est.filtrando ? h("div", { class: "papel filtros", role: "group", "aria-label": "Filtro da lista" },
+      h("span", {}, "Nota"), h("div", { class: "etapas" }, [[0, "Todas"], [3, "3+"], [4, "4+"]].map(([n, nome]) => opcao(nome, f.nota === n, { nota: n }))),
+      h("span", {}, "Incluir"), h("div", { class: "etapas" }, opcao("Com avisos", f.avisos, { avisos: !f.avisos }), opcao("Descartadas", f.descartadas, { descartadas: !f.descartadas })),
+      fora || !noPadrao() ? [h("span", { class: "suave" }, fora ? plural(fora, "de fora", "de fora") : ""), noPadrao() ? h("span") : h("button", { type: "button", class: "limpar", onclick: () => filtrar(PADRAO, "filtro") }, "Voltar ao padrão")] : null) : null,
+  };
+}
+
+// Cada vaga volta ao estado em que estava: a lista pode misturar novas e descartadas.
+function aprovarVarias(escolhidas) {
+  const ids = (status) => escolhidas.filter((v) => v.status === status).map((v) => v.id);
+  const novas = ids("nova"), descartadas = ids("descartada");
+  agir(() => dados.mudar([...novas, ...descartadas], { status: "aprovada" }), plural(escolhidas.length, "vaga aprovada", "vagas aprovadas"), () => agir(async () => {
+    if (novas.length) await dados.mudar(novas, { status: "nova" });
+    if (descartadas.length) await dados.mudar(descartadas, { status: "descartada" });
+  }, "Desfeito"));
+}
+
 function telaHoje() {
-  const { vagas, perguntas, robo } = est.d;
-  const novas = vagas.filter((v) => v.status === "nova").sort((a, b) => b.nota - a.nota);
+  const { vagas, robo } = est.d;
+  const listaveis = vagas.filter(listavel);
+  const novas = listaveis.filter(passa).sort((a, b) => (b.nota ?? -1) - (a.nota ?? -1));
+  const fora = listaveis.filter((v) => !passa(v) && (v.status === "nova" || notaBaixa(v))).length;
+  const { botao: botaoFiltro, opcoes } = filtro(fora);
   const proxima = vagas.filter((v) => v.status === "entrevista" && v.compromisso_em && new Date(v.compromisso_em) > Date.now() - 3600e3)
     .sort((a, b) => a.compromisso_em.localeCompare(b.compromisso_em))[0];
   const prontas = emPaginas("prontas", vagas.filter((v) => v.status === "aprovada"), 3);
@@ -90,17 +142,14 @@ function telaHoje() {
   // Só aprova o que está à vista: nada das outras páginas entra junto.
   const escolhidas = () => fatia.filter(selecionada);
   const rotulo = () => escolhidas().length ? `Aprovar ${plural(escolhidas().length, "vaga", "vagas")}` : "Nenhuma marcada";
-  const aprovar = h("button", { class: "btn cheio", disabled: !escolhidas().length, onclick: () => {
-    const ids = escolhidas().map((v) => v.id);
-    mudar(ids, { status: "aprovada" }, plural(ids.length, "vaga aprovada", "vagas aprovadas"), { status: "nova" });
-  } }, rotulo());
+  const aprovar = h("button", { class: "btn cheio", disabled: !escolhidas().length, onclick: () => aprovarVarias(escolhidas()) }, rotulo());
 
   return [
     h("header", {},
-      h("div", { class: "texto" }, h("h1", {}, "Hoje"), h("div", { class: "suave" },
-        dados.exemplo ? "Dados de exemplo" : robo.pausado ? "Robô pausado" : robo.ultima_rodada ? `Última busca ${ha(robo.ultima_rodada)}` : "O robô ainda não rodou")),
-      redondo(robo.pausado ? "retomar" : "pausar", robo.pausado ? "Retomar robô" : "Pausar robô",
-        { onclick: () => agir(() => dados.pausar(!robo.pausado), robo.pausado ? "Robô retomado" : "Robô pausado") })),
+      h("div", { class: "texto" }, h("h1", {}, "Vagas"), h("div", { class: "suave" },
+        dados.exemplo ? "Dados de exemplo" : robo.pausado ? "Busca pausada" : robo.ultima_rodada ? `Última busca ${ha(robo.ultima_rodada)}` : "Nenhuma busca ainda")),
+      redondo(robo.pausado ? "retomar" : "pausar", robo.pausado ? "Retomar busca" : "Pausar busca",
+        { onclick: () => agir(() => dados.pausar(!robo.pausado), robo.pausado ? "Busca retomada" : "Busca pausada") })),
     h("main", {},
       proxima && h("button", { class: "entrevista", onclick: () => abrir(proxima) }, icone("relogio"),
         h("span", { class: "texto" }, h("small", {}, `Entrevista em ${diaHora(proxima.compromisso_em)}`), h("span", { class: "forte" }, `${proxima.titulo} · ${nomeEmpresa(proxima)}`))),
@@ -110,7 +159,8 @@ function telaHoje() {
           h("button", { class: "texto", onclick: () => abrir(v) }, h("span", { class: "forte uma" }, v.titulo), h("span", { class: "suave uma" }, linhaMeta(v))),
           botaoAbrir(v), redondo("feito", `Já enviei: ${v.titulo}`, { onclick: () => enviei(v) }))))) : null,
       h("section", {},
-        h("h2", {}, novas.length ? `Para aprovar · ${novas.length}` : "Para aprovar"),
+        h("div", { class: "cabeca lado" }, h("h2", {}, novas.length ? `Para aprovar · ${novas.length}` : "Para aprovar"), botaoFiltro),
+        opcoes,
         h("div", { class: "papel" }, fatia.length ? fatia.map((v) => {
           const linha = h("div", { "data-lista": "", class: `vaga${selecionada(v) ? "" : " fora"}` },
             h("label", { class: "marca" }, h("input", { type: "checkbox", checked: selecionada(v), "aria-label": `Incluir ${v.titulo}, ${nomeEmpresa(v)}`, onchange: () => {
@@ -119,33 +169,14 @@ function telaHoje() {
               aprovar.textContent = rotulo(); aprovar.disabled = !escolhidas().length;
             } })),
             h("button", { class: "texto", onclick: () => abrir(v) },
-              h("span", { class: "lado" }, h("span", { class: "forte uma" }, v.titulo), h("span", { class: "nota" }, `${v.preliminar ? "~" : ""}${numero(v.nota)}`)),
+              h("span", { class: "lado" }, h("span", { class: "forte uma" }, v.titulo), v.nota == null ? null : h("span", { class: "nota" }, `${v.preliminar ? "~" : ""}${numero(v.nota)}`)),
               h("span", { class: "suave uma" }, linhaMeta(v)),
-              grave(v) ? comIcone("alerta", grave(v).texto, "alerta") : null));
+              v.status === "descartada" ? comIcone("bloqueio", v.motivo, "suave") : grave(v) ? comIcone("alerta", grave(v).texto, "alerta") : null));
           return linha;
-        }) : h("div", { class: "vazio" }, "Nada esperando sua aprovação.")),
-        fatia.length ? h("div", { class: "rodape" }, botoes, aprovar) : null),
-      perguntas.length ? pergunta(perguntas[0], perguntas.length) : null),
+        }) : h("div", { class: "vazio" }, fora ? `Nada neste filtro. ${plural(fora, "vaga ficou", "vagas ficaram")} de fora.` : "Tudo em dia. As próximas vagas aparecem aqui.")),
+        fatia.length ? h("div", { class: "rodape" }, botoes, aprovar) : null)),
     barra(),
   ];
-}
-
-function pergunta(p, total) {
-  const campo = h("input", { class: "campo curto", id: "anos", type: "number", inputmode: "numeric", min: "0", max: "50", placeholder: "Anos" });
-  const salvar = async () => {
-    const anos = Number(campo.value);
-    if (campo.value === "") return;
-    if (!Number.isInteger(anos) || anos < 0 || anos > 50) { avisar("Digite um número inteiro de 0 a 50."); return; }
-    if (est.ocupado) { adiar(salvar, 300); return; }
-    const seguir = document.activeElement === campo;
-    const ok = await agir(() => dados.responder(p.id, anos), `${p.habilidade}: ${plural(anos, "ano", "anos")}. Vale na próxima busca.`, () => agir(() => dados.responder(p.id, null), "Desfeito"));
-    if (ok && seguir) document.getElementById("anos")?.focus({ preventScroll: true });
-  };
-  campo.addEventListener("input", () => adiar(salvar, 1300));
-  campo.addEventListener("keydown", (e) => { if (e.key === "Enter") { adiar(salvar); liberar(); } });
-  return h("section", {}, h("h2", {}, total > 1 ? `Falta sua resposta · ${total}` : "Falta sua resposta"),
-    h("div", { class: "papel linha lado" }, h("label", { class: "texto", for: "anos" }, h("span", {}, `Anos com ${p.habilidade} (ou 0)`), h("span", { class: "suave" }, "Vagas pedem; seu currículo só lista")),
-      campo));
 }
 
 function telaVaga() {
@@ -164,7 +195,7 @@ function telaVaga() {
         h("button", { class: "btn", onclick: () => mudar([v.id], { status: "aprovada" }, "Vaga recuperada", { status: "descartada" }) }, "Recuperar mesmo assim")) : null,
       v.status === "aprovada" ? h("button", { class: "btn cheio grande", onclick: () => enviei(v) }, icone("feito"), "Já enviei") : null,
       v.avisos.length ? h("div", { class: "papel corpo" }, [...v.avisos].sort((a, b) => Number(b.grave) - Number(a.grave)).map((a) => comIcone(a.grave ? "alerta" : "info", a.texto, a.grave ? "alerta" : ""))) : null,
-      v.requisitos.length ? h("section", {}, h("div", { class: "cabeca" }, h("h2", {}, "Requisitos e suas provas"), requisitos.botoes),
+      v.requisitos.length ? h("section", {}, h("div", { class: "cabeca" }, h("h2", {}, "O que a vaga pede"), requisitos.botoes),
         h("div", { class: "papel" }, requisitos.fatia.map((r) => {
           const situacao = SITUACOES[r.situacao] ? r.situacao : "falta", [figura, nome] = SITUACOES[situacao];
           return h("div", { "data-lista": "", class: "requisito" }, h("span", { class: situacao, role: "img", "aria-label": nome, title: nome }, icone(figura)),
@@ -230,7 +261,7 @@ function telaPipeline() {
   const descartadas = est.etapa === "descartada";
   const detalhe = (v) => !descartadas && [v.proximo, v.compromisso_em && diaHora(v.compromisso_em)].filter(Boolean).join(" · ");
   return [
-    h("header", {}, h("div", { class: "texto" }, h("h1", {}, "Pipeline"), dados.exemplo ? h("div", { class: "suave" }, "Dados de exemplo") : null),
+    h("header", {}, h("div", { class: "texto" }, h("h1", {}, "Candidaturas"), dados.exemplo ? h("div", { class: "suave" }, "Dados de exemplo") : null),
       dados.exemplo ? null : redondo("sair", "Sair da conta", { onclick: () => { dados.sair(); telaEntrar(); } })),
     h("main", {},
       h("div", { class: "etapas" }, Object.entries(ETAPAS).map(([k, nome]) =>
@@ -242,7 +273,7 @@ function telaPipeline() {
           h("span", { class: "forte uma" }, v.titulo), h("span", { class: "suave uma" }, descartadas ? `${v.motivo} · ${nomeEmpresa(v)}` : linhaMeta(v)),
           detalhe(v) ? h("span", {}, detalhe(v)) : null))) : h("div", { class: "vazio" }, "Nenhuma vaga nesta etapa.")),
         botoes),
-      Object.keys(canais).length ? h("section", {}, h("h2", {}, "Entrevistas por canal"),
+      Object.keys(canais).length ? h("section", {}, h("h2", {}, "Entrevistas por origem"),
         h("div", { class: "papel" }, Object.entries(canais).map(([c, n]) => h("div", { class: "linha lado" }, h("span", {}, c), h("strong", {}, `${n.entrevistas} de ${plural(n.envios, "envio", "envios")}`))))) : null),
     barra(),
   ];
@@ -283,7 +314,7 @@ const AJUSTE = { hoje: [3, 0], vaga: [4, 0], pipeline: [3, 50] };
 function desenhar() {
   if (est.tela === "vaga" && !est.d.vagas.some((v) => v.id === est.vagaId)) recuar();
   const { clientHeight, clientWidth } = document.documentElement;
-  const chave = [est.tela, est.vagaId, est.etapa, clientHeight, clientWidth].join();
+  const chave = [est.tela, est.vagaId, est.etapa, clientHeight, clientWidth, est.filtrando, ...Object.values(est.filtro)].join();
   if (est.medida?.chave !== chave || est.medida.d !== est.d) {
     est.cabem = Infinity;
     mostrar();
@@ -315,6 +346,7 @@ async function iniciar() {
     if (!situacao.aceitou) { telaAceite(); return; }
     if (!situacao.temCadastro) { location.href = "cadastro.html"; return; }
     est.d = d;
+    est.semCurriculo = !situacao.temCurriculo;
     desenhar();
   } catch (erro) {
     if (erro instanceof PrecisaEntrar) return telaEntrar(recado);

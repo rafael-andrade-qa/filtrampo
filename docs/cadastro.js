@@ -1,7 +1,7 @@
 // Cadastro. Quem já entrou no app edita o próprio, guardado no banco.
 // Quem não entrou cria a conta, se o cadastro estiver aberto. Fechado, vê uma demonstração: nada é enviado.
 import { dados, PrecisaEntrar } from "./dados.js";
-import { avisar, h, icone, menu, paginar, quantosCabem, redondo } from "./elemento.js";
+import { avisar, comBolinha, h, icone, menu, paginar, quantosCabem, redondo } from "./elemento.js";
 import { atualizarHabilidades, lerPdf, vazio } from "./curriculo.js";
 
 const app = document.getElementById("app");
@@ -214,7 +214,7 @@ function conferencia() {
         c.ferramentas = v.map((l) => { const [, grupo, itens] = l.match(/^([^:]+):(.*)$/) ?? [null, "Ferramentas", l]; return { grupo: grupo.trim(), itens: itens.split(",").map((i) => i.trim()).filter(Boolean) }; }).filter((g) => g.itens.length);
       })),
     parte("formacao", "Formação", () => String(c.formacao.length), texto("Um curso por linha", c.formacao, (v) => { c.formacao = v; })),
-    parte("habilidades", "Habilidades para a nota", () => String(ativas().length), quadroDeHabilidades));
+    parte("habilidades", "Habilidades", () => String(ativas().length), quadroDeHabilidades));
 }
 
 function telaDoCurriculo() {
@@ -253,16 +253,16 @@ const PASSOS = [
     corpo: telaDoCurriculo, conferir: conferirCurriculo, campos: () => ({ curriculo: r.curriculo, habilidades: r.habilidades }),
     resumo: () => r.curriculo ? `${ativas().length} ${ativas().length === 1 ? "habilidade" : "habilidades"}` : "Não enviado" },
 
-  { nome: "Vaga", icone: "busca", titulo: "Vaga que você procura", ajuda: cargo,
+  { nome: "Cargo", icone: "busca", titulo: "Cargo que você procura", ajuda: cargo,
     corpo: () => [
       varias("Nível", Object.entries(NIVEIS), r.niveis),
-      varias("Nomes que ela pode ter", iguais([...direto, ...r.proprios]), r.nomes),
+      varias("Como aparece nos anúncios", iguais([...direto, ...r.proprios]), r.nomes),
       acrescentar("Outro nome", (t) => {
         const achado = [...direto, ...contexto, ...r.proprios].find((x) => igual(x, t));
         if (!achado) r.proprios.push(t);
         r.nomes.add(achado ?? t);
       }),
-      varias("Só se falar de software", iguais(contexto), r.nomes),
+      varias("Só se o anúncio falar de software", iguais(contexto), r.nomes),
     ],
     conferir: () => !r.niveis.size ? "Escolha pelo menos um nível." : !r.nomes.size ? "Deixe pelo menos um nome marcado." : r.nomes.size > 60 && "Use até 60 nomes.",
     campos: () => ({ cargo, niveis: emOrdem(NIVEIS, r.niveis), termos: [...r.nomes] }),
@@ -270,7 +270,7 @@ const PASSOS = [
 
   { nome: "Condições", icone: "condicoes", titulo: "Suas condições", ajuda: "Vaga fora disso é descartada, com o motivo.",
     corpo: () => [
-      varias("Modelo", Object.entries(MODELOS), r.modelos, true),
+      varias("Modelo de trabalho", Object.entries(MODELOS), r.modelos, true),
       precisaCidade() && campo("Sua cidade", { value: r.cidade, placeholder: "Curitiba, PR", maxlength: "80" }, (v) => { r.cidade = v; }),
       varias("Contrato", Object.entries(CONTRATOS), r.contratos, true),
       tabelaDePisos(),
@@ -298,7 +298,7 @@ const PASSOS = [
     campos: () => ({ grupos: emOrdem(GRUPOS, r.grupos) }),
     resumo: () => r.grupos.size ? `${r.grupos.size} ${r.grupos.size === 1 ? "grupo" : "grupos"}` : "Nenhuma" },
 ];
-const RESUMO = PASSOS.length, EXCLUIR = RESUMO + 1;
+const RESUMO = PASSOS.length, EXCLUIR = RESUMO + 1, RESPOSTAS = RESUMO + 2;
 const primeiro = real ? 1 : 0; // a conta já existe
 
 function preencher({ linha, grupos }) {
@@ -333,7 +333,7 @@ function agendar() {
   insistiu = false;
   const problema = passo < RESUMO ? problemaDe(passo) : "";
   if (passo < RESUMO && !r.rascunho) erro.textContent = problema;
-  if (Object.keys(mudancas()).length) {
+  if (respostas.size || Object.keys(mudancas()).length) {
     clearTimeout(relogio);
     mostrarSituacao("Salvando...");
     relogio = setTimeout(guardar, 700);
@@ -343,11 +343,18 @@ function agendar() {
 function guardar() { clearTimeout(relogio); fila = fila.then(gravar); return fila; }
 async function gravar() {
   const campos = structuredClone(mudancas());
-  if (!Object.keys(campos).length) return true;
+  if (!respostas.size && !Object.keys(campos).length) return true;
   try {
-    await dados.salvarCadastro(campos, novo);
-    anotar(campos);
-    novo = false;
+    for (const [id, anos] of [...respostas]) {
+      await dados.responder(id, anos);
+      if (respostas.get(id) === anos) respostas.delete(id); // mudou enquanto gravava? fica para a próxima
+    }
+    if (Object.keys(campos).length) {
+      await dados.salvarCadastro(campos, novo);
+      anotar(campos);
+      novo = false;
+    }
+    if (passo !== RESUMO) app.querySelector("nav")?.replaceWith(barra());
     if (falhou) avisar("Salvo");
     falhou = false;
     mostrarSituacao(passo < RESUMO && problemaDe(passo) ? "Não salvo" : "Salvo");
@@ -377,15 +384,43 @@ async function sair(href) {
   }
   location.href = href;
 }
-const barra = () => menu("pessoa", (aba, href) => { if (aba !== "pessoa") sair(href); else if (passo !== RESUMO) ir(RESUMO); return true; });
+const barra = () => menu("pessoa", (aba, href) => { if (aba !== "pessoa") sair(href); else if (passo !== RESUMO) ir(RESUMO); return true; }, semResposta() > 0 || !r.curriculo);
+
+// ---- Anos de experiência: o que as vagas pedem e o currículo só cita.
+let perguntas = [];          // as sem resposta primeiro; a ordem não muda enquanto a pessoa responde
+const respostas = new Map(); // id -> anos, ainda por salvar
+const semResposta = () => perguntas.filter((p) => p.anos == null).length;
+const faltam = () => { const n = semResposta(); return n ? `${n} sem resposta` : "Tudo respondido"; };
+function experiencia() {
+  erro = h("div", { class: "alerta", role: "alert" });
+  const { fatia, botoes } = paginar("respostas", perguntas, pagina, cabem, (n, foco) => { pagina = n; desenhar(foco); });
+  return [
+    h("header", {}, h("div", { class: "titulo" }, redondo("voltar", "Voltar ao Perfil", { onclick: () => ir(RESUMO) }), h("h1", { tabindex: "-1" }, "Anos de experiência"), indicador()),
+      h("p", { class: "suave" }, "As vagas pedem. Se nunca usou, responda 0.")),
+    h("main", {}, h("div", { class: "papel" }, fatia.map((p) => h("label", { "data-lista": "", class: "linha lado" }, h("span", {}, p.habilidade),
+      h("input", { class: "campo curto", type: "number", inputmode: "numeric", min: "0", max: "50", placeholder: "Anos", value: p.anos == null ? null : String(p.anos), oninput: (e) => {
+        const texto = e.target.value, anos = texto === "" ? null : Number(texto);
+        const valido = !e.target.validity.badInput && (anos === null || (Number.isInteger(anos) && anos >= 0 && anos <= 50));
+        erro.textContent = valido ? "" : `${p.habilidade}: digite um número inteiro de 0 a 50.`;
+        if (!valido) { respostas.delete(p.id); return; }
+        p.anos = anos;
+        respostas.set(p.id, anos);
+      } })))), botoes, erro),
+    barra(),
+  ];
+}
+
+const item = (nome, figura, situacaoDele, destino, falta) => h("button", { type: "button", class: "linha lado abre", "aria-label": `Mudar ${nome}: ${situacaoDele}`, onclick: () => ir(destino) },
+  h("span", { class: "item" }, comBolinha(icone(figura), falta), h("span", {}, h("span", { class: "suave" }, nome), h("span", {}, situacaoDele))), icone("editar"));
 
 function resumo() {
   const i = guiado ? -1 : primeiroProblema();
   erro = h("div", { class: "alerta", role: "status" }, i >= 0 ? `${PASSOS[i].nome}: ${problemaDe(i)}` : "");
   return [
-    h("header", {}, h("div", { class: "titulo" }, !real && redondo("voltar", "Voltar", { onclick: () => ir(RESUMO - 1) }), h("h1", { tabindex: "-1" }, real ? "Cadastro" : "Tudo certo?"), indicador())),
-    h("main", {}, h("div", { class: "papel" }, PASSOS.slice(primeiro).map((p, i) => h("button", { type: "button", class: "linha lado abre", "aria-label": `Mudar ${p.nome}: ${p.resumo()}`, onclick: () => ir(i + primeiro) },
-      h("span", { class: "item" }, icone(p.icone), h("span", {}, h("span", { class: "suave" }, p.nome), h("span", {}, p.resumo()))), icone("editar")))), erro,
+    h("header", {}, h("div", { class: "titulo" }, !real && redondo("voltar", "Voltar", { onclick: () => ir(RESUMO - 1) }), h("h1", { tabindex: "-1" }, real ? "Perfil" : "Tudo certo?"), indicador())),
+    h("main", {}, h("div", { class: "papel" },
+      perguntas.length ? item("Anos de experiência", "pergunta", faltam(), RESPOSTAS, semResposta() > 0) : null,
+      PASSOS.slice(primeiro).map((p, i) => item(p.nome, p.icone, p.resumo(), i + primeiro, real && p.nome === "Currículo" && !r.curriculo))), erro,
       real && h("div", { class: "suave" }, "As mudanças são salvas sozinhas e valem na próxima busca."),
       h("div", { class: "rodape-conta" }, linkPrivacidade(), real && h("button", { type: "button", class: "simples perigo", onclick: () => ir(EXCLUIR) }, icone("lixeira"), "Excluir conta"))),
     real ? barra() : h("div", { class: "acoes unica" }, h("button", { type: "button", class: "btn cheio grande", onclick: () => location.reload() }, "Recomeçar")),
@@ -403,7 +438,7 @@ function exclusao() {
     erro.textContent = "";
     try {
       await dados.excluirConta(senha.value);
-      app.replaceChildren(h("div", { class: "entrar" }, h("h1", {}, "Conta excluída"), h("div", {}, "Seus dados foram apagados do banco."), h("a", { class: "btn", href: "./" }, "Ir para o início")));
+      app.replaceChildren(h("div", { class: "entrar" }, h("h1", {}, "Conta excluída"), h("div", {}, "Seus dados foram apagados."), h("a", { class: "btn", href: "./" }, "Ir para o início")));
     } catch (x) {
       if (x instanceof PrecisaEntrar) { location.href = "./"; return; }
       erro.textContent = navigator.onLine ? x.message : "Sem internet. Nada foi apagado.";
@@ -414,7 +449,7 @@ function exclusao() {
     h("main", {},
       h("div", { class: "papel corpo" },
         h("div", { class: "forte" }, "Não dá para desfazer."),
-        h("div", {}, "Apaga do banco sua conta, currículo, preferências, vagas e o andamento das candidaturas."),
+        h("div", {}, "Apaga sua conta, currículo, preferências, vagas e o andamento das candidaturas."),
         h("div", { class: "suave" }, "Arquivos do robô no seu computador não são apagados.")),
       h("label", { class: "rotulo" }, `Senha de ${dados.email || "sua conta"}`, senha), erro),
     h("div", { class: "acoes unica" }, botao))];
@@ -432,7 +467,7 @@ async function avancar(botao) {
 function etapa() {
   const p = PASSOS[passo], total = RESUMO - primeiro, atual = passo - primeiro + 1;
   erro = h("div", { class: "alerta", role: "alert" });
-  const seta = !guiado ? redondo("voltar", "Voltar ao Cadastro", { onclick: () => ir(RESUMO) })
+  const seta = !guiado ? redondo("voltar", "Voltar ao Perfil", { onclick: () => ir(RESUMO) })
     : passo > primeiro ? redondo("voltar", "Voltar", { onclick: () => ir(passo - 1) })
       : real ? redondo("sair", "Sair da conta", { onclick: () => { dados.sair(); location.href = "./"; } }) : redondo("voltar", "Voltar ao app", { href: "./" });
   // No primeiro cadastro o botão leva ao próximo passo. Depois não há botão, a não ser para trocar o currículo pelo do PDF.
@@ -477,7 +512,7 @@ function telaCriarConta() {
 
 function ir(n) { fecharPasso(); passo = n; pagina = 0; desenhar(); scrollTo(0, 0); app.querySelector("h1").focus({ preventScroll: true }); }
 
-const mostrar = () => app.replaceChildren(...[!real && h("div", { class: "demo" }, "Demonstração: nada é salvo. Não use sua senha real."), ...(passo < RESUMO ? etapa() : passo === EXCLUIR ? exclusao() : resumo())].filter(Boolean));
+const mostrar = () => app.replaceChildren(...[!real && h("div", { class: "demo" }, "Demonstração: nada é salvo. Não use sua senha real."), ...(passo < RESUMO ? etapa() : passo === EXCLUIR ? exclusao() : passo === RESPOSTAS ? experiencia() : resumo())].filter(Boolean));
 
 // `foco` devolve o cursor à opção ou ao campo que a pessoa acabou de usar.
 function desenhar(foco) {
@@ -503,7 +538,8 @@ document.addEventListener("visibilitychange", () => {
 async function iniciar() {
   try {
     if (real) {
-      const [acesso, cadastro] = await Promise.all([dados.situacao(), dados.cadastro()]);
+      const [acesso, cadastro, lista] = await Promise.all([dados.situacao(), dados.cadastro(), dados.perguntas()]);
+      perguntas = [...lista.filter((p) => p.anos == null), ...lista.filter((p) => p.anos != null)];
       if (!acesso.aceitou) { location.href = "./"; return; } // o aceite é pedido lá
       preencher(cadastro);
       novo = guiado = !cadastro.linha;
