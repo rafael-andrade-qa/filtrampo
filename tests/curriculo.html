@@ -1,0 +1,60 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Testes do leitor de currículo</title>
+<pre id="saida">não rodou</pre>
+<script type="module">
+// Roda por tests/test_curriculo_app.py. Dados fictícios.
+import { atualizarHabilidades, emColunas, montar, vazio } from "../docs/curriculo.js";
+
+const falhas = [];
+let feitos = 0;
+function igual(nome, veio, esperado) {
+  feitos++;
+  if (JSON.stringify(veio) !== JSON.stringify(esperado)) falhas.push(`${nome}\n  veio:     ${JSON.stringify(veio)}\n  esperado: ${JSON.stringify(esperado)}`);
+}
+// linha: [texto, x, tamanho, fonte]; a altura desce a cada linha
+const pagina = (linhas, topo = 800) => linhas.map(([texto, x = 50, tamanho = 10, fonte = "f1"], i) => ({ texto, x, y: topo - i * 16, largura: texto.length * tamanho * 0.5, tamanho, fonte }));
+const ler = (...paginas) => montar(emColunas(paginas.map((itens) => ({ largura: 600, itens }))));
+const cargos = (r) => r.curriculo.experiencias.map((e) => [e.empresa, e.cargo, e.periodo]);
+
+const linkedin = ler(
+  [...pagina([["Contato", 20, 13], ["fulana@example.com", 20], ["www.linkedin.com/in/fulana-", 20], ["tal (LinkedIn)", 20]]),
+    ...pagina([["Fulana de Tal", 224, 26], ["Analista de QA", 224, 12], ["Brasil", 224, 12], ["Resumo", 224, 16],
+      ["Atuo com qualidade.Tenho foco em Front-End.Ferramentas- Web: Cypress, Selenium.- API: Postman.", 224, 6]])],
+  pagina([["Experiência", 224, 16], ["Empresa Alfa", 224, 12], ["Analista de QA Sr.", 224, 11.5], ["agosto de 2025 - Present (5 meses)", 224, 10.5],
+    ["São Paulo, Brasil", 224, 10.5], ["Atuei com testes de API em produtos digitais de grande porte.", 224, 10.5],
+    ["Empresa Beta", 224, 12], ["1 ano 6 meses", 224, 10.5], ["Analista de QA Jr.", 224, 11.5], ["junho de 2021 - maio de 2022 (1 ano)", 224, 10.5],
+    ["Trabalhei com bancos de dados e testes manuais no dia a dia do time.", 224, 10.5],
+    ["Estagiário de QA", 224, 11.5], ["dezembro de 2020 - maio de 2021 (6 meses)", 224, 10.5]]));
+igual("LinkedIn: nome e título vêm da coluna principal", [linkedin.curriculo.nome, linkedin.curriculo.titulo], ["Fulana de Tal", "Analista de QA"]);
+igual("LinkedIn: contato da lateral, com o link inteiro", linkedin.curriculo.contato, ["Brasil", "fulana@example.com", "www.linkedin.com/in/fulana-tal"]);
+igual("LinkedIn: cada cargo fica com a própria empresa", cargos(linkedin), [
+  ["Empresa Alfa", "Analista de QA Sr.", "agosto de 2025 - Present"],
+  ["Empresa Beta", "Analista de QA Jr.", "junho de 2021 - maio de 2022"],
+  ["Empresa Beta", "Estagiário de QA", "dezembro de 2020 - maio de 2021"]]);
+igual("LinkedIn: resumo colado é separado", linkedin.curriculo.resumo, ["Atuo com qualidade.", "Tenho foco em Front-End."]);
+igual("LinkedIn: ferramentas saem do resumo", linkedin.curriculo.ferramentas, [{ grupo: "Web", itens: ["Cypress", "Selenium"] }, { grupo: "API", itens: ["Postman"] }]);
+
+const direita = ([texto, x], y) => ({ texto, x, y, largura: texto.length * 5, tamanho: 10, fonte: "f1" });
+const datas = ler([...pagina([["Beltrano Lima", 50, 20], ["QA Pleno"], ["Experiência Profissional", 50, 13], ["Analista de Testes", 50, 10, "negrito"], ["Empresa Gama", 50, 10, "italico"],
+  ["Testes manuais", 70], ["Registro de defeitos", 70], ["Assistente de QA", 50, 10, "negrito"], ["Empresa Delta", 50, 10, "italico"], ["Apoio ao time", 70], ["Projetos", 50, 13], ["Algo"]]),
+direita(["03/2022 - Atual", 480], 800 - 3 * 16), direita(["01/2020 - 02/2022", 480], 800 - 7 * 16)]);
+igual("Data à direita não vira coluna", cargos(datas), [["Empresa Gama", "Analista de Testes", "03/2022 - Atual"], ["Empresa Delta", "Assistente de QA", "01/2020 - 02/2022"]]);
+igual("Recuo sem marcador vira tópico", datas.curriculo.experiencias.map((e) => e.itens), [["Testes manuais", "Registro de defeitos"], ["Apoio ao time"]]);
+igual("Parte sem lugar é avisada", datas.fora, ["Projetos"]);
+
+const antes = { ...vazio(), experiencias: [{ empresa: "Empresa Alfa", cargo: "QA", periodo: "2020 - 2022", texto: [], itens: ["Testes com Cypress"] }], ferramentas: [{ grupo: "Web", itens: ["JavaScript", "C#"] }] };
+const novas = atualizarHabilidades([], null, antes);
+const uma = (lista, nome) => { const { situacao, prova } = lista.find((h) => h.nome === nome); return [situacao, prova]; };
+igual("Citada na experiência", uma(novas, "Cypress"), ["atende", "Empresa Alfa, 2020 a 2022"]);
+igual("Só na lista", uma(novas, "C#"), ["parcial", "Só na lista de ferramentas"]);
+igual("JavaScript não é Java", uma(novas, "Java"), ["falta", "Não consta no currículo"]);
+const ajustada = novas.map((h) => h.nome === "Cypress" ? { ...h, situacao: "parcial", prova: "Ajuste meu", desligada: true } : h);
+const mudado = structuredClone(antes); mudado.ferramentas = [];
+igual("Ajuste feito fica se nada mudou nela", uma(atualizarHabilidades(ajustada, antes, mudado), "Cypress"), ["parcial", "Ajuste meu"]);
+igual("Sai do currículo, sai da nota", uma(atualizarHabilidades(ajustada, antes, mudado), "C#")[0], "falta");
+mudado.experiencias = [];
+igual("A escolha de desmarcar é mantida", atualizarHabilidades(ajustada, antes, mudado).find((h) => h.nome === "Cypress").desligada, true);
+
+document.getElementById("saida").textContent = falhas.length ? falhas.join("\n") : `OK ${feitos}`;
+</script>

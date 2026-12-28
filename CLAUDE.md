@@ -38,11 +38,13 @@ Ainda não testado: leitor de alerta da Gupy (formato presumido). Falta escrever
 
 O Windows pode impedir programas de gravar em Documentos. Por isso a pasta privada em uso é a da variável `VAGAS_PRIVADO`, e o diretório do Git fica em `%USERPROFILE%\vagas-qa-git` (use `git --git-dir=... --work-tree=...`).
 
+O leitor de PDF (`docs/pdfjs/`, pdf.js 6.5.438 da Mozilla, Apache 2.0) existe só no Git, marcado com `skip-worktree`: por causa do bloqueio do Windows, não aparece na pasta. Para atualizá-lo, use `git hash-object -w --no-filters` e `git update-index --cacheinfo`. Não o carregue de outro site: a página guarda a sessão da pessoa.
+
 ## Próximos passos, em ordem
 
 1. Escrever o leitor de alertas do Indeed com o primeiro e-mail real.
 2. Ampliar as fontes em `robo/empresas.py`, sem pedir cadastro manual ao dono.
-3. Transformar em produto para várias pessoas: login, cadastro, cargo com sinônimos e currículo enviado pelo app. Decidido: o robô vai para um servidor; vagas afirmativas são opcionais e perguntadas por grupo de vaga, com consentimento. Feito: telas aprovadas (`docs/cadastro.html`; sem login, viram demonstração), tabelas `cadastros` e `vagas_afirmativas`, e o robô segue o cadastro do banco. Falta: envio do PDF pelo app, robô no servidor para várias pessoas, política de privacidade e exclusão de conta. Novos cadastros ficam desligados no Supabase até lá.
+3. Transformar em produto para várias pessoas: login, cadastro, cargo com sinônimos e currículo enviado pelo app. Decidido: o robô vai para um servidor; vagas afirmativas são opcionais e perguntadas por grupo de vaga, com consentimento. Feito: telas aprovadas (`docs/cadastro.html`; sem login, viram demonstração), tabelas `cadastros` e `vagas_afirmativas`, e o robô segue o cadastro do banco. O PDF do currículo é lido no próprio aparelho (`docs/curriculo.js`), a pessoa confere e só o texto vai para o banco. Falta: robô no servidor para várias pessoas, política de privacidade e exclusão de conta. Novos cadastros ficam desligados no Supabase até lá.
 4. Envio automático fora do LinkedIn, com Playwright.
 5. Tela de Métricas.
 

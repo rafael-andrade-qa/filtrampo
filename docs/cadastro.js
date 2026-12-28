@@ -2,6 +2,7 @@
 // Quem não entrou vê uma demonstração: tudo fica na memória desta aba e nada é enviado.
 import { dados, PrecisaEntrar } from "./dados.js";
 import { h, icone, paginar, quantosCabem, redondo } from "./elemento.js";
+import { atualizarHabilidades, lerPdf, vazio } from "./curriculo.js";
 
 const app = document.getElementById("app");
 const real = dados.entrou;
@@ -24,8 +25,10 @@ const INGLES = { nao: "Sem inglês", le: "Leio e escrevo", conversa: "Converso" 
 const GRUPOS = { negras: "Pessoas negras (pretas e pardas)", indigenas: "Pessoas indígenas", pcd: "Pessoas com deficiência (PCD)", mulheres: "Mulheres", lgbt: "Pessoas LGBTQIA+", "50mais": "Pessoas 50+" };
 
 const EXEMPLO = {
-  curriculo: { nome: "Fulano de Tal", titulo: "Analista de QA Pleno", experiencias: [{ empresa: "Empresa Atual" }, { empresa: "Empresa Anterior" }] },
-  habilidades: ["Testes de API", "Testes E2E", "Testes manuais", "CI/CD", "Cypress", "Postman", "SQL"].map((nome) => ({ nome, situacao: "atende" })),
+  ...vazio(), nome: "Fulano de Tal", titulo: "Analista de QA Pleno", contato: ["Brasil", "fulano@example.com"], resumo: ["Analista de QA com foco em produtos digitais."],
+  competencias: ["Testes E2E", "Scrum"], ferramentas: [{ grupo: "Automação", itens: ["Cypress", "Postman"] }], formacao: ["Faculdade Modelo · Sistemas de Informação"],
+  experiencias: [{ empresa: "Empresa Atual", cargo: "Analista de QA Pleno", periodo: "2023 - atual", texto: [], itens: ["Testes de API", "Pipelines de CI/CD"] },
+    { empresa: "Empresa Anterior", cargo: "Analista de QA Júnior", periodo: "2020 - 2022", texto: [], itens: ["Testes manuais", "Consultas em SQL"] }],
 };
 
 const r = {
@@ -105,6 +108,115 @@ function empresas() {
   ];
 }
 
+// ---- Currículo: o PDF é lido aqui no aparelho e a pessoa confere cada parte.
+let avaliado = null;   // o currículo que gerou as habilidades atuais
+let anterior = null;   // para desfazer a troca do PDF
+let recado = "";
+let mexeu = false;
+const abertas = new Set();
+const jaOferecidas = new Set();
+
+const porLinha = (t) => t.split("\n").map((l) => l.trim()).filter(Boolean);
+
+function reavaliar() {
+  mexeu = true;
+  r.habilidades = atualizarHabilidades(r.habilidades, avaliado, r.curriculo);
+  avaliado = structuredClone(r.curriculo);
+}
+function usarCurriculo(novo, texto) {
+  anterior = r.curriculo && { curriculo: r.curriculo, habilidades: r.habilidades, avaliado };
+  r.curriculo = novo;
+  recado = texto;
+  abertas.clear();
+  reavaliar();
+  desenhar();
+}
+async function escolherPdf(entrada) {
+  const arquivo = entrada.files[0];
+  if (!arquivo) return;
+  erro.textContent = "";
+  entrada.disabled = true;
+  entrada.nextSibling.textContent = "Lendo...";
+  try {
+    const { curriculo, fora } = await lerPdf(arquivo);
+    usarCurriculo(curriculo, ["Confira cada parte: a leitura pode errar.", !curriculo.experiencias.length && "Não achei suas experiências; inclua abaixo.", fora.length && `Ficou de fora: ${separar(fora)}.`].filter(Boolean).join(" "));
+  } catch (e) {
+    desenhar();
+    erro.textContent = e.message;
+  }
+}
+// O bloqueio das empresas do currículo entra uma vez; se a pessoa tirar, não volta.
+function bloquearEmpresas() {
+  for (const nome of empresasDoCurriculo()) {
+    if (!nome || jaOferecidas.has(nome) || /aut[oô]nom|freelanc|confidencial/i.test(nome)) continue;
+    jaOferecidas.add(nome);
+    if (!r.bloqueio.some((b) => igual(b.nome, nome) || b.contem?.some((x) => igual(x, nome)))) r.bloqueio.push({ nome, contem: [nome] });
+  }
+}
+
+function parte(chave, titulo, conta, ...corpo) {
+  const numero = h("span", { class: "suave" }, conta());
+  return h("details", { open: abertas.has(chave), ontoggle: (e) => { if (e.target === e.currentTarget) abertas[e.target.open ? "add" : "delete"](chave); }, onchange: () => { numero.textContent = conta(); } },
+    h("summary", {}, h("span", { class: "uma" }, titulo), numero), h("div", { class: "corpo" }, corpo));
+}
+function texto(rotulo, linhas, guardar) {
+  return h("label", { class: "rotulo" }, rotulo, h("textarea", { class: "campo", rows: String(Math.min(6, linhas.length + 1)), oninput: (e) => guardar(porLinha(e.target.value)), onchange: mudouTexto }, linhas.join("\n")));
+}
+let quadroDeHabilidades;
+function mudouTexto() { reavaliar(); quadroDeHabilidades.replaceChildren(habilidades()); }
+function habilidades() {
+  return escolha("Desmarque as que não domina", "checkbox", iguais(r.habilidades.filter((x) => x.situacao !== "falta").map((x) => x.nome)),
+    (n) => !r.habilidades.find((x) => x.nome === n).desligada, (n, liga) => {
+      const hab = r.habilidades.find((x) => x.nome === n);
+      if (liga) delete hab.desligada; else hab.desligada = true;
+    });
+}
+
+function conferencia() {
+  const c = r.curriculo;
+  const linha = (rotulo, e, chave) => campo(rotulo, { value: e[chave], maxlength: "160", onchange: mudouTexto }, (v) => { e[chave] = v.trim(); });
+  quadroDeHabilidades = h("div", {}, habilidades());
+  return h("div", { class: "papel partes" },
+    parte("dados", "Dados e resumo", () => c.nome || "Falta o nome", linha("Nome", c, "nome"), linha("Título", c, "titulo"),
+      texto("Contato, um por linha", c.contato, (v) => { c.contato = v; }), texto("Resumo", c.resumo, (v) => { c.resumo = v; })),
+    parte("experiencias", "Experiência", () => String(c.experiencias.length),
+      h("div", { class: "partes dentro" }, c.experiencias.map((e, i) => parte(`exp${i}`, e.empresa || e.cargo || "Sem empresa", () => e.periodo,
+        linha("Empresa", e, "empresa"), linha("Cargo", e, "cargo"), linha("Período", e, "periodo"),
+        texto("Descrição", e.texto, (v) => { e.texto = v; }), texto("Tópicos, um por linha", e.itens, (v) => { e.itens = v; }),
+        h("button", { type: "button", class: "btn neutro", onclick: () => { c.experiencias.splice(i, 1); abertas.delete(`exp${i}`); reavaliar(); desenhar(); } }, icone("tirar"), "Tirar experiência")))),
+      h("button", { type: "button", class: "btn", onclick: () => {
+        abertas.add(`exp${c.experiencias.push({ empresa: "", cargo: "", periodo: "", texto: [], itens: [] }) - 1}`); mexeu = true; desenhar();
+      } }, icone("mais"), "Incluir experiência")),
+    parte("listas", "Competências e ferramentas", () => String(c.competencias.length + c.ferramentas.reduce((s, g) => s + g.itens.length, 0)),
+      texto("Competências, uma por linha", c.competencias, (v) => { c.competencias = v; }),
+      texto("Ferramentas, como \"Grupo: item, item\"", c.ferramentas.map((g) => `${g.grupo}: ${g.itens.join(", ")}`), (v) => {
+        c.ferramentas = v.map((l) => { const [, grupo, itens] = l.match(/^([^:]+):(.*)$/) ?? [null, "Ferramentas", l]; return { grupo: grupo.trim(), itens: itens.split(",").map((i) => i.trim()).filter(Boolean) }; }).filter((g) => g.itens.length);
+      })),
+    parte("formacao", "Formação", () => String(c.formacao.length), texto("Um curso por linha", c.formacao, (v) => { c.formacao = v; })),
+    parte("habilidades", "Habilidades para a nota", () => String(ativas().length), quadroDeHabilidades));
+}
+
+function telaDoCurriculo() {
+  return [
+    h("div", { class: "papel corpo" },
+      h("label", { class: `btn${r.curriculo ? "" : " cheio"} arquivo` }, icone("curriculo"),
+        h("input", { type: "file", accept: "application/pdf,.pdf", "aria-label": "Escolher o PDF do currículo", onchange: (e) => escolherPdf(e.target) }), h("span", {}, r.curriculo ? "Trocar PDF" : "Escolher PDF")),
+      !r.curriculo && !real ? h("button", { type: "button", class: "btn neutro", onclick: () => usarCurriculo(structuredClone(EXEMPLO), "Este é um currículo fictício.") }, "Usar currículo de exemplo") : null,
+      h("div", { class: "suave" }, recado || (real ? "O PDF é lido neste aparelho. Só o texto conferido é salvo." : "O PDF é lido neste aparelho e nada é enviado.")),
+      anterior ? h("button", { type: "button", class: "btn neutro", onclick: () => {
+        Object.assign(r, { curriculo: anterior.curriculo, habilidades: anterior.habilidades }); avaliado = anterior.avaliado; anterior = null; recado = ""; abertas.clear(); desenhar();
+      } }, "Desfazer a troca") : null),
+    r.curriculo ? conferencia() : null,
+  ];
+}
+function conferirCurriculo() {
+  if (!r.curriculo) return !real && "Escolha um PDF ou use o currículo de exemplo.";
+  if (!r.curriculo.nome) return "Falta o nome, em Dados e resumo.";
+  if (r.curriculo.experiencias.some((e) => !e.empresa && !e.cargo)) return "Há uma experiência sem empresa e sem cargo.";
+  if (mexeu) bloquearEmpresas();
+  return false;
+}
+
 const PASSOS = [
   { nome: "Conta", icone: "pessoa", titulo: "Crie sua conta",
     corpo: () => [
@@ -116,25 +228,8 @@ const PASSOS = [
       : !r.termos && "Aceite os termos para continuar.",
     resumo: () => r.email.trim() },
 
-  { nome: "Currículo", icone: "curriculo", titulo: "Seu currículo", ajuda: "Define a nota das vagas. Desmarque o que não estiver certo.",
-    corpo: () => r.curriculo ? [
-      h("div", { class: "papel corpo" }, h("div", {}, h("div", { class: "forte" }, r.curriculo.nome), h("div", { class: "suave" }, `${r.curriculo.titulo} · ${separar(empresasDoCurriculo())}`))),
-      escolha("Habilidades", "checkbox", iguais(r.habilidades.filter((x) => x.situacao !== "falta").map((x) => x.nome)),
-        (n) => !r.habilidades.find((x) => x.nome === n).desligada, (n, liga) => {
-          const hab = r.habilidades.find((x) => x.nome === n);
-          if (liga) delete hab.desligada; else hab.desligada = true;
-        }),
-      real ? h("p", { class: "suave" }, "A troca do currículo pelo app ainda não está pronta.") : null,
-    ] : real ? h("div", { class: "papel vazio" }, "O envio do currículo pelo app ainda não está pronto.") : [
-      h("div", { class: "papel corpo" },
-        h("div", { class: "suave" }, "Na demonstração, o botão carrega um currículo fictício. Nenhum arquivo seu é lido."),
-        h("button", { type: "button", class: "btn cheio", onclick: () => {
-          Object.assign(r, structuredClone(EXEMPLO));
-          r.bloqueio = empresasDoCurriculo().map((nome) => ({ nome, contem: [nome] }));
-          desenhar();
-        } }, "Usar currículo de exemplo")),
-    ],
-    conferir: () => !real && !r.curriculo && "Use o currículo de exemplo para continuar.",
+  { nome: "Currículo", icone: "curriculo", titulo: "Seu currículo", ajuda: "Define a nota das vagas e o PDF de cada candidatura.",
+    corpo: telaDoCurriculo, conferir: conferirCurriculo,
     resumo: () => r.curriculo ? `${ativas().length} ${ativas().length === 1 ? "habilidade" : "habilidades"}` : "Não enviado" },
 
   { nome: "Vaga", icone: "busca", titulo: "Vaga que você procura", ajuda: cargo,
@@ -188,10 +283,12 @@ function preencher({ linha, grupos }) {
   if (!linha) return;
   Object.assign(r, { curriculo: linha.curriculo, habilidades: linha.habilidades, cidade: linha.cidade ?? "", pisos: linha.pisos, ingles: linha.ingles, bloqueio: linha.bloqueio,
     niveis: new Set(linha.niveis), modelos: new Set(linha.modelos), contratos: new Set(linha.contratos), nomes: new Set(linha.termos) });
+  if (r.curriculo) r.curriculo = { ...vazio(), ...r.curriculo };
+  avaliado = structuredClone(r.curriculo);
   r.proprios = linha.termos.filter((t) => !direto.includes(t) && !contexto.includes(t));
 }
 const paraOBanco = () => ({ cargo, niveis: emOrdem(NIVEIS, r.niveis), termos: [...r.nomes], modelos: emOrdem(MODELOS, r.modelos), cidade: precisaCidade() ? r.cidade.trim() : null,
-  contratos: emOrdem(CONTRATOS, r.contratos), pisos: r.pisos, ingles: r.ingles, bloqueio: r.bloqueio, habilidades: r.habilidades });
+  contratos: emOrdem(CONTRATOS, r.contratos), pisos: r.pisos, ingles: r.ingles, bloqueio: r.bloqueio, habilidades: r.habilidades, curriculo: r.curriculo });
 
 async function salvar(botao) {
   const errado = PASSOS.findIndex((p, i) => i >= primeiro && p.conferir());
