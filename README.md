@@ -10,7 +10,7 @@ robô (seu computador) ──> Supabase (banco com login) <── app (GitHub Pa
 
 O repositório é público, então nenhum dado pessoal pode entrar aqui.
 
-Aonde o projeto quer chegar, o que já funciona e o que vem depois: [ROTEIRO.md](ROTEIRO.md).
+Aonde o projeto quer chegar, o que já funciona e o que vem depois: [ROTEIRO.md](ROTEIRO.md). Como o código é organizado: [ARQUITETURA.md](ARQUITETURA.md). É uma IA? Comece por [AGENTS.md](AGENTS.md).
 
 ## 1. Testar o robô (sem conta nenhuma)
 
@@ -34,7 +34,7 @@ python -m robo testar
 ## 2. Banco (Supabase)
 
 1. Crie um projeto em supabase.com.
-2. No **SQL Editor**, rode, nesta ordem, `esquema.sql`, `cadastro.sql`, `excluir_conta.sql`, `aceites.sql`, `areas.sql`, `avaliacoes.sql`, `respostas.sql` e `candidaturas.sql`, da pasta `supabase`. Os arquivos `testar_*.sql` conferem a exclusão, o aceite, a avaliação, as respostas e os pedidos de candidatura com contas fictícias e desfazem tudo no fim.
+2. No **SQL Editor**, rode, nesta ordem, `esquema.sql`, `cadastro.sql`, `excluir_conta.sql`, `aceites.sql`, `areas.sql`, `avaliacoes.sql`, `respostas.sql`, `candidaturas.sql` e `metricas.sql`, da pasta `supabase`. Os arquivos `testar_*.sql` conferem a exclusão, o aceite, a avaliação, as respostas, os pedidos de candidatura e as datas das métricas com contas fictícias e desfazem tudo no fim.
 3. Em **Authentication**, crie o seu usuário (e-mail e senha) e **desative novos cadastros**.
 4. Nas chaves de API do projeto, copie a URL e a chave **pública** (publishable ou anon). Nunca use a chave secreta.
 5. Preencha `docs/config.js` com a URL e a chave pública.
@@ -117,7 +117,7 @@ python -m robo candidatar --vaga 1           abre e preenche a primeira
 python -m robo candidatar --link https://...  uma vaga que não está no app
 ```
 
-- Preenche formulários do Greenhouse, do Lever e do Ashby e tenta qualquer outro site em que houver um formulário de candidatura. Nos que não conhece, não percebe o envio: toque em "Já enviei". Vaga da Himalayas, do LinkedIn ou do Indeed abre no seu navegador de sempre: vá até o formulário da empresa, copie o endereço e cole na janela do bot, que continua dali.
+- Preenche formulários do Greenhouse, do Lever, do Ashby e da InHire e tenta qualquer outro site em que houver um formulário de candidatura. Nos que não conhece, não percebe o envio: toque em "Já enviei". Vaga da Himalayas, do LinkedIn ou do Indeed abre no seu navegador de sempre: vá até o formulário da empresa, copie o endereço e cole na janela do bot, que continua dali.
 - Sólides e Gupy pedem conta. Entre na sua na janela que abriu (fica guardada para as próximas) e avance pelas páginas: o bot completa os campos vazios de cada uma e não clica em nada. Na Sólides, **Quero me candidatar** pode enviar na hora. Na Gupy, depois de enviar, toque em **Já enviei** no app. As telas depois da entrada ainda não foram conferidas com uma conta real.
 - Nome, e-mail e LinkedIn vêm do currículo. Telefone, cidade, pretensão e inglês vêm de **Perfil > Respostas prontas**, que já aproveita o cadastro e o currículo; sem outro valor ali, a pretensão é o salário mínimo do nível da vaga. Lá também aparecem as perguntas novas que o bot encontrar; o que a pessoa responder no site da vaga e enviar é guardado para as próximas. A resposta só é usada quando a pergunta é a mesma e, em lista, quando a opção é igual.
 - Pergunta sobre raça, gênero, saúde ou documentos, e a que só vale para uma empresa, não é guardada: a pessoa responde no site.

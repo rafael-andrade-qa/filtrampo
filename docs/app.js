@@ -1,11 +1,12 @@
 import { dados, PrecisaEntrar } from "./dados.js";
 import { abrirFolha, avisar, fecharFolha, h, icone, menu, paginar, porta, quantosCabem, redesenharFolha, redondo, simbolo } from "./elemento.js";
+import { contar, VISOES } from "./metricas.js";
 
 const ETAPAS = { aprovada: "Para enviar", enviada: "Enviada", em_analise: "Em análise", entrevista: "Entrevista", proposta: "Proposta", encerrada: "Encerrada", descartada: "Descartada" };
 const SITUACOES = { atende: ["feito", "Atende"], parcial: ["parcial", "Parcial"], falta: ["tirar", "Falta"] };
 const app = document.getElementById("app");
 // aba é a tela principal em uso; tela só difere dela com uma vaga aberta.
-const est = { tela: "hoje", aba: "hoje", etapa: null, vagaId: null, paginas: {}, cabem: Infinity, medida: null, desmarcadas: new Set(), marcadas: new Set(), d: null, ocupado: false };
+const est = { tela: "hoje", aba: "hoje", etapa: null, visao: "site", vagaId: null, paginas: {}, cabem: Infinity, medida: null, desmarcadas: new Set(), marcadas: new Set(), d: null, ocupado: false };
 
 // O que a lista mostra. "Avisos" são só os sérios (empresa bloqueada citada, modelo não informado): quase toda vaga omite o salário.
 const PADRAO = { nota: 3, avisos: false, descartadas: false, contrato: "", modelo: "", pais: "", origem: "" };
@@ -89,7 +90,7 @@ function alternar(v) {
 const NOMES = { hoje: "Vagas", pipeline: "Candidaturas" };
 function ir(tela, vagaId = null) {
   liberar();
-  Object.assign(est, { tela, vagaId, aba: tela === "vaga" ? est.aba : tela });
+  Object.assign(est, { tela, vagaId, aba: tela in NOMES ? tela : est.aba });
   est.paginas.requisitos = 0;
   desenhar(); scrollTo(0, 0);
 }
@@ -325,15 +326,11 @@ function telaPipeline() {
   const conta = (k) => vagas.filter((v) => v.status === k).length;
   est.etapa ??= ["entrevista", "em_analise", "enviada", "aprovada"].find(conta) ?? "enviada";
   const { fatia, botoes } = emPaginas("etapa", vagas.filter((v) => v.status === est.etapa), est.cabem);
-  const canais = {};
-  for (const v of vagas) if (v.enviada_em) {
-    const c = canais[v.canal] ??= { envios: 0, entrevistas: 0 };
-    c.envios++; if (v.entrevista_em) c.entrevistas++;
-  }
   const descartadas = est.etapa === "descartada";
   const detalhe = (v) => !descartadas && [resumoDoPedido(pedidoDe(v)), v.proximo, v.compromisso_em && diaHora(v.compromisso_em)].filter(Boolean).join(" · ");
   return [
-    h("header", {}, simbolo(), h("div", { class: "texto" }, h("h1", {}, "Candidaturas"), dados.exemplo ? h("div", { class: "suave" }, "Dados de exemplo") : null)),
+    h("header", {}, simbolo(), h("div", { class: "texto" }, h("h1", {}, "Candidaturas"), dados.exemplo ? h("div", { class: "suave" }, "Dados de exemplo") : null),
+      redondo("grafico", "Métricas", { onclick: () => ir("metricas") })),
     h("main", {},
       h("div", { class: "etapas" }, Object.entries(ETAPAS).map(([k, nome]) =>
         h("button", { class: `etapa${conta(k) ? "" : " vazia"}`, "aria-pressed": String(k === est.etapa), "data-foco": k, onclick: () => {
@@ -343,9 +340,31 @@ function telaPipeline() {
         h("div", { class: "papel" }, fatia.length ? fatia.map((v) => h("div", { "data-lista": "", class: "linha" }, h("button", { class: "texto", onclick: () => abrir(v) },
           h("span", { class: "forte uma" }, v.titulo), h("span", { class: "suave uma" }, descartadas ? `${v.motivo} · ${nomeEmpresa(v)}` : linhaMeta(v)),
           detalhe(v) ? h("span", {}, detalhe(v)) : null))) : h("div", { class: "vazio" }, "Nenhuma vaga nesta etapa.")),
-        botoes),
-      Object.keys(canais).length ? h("section", {}, h("h2", {}, "Entrevistas por origem"),
-        h("div", { class: "papel" }, Object.entries(canais).map(([c, n]) => h("div", { class: "linha lado" }, h("span", {}, c), h("strong", {}, `${n.entrevistas} de ${plural(n.envios, "envio", "envios")}`))))) : null),
+        botoes)),
+    barra(),
+  ];
+}
+
+function telaMetricas() {
+  const grupos = contar(est.d.vagas, est.visao);
+  const soma = (campo) => grupos.reduce((n, g) => n + g[campo], 0), envios = soma("envios");
+  const { fatia, botoes } = emPaginas("metricas", grupos, est.cabem);
+  const numeros = (g) => [g.envios, g.respostas, g.entrevistas].map((n) => h("td", { class: n ? null : "suave" }, String(n)));
+  return [
+    h("header", {}, redondo("voltar", "Voltar para Candidaturas", { onclick: () => ir("pipeline") }), h("div", { class: "texto" }, h("h1", {}, "Métricas"))),
+    h("main", {},
+      h("div", { class: "etapas", role: "group", "aria-label": "Separar por" }, Object.entries(VISOES).map(([k, [nome]]) =>
+        h("button", { class: "etapa", "aria-pressed": String(k === est.visao), "data-foco": k, onclick: () => {
+          est.visao = k; est.paginas.metricas = 0; desenhar(); app.querySelector(`[data-foco="${k}"]`).focus({ preventScroll: true });
+        } }, nome))),
+      h("section", {},
+        h("div", { class: "papel" }, envios ? h("table", { class: "metricas" },
+          h("thead", {}, h("tr", {}, [VISOES[est.visao][0], "Envios", "Respostas", "Entrevistas"].map((t) => h("th", { scope: "col" }, t)))),
+          h("tbody", {}, fatia.map((g) => h("tr", { "data-lista": "" }, h("th", { scope: "row" }, g.nome), numeros(g)))),
+          h("tfoot", {}, h("tr", {}, h("th", { scope: "row" }, "Total"), numeros({ envios, respostas: soma("respostas"), entrevistas: soma("entrevistas") }))))
+          : h("div", { class: "vazio" }, "Os números aparecem depois do primeiro envio.")),
+        botoes,
+        envios ? h("div", { class: "suave" }, `Resposta: chegou a Em análise ou além.${envios < 20 ? " Com poucos envios, a diferença pode ser acaso." : ""}`) : null)),
     barra(),
   ];
 }
@@ -379,15 +398,15 @@ function telaAceite() {
     h("button", { class: "btn neutro", onclick: () => { dados.sair(); telaEntrar(); } }, "Sair")));
 }
 
-const mostrar = () => app.replaceChildren(...{ hoje: telaHoje, vaga: telaVaga, pipeline: telaPipeline }[est.tela]().filter(Boolean));
+const mostrar = () => app.replaceChildren(...{ hoje: telaHoje, vaga: telaVaga, pipeline: telaPipeline, metricas: telaMetricas }[est.tela]().filter(Boolean));
 
 // Mínimo de linhas por página e altura dos botões de página, quando ocupam uma faixa só deles.
-const AJUSTE = { hoje: [3, 0], vaga: [4, 0], pipeline: [3, 50] };
+const AJUSTE = { hoje: [3, 0], vaga: [4, 0], pipeline: [3, 50], metricas: [3, 50] };
 function desenhar() {
   if (est.tela === "vaga" && !est.d.vagas.some((v) => v.id === est.vagaId)) recuar();
   const { clientHeight, clientWidth } = document.documentElement;
   const rolagem = app.querySelector(".etapas")?.scrollLeft;
-  const chave = [est.tela, est.vagaId, est.etapa, clientHeight, clientWidth, ...Object.values(est.filtro)].join();
+  const chave = [est.tela, est.vagaId, est.etapa, est.visao, clientHeight, clientWidth, ...Object.values(est.filtro)].join();
   if (est.medida?.chave !== chave || est.medida.d !== est.d) {
     est.cabem = Infinity;
     mostrar();

@@ -1,9 +1,12 @@
 """O bot de candidatura: o que ele escreve, o que deixa para a pessoa e o que nunca faz. Sem rede."""
 import contextlib
+import functools
+import http.server
 import io
 import json
 import re
 import tempfile
+import threading
 import unittest
 import urllib.error
 from pathlib import Path
@@ -20,7 +23,26 @@ RESPOSTAS = {"dado:telefone": "+55 81 90000-0000", "dado:cidade": "Recife, PE", 
 BLOQUEIO = [{"nome": "Acme", "contem": ["acme"]}]
 
 
-def campo(rotulo, tipo="texto", opcoes=(), obrigatorio=True):
+class Quieto(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+
+def no_app(teste, codigo, dado):
+    """Roda uma função do app (docs/) no navegador de verdade e devolve o resultado."""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as pasta, \
+            http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quieto, directory=Path(__file__).parents[1] / "docs")) as servidor:
+        threading.Thread(target=servidor.serve_forever, daemon=True).start()
+        try:
+            with navegador.Janela(Path(pasta) / "perfil", visivel=False) as janela:
+                return janela.abrir(f"http://127.0.0.1:{servidor.server_port}/config.js").evaluate(codigo, dado)
+        except navegador.SemNavegador as erro:
+            teste.skipTest(str(erro))
+        finally:
+            servidor.shutdown()
+
+
+def campo(rotulo,tipo="texto", opcoes=(), obrigatorio=True):
     return {"n": 0, "rotulo": rotulo, "tipo": tipo, "opcoes": list(opcoes), "obrigatorio": obrigatorio, "valor": ""}
 
 
@@ -176,27 +198,28 @@ class JaInformado(unittest.TestCase):
         self.assertEqual(c.para_perguntar(campos, vaga, dados), [])
 
     def test_app_e_bot_chegam_ao_mesmo(self):
-        import functools, http.server, threading
-        class Quieto(http.server.SimpleHTTPRequestHandler):
-            def log_message(self, *_): pass
         casos = [(dict(self.CONFIG), {}), (dict(self.CONFIG, ingles="le", cidade="Recife"), {"contato": ["(81) 90000-0000", "Olinda, PE", "github.com/pessoa"]}),
                  (dict(self.CONFIG, ingles="conversa", pisos={"pleno": {"PJ": 500, "CLT": 6000}}), {"formacao": ["Idiomas: Inglês (Básico)"]}), (dict(self.CONFIG, ingles="nao", pisos={}), {"competencias": ["Inglês fluente"]})]
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as pasta, \
-                http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quieto, directory=Path(__file__).parents[1] / "docs")) as servidor:
-            threading.Thread(target=servidor.serve_forever, daemon=True).start()
-            try:
-                janela = navegador.Janela(Path(pasta) / "perfil", visivel=False)
-            except navegador.SemNavegador as erro:
-                servidor.shutdown()
-                self.skipTest(str(erro))
-            with janela:
-                pagina = janela.abrir(f"http://127.0.0.1:{servidor.server_port}/config.js")
-                do_app = pagina.evaluate("async (casos) => { const m = await import('/dados.js'); return casos.map((x) => m.jaInformado(x)); }", [{**config, **cv} for config, cv in casos])
-            servidor.shutdown()
+        do_app = no_app(self, "async (casos) => { const m = await import('/dados.js'); return casos.map((x) => m.jaInformado(x)); }", [{**config, **cv} for config, cv in casos])
         for (config, cv), app in zip(casos, do_app):
             bot = c.dados_da_pessoa({**CURRICULO, "contato": [], **cv}, None, {"titulo": "QA"}, None, config)
             self.assertEqual({k.removeprefix("dado:"): str(max(v.values())) if isinstance(v, dict) else v for k, v in app.items()},
                              {k: v for k, v in bot.items() if v and k in ("telefone", "cidade", "github", "ingles", "pretensao_pj", "pretensao_clt")})
+
+
+class Metricas(unittest.TestCase):
+    def test_conta_envios_respostas_e_entrevistas_por_grupo(self):
+        dia = "2026-12-28T15:00:00Z"
+        vagas = [{"canal": "LinkedIn", "nota": 4.5, "status": "enviada", "enviada_em": dia, "curriculo_em": dia},
+                 {"canal": "LinkedIn", "nota": 4.4, "status": "em_analise", "enviada_em": dia, "curriculo_em": dia},
+                 {"canal": "Site da empresa", "nota": None, "status": "encerrada", "enviada_em": dia, "respondida_em": dia, "entrevista_em": dia, "curriculo_em": "2026-12-30T15:00:00Z"},
+                 {"canal": "GitHub", "nota": 2, "status": "encerrada", "enviada_em": dia},
+                 {"canal": "GitHub", "nota": 5, "status": "aprovada"}]
+        r = no_app(self, """async (vagas) => { const m = await import('/metricas.js');
+            return Object.fromEntries(Object.keys(m.VISOES).map((v) => [v, m.contar(vagas, v).map((g) => [g.nome, g.envios, g.respostas, g.entrevistas])])); }""", vagas)
+        self.assertEqual(r["site"], [["LinkedIn", 2, 1, 0], ["GitHub", 1, 0, 0], ["Site da empresa", 1, 1, 1]])
+        self.assertEqual(r["nota"], [["4,5 ou mais", 1, 0, 0], ["4 a 4,4", 1, 1, 0], ["Menos de 3", 1, 0, 0], ["Sem nota", 1, 1, 1]])
+        self.assertEqual(r["curriculo"], [["30/12/2026", 1, 1, 1], ["28/12/2026", 2, 1, 0], ["Sem registro", 1, 0, 0]])
 
 
 class Travas(unittest.TestCase):
@@ -494,10 +517,18 @@ class ComConta(unittest.TestCase):
             pagina = janela.abrir("https://boa.inhire.app/vagas/1")
             quadro = navegador.achar_formulario(janela.contexto, geral=True)
             dados = dict(c.dados_da_pessoa(CURRICULO, RESPOSTAS), pretensao_clt="9000")
-            _, faltam = navegador.preencher(quadro, dados, {}, pdf, leitura=0, so_vazios=True)
-            self.assertEqual(faltam, [])
+            # a cidade só aparece depois do país: vem na segunda leitura, como em acompanhar
+            for anexo in (pdf, None):
+                _, faltam = navegador.preencher(quadro, dados, {}, anexo, leitura=0, so_vazios=True)
+                self.assertEqual(faltam, [])
             self.assertEqual(pagina.evaluate("[...document.querySelectorAll('input')].map((e) => e.files?.[0]?.name ?? e.value)"),
-                             ["Pessoa Exemplo da Silva", "pessoa@exemplo.com", "+55 81 90000-0000", "curriculo-exemplo.pdf", "R$ 9.000,00"])
+                             ["Pessoa Exemplo da Silva", "pessoa@exemplo.com", "+55 81 90000-0000", "curriculo-exemplo.pdf", "R$ 9.000,00",
+                              "Brasil +55", "Brasil (BR)", "Recife - PE"])
+
+    def test_pais_vem_da_cidade_so_quando_a_sigla_nao_deixa_duvida(self):
+        pais = lambda **r: c.dados_da_pessoa({**CURRICULO, "contato": []}, {f"dado:{k}": v for k, v in r.items()}).get("pais")
+        self.assertEqual((pais(cidade="Recife, PE"), pais(cidade="Boston, MA"), pais(cidade="Belém, PA", telefone="+55 91 90000-0000"), pais()),
+                         ("Brasil", None, "Brasil", None))
 
     def test_pagina_com_senha_nao_e_candidatura(self):
         with self.janela() as (janela, *_):

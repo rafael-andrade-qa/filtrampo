@@ -8,9 +8,34 @@
   <label for="phone">Celular com DDD *</label><input id="phone" name="phone" type="tel" value="+55">
   <input name="resume" type="file" accept=".pdf,.docx" style="display:none">
   <label for="salaryExpectation">Pretensão salarial como CLT *</label><input id="salaryExpectation" name="salaryExpectation" placeholder="R$ 0.000,00">
+  <div class="react-dropdown-select" id="ddi"><input name="phoneCountry" value="Brasil +55" style="opacity:0;width:0;position:absolute"></div>
+  <label for="country">País de origem<span>*</span></label><div class="react-dropdown-select" id="pais"><div>Selecione o país</div><input name="country" style="opacity:0;width:0;position:absolute"></div>
+  <label for="districtBr">Cidade<span>*</span></label><div id="cidade"><input id="district" name="district" disabled></div>
   <button>Continuar inscrição</button>
 </form>
 <script>
+  // Lista desenhada pelo site: abre com um clique, tem busca própria e guarda a escolha em um campo escondido.
+  function lista(caixa, opcoes, aoEscolher) {
+    caixa.onclick = () => {
+      if (caixa.querySelector(".react-dropdown-select-dropdown")) return;
+      const aberta = document.createElement("div"), busca = document.createElement("input"), itens = document.createElement("div");
+      aberta.className = "react-dropdown-select-dropdown";
+      const mostrar = () => itens.replaceChildren(...opcoes.filter((o) => o.toLowerCase().includes(busca.value.toLowerCase())).map((o) => {
+        const b = document.createElement("button");
+        b.type = "button"; b.setAttribute("role", "option"); b.textContent = o;
+        b.onclick = (e) => { e.stopPropagation(); aberta.remove(); caixa.querySelector("input").value = o; aoEscolher?.(); };
+        return b;
+      }));
+      busca.oninput = mostrar;
+      aberta.append(busca, itens); caixa.append(aberta); mostrar();
+    };
+  }
+  lista(document.getElementById("pais"), ["Alemanha (DE)", "Brasil (BR)"], () => {
+    const cidade = document.getElementById("cidade");
+    cidade.className = "react-dropdown-select";
+    cidade.innerHTML = '<div>Informe sua cidade</div><input name="districtBr" style="opacity:0;width:0;position:absolute">';
+    lista(cidade, ["Recife - PE", "Recifinho - AC"]);
+  });
   // A máscara lê os dois últimos números como centavos.
   const salario = document.getElementById("salaryExpectation");
   salario.addEventListener("input", () => {

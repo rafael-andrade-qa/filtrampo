@@ -54,6 +54,46 @@ def _estrutura(c):
     ]
 
 
+_LIGA = frozenset("de da do das dos e em para com a o the of and for in with na no".split())
+# Palavras de título que não dizem o assunto da vaga: função, nível, modelo, contrato e chamada.
+_GENERICA = frozenset("""analista analistas especialista tecnico tecnica engenheiro engenheira engineer analyst specialist desenvolvedor desenvolvedora developer consultor consultora assistente auxiliar
+    coordenador coordenadora lider lead tech pessoa profissional junior jr pleno pl senior sr i ii iii iv mid level middle estagio trainee remoto remota remote hibrido hibrida hybrid presencial home office
+    anywhere brasil brazil latam clt pj cooperado freelancer temporario temporaria contract full part time vaga vagas banco talentos talento pool oportunidade afirmativa exclusiva pcd pessoas deficiencia mulheres urgente novo nova
+    squad area projeto projetos cliente segmento portugues portuguese qa quality assurance qualidade teste testes test testing tester software sistema sistemas ti
+    automacao automation automatizado automatizada automatizados automatizador automatizadora manual manuais funcional funcionais""".split())
+
+
+def assunto(vaga, area):
+    """O que o título tem de próprio e o anúncio repete: "QA Salesforce" -> ["salesforce"]. É o centro da vaga, mesmo fora do dicionário da área."""
+    partes = re.split(r"[()|,;:/]|\s[-–—]\s", re.sub(r"\[[^\]]*\]|\([ao]s?\)", " ", vaga.get("titulo") or ""))
+    titulo = " | ".join(titulo_limpo(p) for p in partes)
+    for padrao in padroes_do_titulo(None, area):
+        titulo = padrao.sub(" | ", titulo)
+    fora = _GENERICA | set(normalizar(f"{vaga.get('empresa') or ''} {vaga.get('local') or ''}").split())
+    anuncio, grupos = set(normalizar(vaga.get("descricao")).split()), [[]]
+    for palavra in titulo.split():
+        if palavra in _LIGA:
+            if grupos[-1]:
+                grupos[-1].append(palavra)
+        elif palavra in fora or palavra.isdigit() or len(palavra) < 2 or palavra not in anuncio:
+            grupos.append([])
+        else:
+            grupos[-1].append(palavra)
+    achados = []
+    for grupo in grupos:
+        while grupo and grupo[-1] in _LIGA:
+            grupo.pop()
+        if grupo:
+            achados.append(" ".join(grupo))
+    return list(dict.fromkeys(achados))
+
+
+def _como_no_titulo(termo, titulo):
+    """O termo com as maiúsculas e os acentos do título."""
+    palavras, n = titulo.split(), len(termo.split())
+    return next((" ".join(palavras[i:i + n]).strip("()[],;:|/-") for i in range(len(palavras)) if normalizar(" ".join(palavras[i:i + n])) == termo), termo)
+
+
 def ats(c, vaga=None, config=None):
     """Nota de 0 a 100. Cada sistema de seleção pontua de um jeito: esta é a nossa estimativa, não a de um deles."""
     config = config or {}
@@ -80,6 +120,15 @@ def ats(c, vaga=None, config=None):
         if valor == 0.7:
             dicas.append(f"{p['nome']} só aparece na lista: conte em qual cargo você usou.")
     palavras = pontos / total if total else None
+    # O assunto da vaga pesa tanto quanto toda a lista de habilidades: sem ele, o resto combina por acaso.
+    centrais = [t for t in assunto(vaga, area) if not any(padroes[p["nome"]].search(t) for p in pedidas)]
+    if centrais:
+        ditas = set(em_tudo.split())
+        sem = [t for t in centrais if not set(t.split()) - _LIGA <= ditas]
+        do_assunto = 1 - len(sem) / len(centrais)
+        palavras = do_assunto if palavras is None else (palavras + do_assunto) / 2
+        faltam[:0] = [_como_no_titulo(t, vaga["titulo"]) for t in sem]
+        tem.extend(_como_no_titulo(t, vaga["titulo"]) for t in centrais if t not in sem)
 
     padroes_da_area = padroes_do_titulo(config.get("termos"), area)
     serve = lambda t: any(p.search(titulo_limpo(t or "")) for p in padroes_da_area)

@@ -132,6 +132,9 @@ def dados_da_pessoa(curriculo, respostas=None, vaga=None, anos=None, config=None
     dados["contrato"] = {"PJ": "pj", "CLT": "clt"}.get(vaga.get("contrato"))
     dados["anos"] = {pergunta_limpa(h): str(n) for h, n in (anos or {}).items()}
     dados.update({c.removeprefix(DADO): r.strip() for c, r in (respostas or {}).items() if c.startswith(DADO) and (r or "").strip()})
+    sigla = normalizar(re.split(r"[,/-]", dados.get("cidade") or "")[-1])
+    if sigla in _ESTADOS and (sigla not in _TAMBEM_NOS_EUA or re.match(r"\+\s*55", dados.get("telefone") or "")):  # "Recife, PE" já diz o país
+        dados.setdefault("pais", "Brasil")
     return dados
 
 
@@ -177,7 +180,7 @@ def opcao_do_lugar(dado, valor, opcoes):
         return None
     if dado == "pais":
         nomes = [normalizar(n) for n in _PAISES.get(partes[0], (valor,))]
-        servem = [o for o in opcoes if re.sub(r"[^a-z ]", "", normalizar(o)).strip() in nomes]
+        servem = [o for o in opcoes if re.sub(r"[^a-z ]", "", normalizar(re.sub(r"\(.*?\)", "", o))).strip() in nomes]
     else:
         servem = [o for o in opcoes if re.split(r"\s*[,/-]\s*", o.strip()) and normalizar(re.split(r"\s*[,/-]\s*", o.strip())[0]) == partes[0]]
         estado = _ESTADOS.get(partes[1], partes[1]) if len(partes) > 1 else None
@@ -191,6 +194,7 @@ _ESTADOS = dict(zip(
     ("acre", "alagoas", "amapa", "amazonas", "bahia", "ceara", "distrito federal", "espirito santo", "goias", "maranhao", "mato grosso",
      "mato grosso do sul", "minas gerais", "para", "paraiba", "parana", "pernambuco", "piaui", "rio de janeiro", "rio grande do norte",
      "rio grande do sul", "rondonia", "roraima", "santa catarina", "sao paulo", "sergipe", "tocantins")))
+_TAMBEM_NOS_EUA = ("al", "ma", "ms", "mt", "pa", "sc")  # "Boston, MA" não é Maranhão
 
 
 # Onde cada dado pode entrar. O que não está aqui só entra em campo de escrever.

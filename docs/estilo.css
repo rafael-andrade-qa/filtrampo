@@ -71,6 +71,12 @@ button.texto .alerta{font-size:13px;line-height:18px}
 .campo{height:44px;border:1px solid var(--borda);border-radius:10px;padding:0 12px;font-size:16px;background:#fff;width:100%;min-width:0}
 .campo.curto{width:84px}
 textarea.campo{height:auto;min-height:44px;max-height:45vh;padding:8px 12px;line-height:22px;field-sizing:content;resize:vertical}
+.metricas{width:100%;border-collapse:collapse;font-size:15px;line-height:20px;font-variant-numeric:tabular-nums}
+.metricas th,.metricas td{padding:10px 0 10px 8px;border-bottom:1px solid var(--linha);text-align:right}
+.metricas th:first-child{padding-left:14px;text-align:left;font-weight:600;overflow-wrap:anywhere}
+.metricas th:last-child,.metricas td:last-child{padding-right:14px}
+.metricas thead th{font-size:13px;line-height:18px;font-weight:600;color:var(--suave)}
+.metricas tfoot>tr>*{border-bottom:0;font-weight:700}
 .requisito{padding:7px 14px;border-bottom:1px solid var(--linha);display:grid;grid-template-columns:18px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center}
 .requisito:last-child{border-bottom:0}
 .requisito .icone{width:18px;height:18px}

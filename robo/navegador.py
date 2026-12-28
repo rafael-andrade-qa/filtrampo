@@ -27,6 +27,16 @@ _LER = r"""() => {
     const simNao = e.closest('.ashby-application-form-input-yesno');
     const grupo = tipoHtml === 'radio' || tipoHtml === 'checkbox';
     if (!simNao && !grupo && tipoHtml !== 'file' && !visivel(e)) continue;
+    // Na InHire, a lista é desenhada pelo site: o campo de verdade fica escondido e só guarda a escolha.
+    if (e.closest('.react-dropdown-select')) {
+      const titulo = limpo(document.querySelector(`label[for="${CSS.escape(e.name)}"]`));
+      if (!titulo) continue;  // o código do telefone, que já vem com +55
+      e.setAttribute('data-filtrampo', String(saida.length));
+      saida.push({ n: saida.length, opcoes: [], valor: e.value, obrigatorio: /[*✱]/.test(titulo), tipo: 'busca', desenhada: true,
+        // junto da cidade, "País de origem" é onde a pessoa mora
+        rotulo: e.name === 'country' && document.querySelector('[name^=district]') ? 'País' : titulo.replace(/[*✱]/g, '').trim() });
+      continue;
+    }
     let caixa = e.closest(CAIXA);
     if (simNao) caixa = simNao.closest('.ashby-application-form-field-entry') || simNao;
     else if (grupo) for (let c = caixa; c; c = c.parentElement?.closest(CAIXA)) if (c.querySelector(TITULO)) { caixa = c; break; }
@@ -133,6 +143,9 @@ def ler_campos(quadro):
 
 def _escolher_na_busca(quadro, alvo, campo, valor, dado, espera):
     """Digita e escolhe na lista que o site abre. Sem uma opção certa, deixa como estava."""
+    if campo.get("desenhada"):  # abre a lista e digita na busca que vem dentro dela
+        alvo.locator("xpath=ancestor::*[contains(@class, 'react-dropdown-select')][1]").click(timeout=3000)
+        alvo = quadro.locator(".react-dropdown-select-dropdown input:visible").first
     if dado == "pais":
         tentativas = [normalizar(v) for v in candidatura._PAISES.get(normalizar(valor), (valor,))]
     elif dado == "ingles":

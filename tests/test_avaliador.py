@@ -45,6 +45,19 @@ class Ats(unittest.TestCase):
         self.assertGreater(forte, fraco + 20)
         self.assertGreater(fraco, outra + 15)
 
+    def test_assunto_do_titulo_que_o_curriculo_nao_tem_derruba_a_nota(self):
+        texto = FORTE["vaga"]["descricao"]
+        nota = lambda titulo, extra="": avaliador.ats(FORTE["curriculo"], {"titulo": titulo, "empresa": "Boa Vista", "local": "Remoto, Recife", "descricao": f"{texto}\n{extra}"})
+        base = nota("QA Pleno")
+        r = nota("QA Pleno - Migração de Dados (Salesforce)", "Migração de dados no Salesforce.")
+        self.assertEqual(r["faltam"][:2], ["Migração de Dados", "Salesforce"])
+        self.assertLess(r["nota"], base["nota"] - 20)
+        # nível, cidade, empresa, chamada e o que o anúncio não repete não são assunto
+        for titulo in ("[Vaga afirmativa] Pessoa Analista de QA Sênior | Remoto | Recife | Boa Vista", "QA Pleno (Time Fênix)", "12345 - ANALISTA DE TESTES (QA) PL"):
+            self.assertEqual(nota(titulo)["nota"], base["nota"], titulo)
+        area = avaliador.cargo_de({})
+        self.assertEqual(avaliador.assunto({"titulo": "Analista de Testes CRM Dynamics", "descricao": "Dynamics é o CRM usado."}, area), ["crm dynamics"])
+
     def test_diz_o_que_a_vaga_pede_e_o_curriculo_nao_tem(self):
         r = self.nota(FRACO)
         self.assertIn("Kubernetes", r["faltam"])

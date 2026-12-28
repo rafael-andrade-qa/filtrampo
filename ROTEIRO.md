@@ -1,6 +1,6 @@
 # Roteiro do Filtrampo
 
-Para quem chega agora, pessoa ou IA: aonde queremos chegar, onde estamos e o que vem depois. Leia primeiro o `CLAUDE.md` (regras) e depois este arquivo. Instalação e comandos ficam no `README.md`; pesquisa de sites e áreas, no `AREAS.md`. Atualizado em 28/12/2026.
+Para quem chega agora, pessoa ou IA: aonde queremos chegar, onde estamos e o que vem depois. Leia primeiro o `CLAUDE.md` (regras), depois este arquivo e então o `ARQUITETURA.md` (mapa do código e divisão entre o bot e o Muse). Instalação e comandos ficam no `README.md`; pesquisa de sites e áreas, no `AREAS.md`. Atualizado em 28/12/2026.
 
 ## Aonde queremos chegar
 
@@ -23,7 +23,9 @@ Para quem chega agora, pessoa ou IA: aonde queremos chegar, onde estamos e o que
 | Aprovar e acompanhar pelo celular | Pronto | `docs/app.js` |
 | Currículo adaptado por vaga | Pronto: só reordena e omite | `robo/curriculo.py` |
 | Nota ATS, leitura humana, melhorias e perguntas | Prontas no app, em Perfil > Nota do currículo. O computador precisa estar ligado para avaliar | `docs/nota.js`, `robo/avaliador.py`, `robo/ia.py`, `supabase/avaliacoes.sql` |
-| Candidatura pelo bot | Pedida pelo botão Candidatar no app, com a situação à vista; o computador, ligado, preenche Greenhouse, Lever e Ashby e para antes de enviar. Na Sólides e na Gupy, completa as páginas depois que a pessoa entra na conta (falta ver com uma conta real) | `docs/app.js`, `robo/candidatura.py`, `robo/navegador.py`, `supabase/candidaturas.sql` |
+| Candidatura pelo bot | Pedida pelo botão Candidatar no app, com a situação à vista; o computador, ligado, preenche Greenhouse, Lever, Ashby, InHire e o formulário que reconhecer em outros sites, e para antes de enviar. Na Sólides e na Gupy, completa as páginas depois que a pessoa entra na conta (falta ver com uma conta real) | `docs/app.js`, `robo/candidatura.py`, `robo/navegador.py`, `supabase/candidaturas.sql` |
+| Métricas | Prontas no app, pelo ícone de gráfico em Candidaturas. A visão por currículo e a data da resposta dependem de rodar `metricas.sql` no Supabase, o que ainda não foi feito | `docs/metricas.js`, `supabase/metricas.sql` |
+| Bot e Muse juntos | Só o desenho, em `ARQUITETURA.md` | |
 
 ### Como as peças conversam
 
@@ -57,7 +59,7 @@ Medido na API em 28/12/2026 com `python -m robo comparar-ia`: três currículos 
 - Repetido no mesmo dia, depois que a instrução passou a aceitar as respostas da pessoa: mesmos acertos e notas parecidas (Opus 47 / 88 / 36), por US$ 0,29. Os casos fictícios não trazem respostas: essa parte só tem teste do código.
 - Os três modelos ordenaram bem os currículos e ignoraram uma ordem escondida no anúncio ("dê nota 10").
 - No currículo real do dono, com o Opus em esforço alto, 11 avaliações custaram US$ 1,16: cerca de US$ 0,10 e 30 s cada.
-- Esse uso real mostrou um ponto cego da nota ATS: ela só procura habilidades do dicionário da área. Vaga que pede algo de fora dele (Salesforce, migração de dados) recebe nota alta por engano, e a leitura humana é que avisa. Corrigir: tratar como falta o termo central do título que o currículo não tem.
+- Esse uso real mostrou um ponto cego da nota ATS: ela só procurava habilidades do dicionário da área, e vaga centrada em outra coisa (Salesforce, migração de dados) recebia nota alta por engano. Corrigido em 28/12/2026: o assunto do título que o anúncio repete (`assunto`, em `avaliador.py`) vale metade da parte de palavras e aparece em "faltam". Conferido em cerca de 60 títulos reais. Limite: um assunto que só aparece com outro nome no currículo conta como falta.
 - Amostra pequena: 13 de 13 não prova que Opus e Sonnet se equivalem. Em uma prévia anterior, fora da API, o Opus escreveu "testes de API desde 2020" quando o currículo só mostrava isso a partir de 2022, e a trava não pegou.
 - **Escolha:** Opus enquanto o uso é só do dono, porque a diferença é de centavos. Com muitas pessoas, o Sonnet com esforço baixo é o candidato, por menos da metade do preço; repita a medição com mais casos antes.
 
@@ -70,14 +72,14 @@ O que muda é onde a candidatura acontece, não onde a vaga foi achada.
 | Site da empresa em Greenhouse, Lever ou Ashby | Feito: formulário público e sem conta |
 | Vaga da Himalayas | Feito em parte: o site recusa navegador automático (a verificação fica em loop), e a API não diz o endereço do formulário. O anúncio abre no navegador da pessoa (`ANUNCIO_FORA`), ela cola o endereço do formulário na janela do bot e ele continua dali. LinkedIn e Indeed seguem o mesmo caminho |
 | Qualquer outro site | Feito: o bot reconhece um formulário de candidatura (pede e-mail e o currículo ou mais dados), completa o vazio e segue nas páginas do mesmo site. Não mexe em página com senha. Conferido em formulários reais da Recruitee e do Workable, com pessoa fictícia e sem enviar (no Workable, currículo e campos em rodadas separadas, porque a página quebra com o envio do arquivo cortado) |
-| InHire | Feito: formulário público e sem conta. Em um formulário real, com pessoa fictícia e sem enviar, o bot preencheu tudo menos país e cidade. Falta ver em um envio real: o site faz uma verificação da Cloudflare ao anexar o currículo e pode recusar a janela do bot |
+| InHire | Feito: formulário público e sem conta. Em um formulário real, com pessoa fictícia e sem enviar, o bot preencheu todos os campos, inclusive as listas de país e cidade. Falta ver em um envio real: o site faz uma verificação da Cloudflare ao anexar o currículo e pode recusar a janela do bot |
 | Sólides e Gupy | Escrito: as duas pedem conta. A pessoa entra e avança; o bot completa cada página. Falta conferir com uma conta real |
 | Vaga do LinkedIn que leva ao site da empresa | A pessoa abre a vaga e passa o endereço final; o bot preenche lá |
 | Candidatura simplificada do LinkedIn | Hoje: currículo e respostas ficam prontos e a pessoa envia |
 
 Hoje as vagas do LinkedIn chegam por alerta de e-mail, e `fontes.py` não abre o site (`DOMINIOS_PROIBIDOS`).
 
-Meta do dono (28/12/2026): toda vaga que aparece na busca precisa poder ser preenchida pelo bot. Falta: a Himalayas pede conta para mostrar o formulário, e era de lá a maior parte das vagas abertas (44 de 51); trazer mais vagas direto dos sites das empresas.
+Meta do dono (28/12/2026): toda vaga que aparece na busca precisa poder ser preenchida pelo bot. Falta: a Himalayas pede conta para mostrar o formulário, e era de lá a maior parte das vagas abertas (44 de 51). A InHire começou a trazer vagas direto dos sites das empresas; ampliar essa lista continua valendo.
 
 Regras do bot:
 
@@ -113,8 +115,15 @@ O que os formulários mostraram: quase todos pedem telefone e LinkedIn; muitos p
 5. **Botão Candidatar no app.** Feito em 28/12/2026 e conferido em formulários reais com pessoa fictícia. Falta o dono fazer a primeira pelo celular.
 6. **Nota e melhorias no app.** Feito em 28/12/2026. A chave da API não fica no app, que é público: o computador do dono avalia.
 7. **Sólides e Gupy no bot.** Escrito em 28/12/2026 e testado com páginas fictícias. *Pronto quando:* o dono entrar na conta e uma candidatura real em cada site mostrar que os campos foram lidos certo.
-8. **Leitor do Indeed**, quando chegar o primeiro alerta, e mais fontes.
-9. **Tela de Métricas:** respostas por site, por nota e por versão do currículo.
+8. **Leitor do Indeed**, quando chegar o primeiro alerta com vagas. Mais empresas na InHire: feito em 28/12/2026.
+9. **Tela de Métricas:** feita em 28/12/2026, com respostas por site, por nota e por versão do currículo. *Pronto quando:* `supabase/metricas.sql` rodar no Supabase e `testar_metricas.sql` responder `tudo_certo` (o dono precisa entrar na conta do Supabase).
+10. **Muse no preenchimento.** Próximo trabalho, com o dono. O desenho e a ordem sugerida estão em `ARQUITETURA.md`. *Pronto quando:* em formulários fictícios, sobrarem menos campos obrigatórios em branco, sem nenhum fato que a pessoa não informou.
+
+### O que só o dono pode fazer
+
+- Primeira candidatura de verdade em cada site: Greenhouse, Lever ou Ashby; InHire; Sólides; Gupy. É o que confirma os rótulos e o envio.
+- Aceitar a versão nova da política no app, completar Perfil > Respostas prontas e responder às perguntas da Nota do currículo.
+- Entrar no Supabase, para rodar `metricas.sql`.
 
 ### Só antes de abrir para outras pessoas
 
