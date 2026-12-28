@@ -219,7 +219,7 @@ class Metricas(unittest.TestCase):
             return Object.fromEntries(Object.keys(m.VISOES).map((v) => [v, m.contar(vagas, v).map((g) => [g.nome, g.envios, g.respostas, g.entrevistas])])); }""", vagas)
         self.assertEqual(r["site"], [["LinkedIn", 2, 1, 0], ["GitHub", 1, 0, 0], ["Site da empresa", 1, 1, 1]])
         self.assertEqual(r["nota"], [["4,5 ou mais", 1, 0, 0], ["4 a 4,4", 1, 1, 0], ["Menos de 3", 1, 0, 0], ["Sem nota", 1, 1, 1]])
-        self.assertEqual(r["curriculo"], [["30/12/2026", 1, 1, 1], ["28/12/2026", 2, 1, 0], ["Sem registro", 1, 0, 0]])
+        self.assertEqual(r["curriculo"], [["30/12/26", 1, 1, 1], ["28/12/26", 2, 1, 0], ["Sem registro", 1, 0, 0]])
 
 
 class Travas(unittest.TestCase):

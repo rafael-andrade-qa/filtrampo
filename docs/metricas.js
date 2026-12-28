@@ -5,7 +5,7 @@ const FAIXAS = [[4.5, "4,5 ou mais"], [4, "4 a 4,4"], [3, "3 a 3,9"], [0, "Menos
 const faixa = (nota) => nota == null ? "Sem nota" : FAIXAS.find(([minimo]) => nota >= minimo)[1];
 const ORDEM = [...FAIXAS.map(([, nome]) => nome), "Sem nota"];
 const dia = (iso) => iso ? new Date(iso).toLocaleDateString("sv") : ""; // AAAA-MM-DD, no fuso da pessoa
-const versao = (d) => d ? d.split("-").reverse().join("/") : "Sem registro"; // a versão é o dia em que o currículo mudou
+const versao = (d) => d ? d.slice(2).split("-").reverse().join("/") : "Sem registro"; // a versão é o dia em que o currículo mudou
 
 export const VISOES = {
   site: ["Site", (v) => v.canal, (a, b) => b.envios - a.envios || a.chave.localeCompare(b.chave)],
