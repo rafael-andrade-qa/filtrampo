@@ -1,11 +1,10 @@
 .demo{background:#fbe6c4;color:#6b3f00;font-size:13px;line-height:18px;font-weight:600;padding:calc(6px + env(safe-area-inset-top)) 16px 6px}
 form{flex:1;display:flex;flex-direction:column}
-header{display:block;padding:calc(10px + env(safe-area-inset-top)) 16px 12px}
+header{display:block;padding-bottom:12px}
 .demo~* header,.demo+header{padding-top:10px}
-main{padding:0 16px 16px;gap:16px}
 .titulo{display:flex;align-items:center;gap:10px}
 .titulo>.icone{color:var(--verde)}
-h1{flex:1;font-size:22px;line-height:28px}
+h1{flex:1}
 h1:focus{outline:0}
 header p{margin:4px 0 0}
 progress{appearance:none;display:block;width:100%;height:4px;margin:0 0 10px;border:0;border-radius:2px;overflow:hidden;background:#cfdad7}
@@ -30,11 +29,4 @@ legend{padding:0;margin-bottom:6px;font-size:15px;line-height:20px;font-weight:7
 .linha>div{padding:6px 0;min-width:0;overflow-wrap:anywhere}
 .item{display:flex;align-items:center;gap:12px;flex:1}
 .item>.icone{color:var(--verde)}
-.redondo{flex:none;width:44px;height:44px;border:0;border-radius:50%;background:none;color:var(--verde);display:grid;place-items:center;text-decoration:none}
-.redondo.cheio{background:var(--verde-claro)}
 .titulo .redondo{margin:-8px 0 -8px -10px}
-.paginas{display:flex;align-items:center;justify-content:center;gap:4px}
-.paginas .redondo:last-child .icone{transform:scaleX(-1)}
-.redondo:disabled{opacity:.3}
-.acoes{padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
-.acoes .btn{min-height:46px;font-size:16px}

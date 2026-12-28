@@ -26,6 +26,15 @@ const TRACOS = {
   editar: "M4 20l1-4L16.500 4.500a2.100 2.100 0 0 1 3 3L8 19z",
   tirar: "M6 6l12 12M18 6L6 18",
   mais: "M12 5v14M5 12h14",
+  feito: "M5 12.500l4.500 4.500L19 7.500",
+  parcial: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12h8",
+  alerta: "M12 4 2.500 20h19zM12 10v4.500M12 17.300v.1",
+  info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.500M12 7.700v.1",
+  abrir: "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
+  pausar: "M9 5v14M15 5v14",
+  retomar: "M8 5l11 7-11 7z",
+  sair: "M10 4H5v16h5M15 8l4 4-4 4M19 12H9",
+  relogio: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.500 2",
 };
 export function icone(nome) {
   const ns = "http://www.w3.org/2000/svg";
@@ -34,4 +43,25 @@ export function icone(nome) {
   traco.setAttribute("d", TRACOS[nome]);
   svg.append(traco);
   return svg;
+}
+
+// Botão só com ícone; o rótulo serve ao leitor de tela e à dica do mouse. Com href, vira link.
+export function redondo(nome, rotulo, props = {}) {
+  return h(props.href ? "a" : "button", { type: props.href ? null : "button", class: "redondo", "aria-label": rotulo, title: rotulo, ...props }, icone(nome));
+}
+
+// Devolve a página pedida (ou a última que existe) e os botões, que só aparecem com mais de uma página.
+// aoVirar recebe o número novo e a chave data-foco do botão que deve receber o foco.
+export function paginar(lista, itens, pagina, porPagina, aoVirar) {
+  const total = Math.max(1, Math.ceil(itens.length / porPagina));
+  const atual = Math.min(Math.max(pagina, 0), total - 1);
+  const botao = (rotulo, passo, fim) => redondo("voltar", rotulo, { disabled: fim, "data-foco": `${lista}${passo}`, onclick: () => {
+    const nova = atual + passo;
+    aoVirar(nova, `${lista}${nova === 0 ? 1 : nova === total - 1 ? -1 : passo}`);
+  } });
+  return {
+    fatia: itens.slice(atual * porPagina, (atual + 1) * porPagina),
+    botoes: total > 1 ? h("div", { class: "paginas" }, botao("Página anterior", -1, atual === 0),
+      h("span", { class: "suave", role: "status", "aria-label": `Página ${atual + 1} de ${total}` }, `${atual + 1}/${total}`), botao("Próxima página", 1, atual === total - 1)) : null,
+  };
 }

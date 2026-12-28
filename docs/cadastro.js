@@ -1,7 +1,7 @@
 // Cadastro. Quem já entrou no app edita o próprio, guardado no banco.
 // Quem não entrou vê uma demonstração: tudo fica na memória desta aba e nada é enviado.
 import { dados, PrecisaEntrar } from "./dados.js";
-import { h, icone } from "./elemento.js";
+import { h, icone, paginar, redondo } from "./elemento.js";
 
 const app = document.getElementById("app");
 const real = dados.entrou;
@@ -68,9 +68,6 @@ function aceite(texto, marcado, aoMudar) {
   return h("label", { class: "aceite" }, h("span", { class: "marca" },
     h("input", { type: "checkbox", checked: marcado, onchange: (e) => aoMudar(e.target.checked) })), h("span", {}, texto));
 }
-function redondo(nome, rotulo, props) {
-  return h("button", { type: "button", class: "redondo", "aria-label": rotulo, title: rotulo, ...props }, icone(nome));
-}
 function acrescentar(rotulo, aoIncluir) {
   const entrada = h("input", { class: "campo", maxlength: "60", placeholder: rotulo, "aria-label": rotulo, "data-foco": rotulo,
     onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); incluir(); } } });
@@ -95,15 +92,12 @@ function tabelaDePisos() {
 }
 
 function empresas() {
-  const paginas = Math.max(1, Math.ceil(r.bloqueio.length / POR_PAGINA));
-  pagina = Math.min(pagina, paginas - 1);
-  const virar = (n) => { pagina += n; desenhar(); };
+  const { fatia, botoes } = paginar("bloqueio", r.bloqueio, pagina, POR_PAGINA, (n, foco) => { pagina = n; desenhar(foco); });
   return [
-    h("div", { class: "papel" }, r.bloqueio.length ? r.bloqueio.slice(pagina * POR_PAGINA, (pagina + 1) * POR_PAGINA).map((b) => h("div", { class: "linha lado" },
+    h("div", { class: "papel" }, fatia.length ? fatia.map((b) => h("div", { class: "linha lado" },
       h("div", {}, b.nome), redondo("tirar", `Tirar ${b.nome}`, { onclick: () => { r.bloqueio = r.bloqueio.filter((x) => x !== b); desenhar("Nome da empresa"); } })))
       : h("div", { class: "vazio" }, "Nenhuma empresa bloqueada.")),
-    paginas > 1 && h("div", { class: "paginas" }, redondo("voltar", "Página anterior", { disabled: pagina === 0, onclick: () => virar(-1) }),
-      h("span", { class: "suave" }, `${pagina + 1} de ${paginas}`), redondo("voltar", "Próxima página", { disabled: pagina === paginas - 1, onclick: () => virar(1) })),
+    botoes,
     acrescentar("Nome da empresa", (nome) => {
       if (!r.bloqueio.some((b) => igual(b.nome, nome))) r.bloqueio.push({ nome, contem: [nome] });
       pagina = Infinity;
@@ -219,7 +213,7 @@ async function salvar(botao) {
 function resumo() {
   erro = h("div", { class: "alerta", role: "status" });
   return [
-    h("header", {}, h("div", { class: "titulo" }, real && h("a", { class: "redondo", href: "./", "aria-label": "Voltar ao app" }, icone("voltar")), h("h1", { tabindex: "-1" }, real ? "Meu cadastro" : "Tudo certo?"))),
+    h("header", {}, h("div", { class: "titulo" }, real && redondo("voltar", "Voltar ao app", { href: "./" }),h("h1", { tabindex: "-1" }, real ? "Meu cadastro" : "Tudo certo?"))),
     h("main", {}, h("div", { class: "papel" }, PASSOS.slice(primeiro).map((p, i) => h("div", { class: "linha lado" },
       h("div", { class: "item" }, icone(p.icone), h("div", {}, h("div", { class: "suave" }, p.nome), h("div", {}, p.resumo()))),
       redondo("editar", `Mudar ${p.nome}`, { onclick: () => ir(i + primeiro) })))), erro),
