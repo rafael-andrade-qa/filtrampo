@@ -117,7 +117,7 @@ function textoDoPedido(c) {
   if (c.situacao === "pedida") return est.d.candidaturas.some((x) => NA_JANELA.includes(x.situacao)) ? "Na fila. Há outra vaga aberta no computador."
     : Date.now() - Date.parse(c.pedida_em) > 60e3 ? "Esperando o computador. Confira se ele está ligado, com a busca aberta." : "Abrindo no computador...";
   if (c.situacao === "preenchendo") return "Preenchendo no computador...";
-  if (c.situacao === "abrir") return "Aberta no computador. Vá até o formulário, que eu preencho.";
+  if (c.situacao === "abrir") return c.recado || "Aberta no computador. Vá até o formulário, que eu preencho.";
   if (c.situacao === "conferir") return c.faltam ? `Preenchida. ${c.faltam === 1 ? "Falta 1 resposta" : `Faltam ${c.faltam} respostas`}: complete e envie no computador.` : "Preenchida. Confira e envie no computador.";
   return c.recado || "Não deu certo. Tente de novo.";
 }

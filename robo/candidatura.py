@@ -52,11 +52,19 @@ _SO_DESTA_VAGA = re.compile(r"^(se (sim|respond\w+|voce)|caso|if)\b|\b(anterior|
                             r"por que|porque|why|motiv\w+|excites?|interes\w+|joining|indic\w+|refer\w+|parent\w+|relatives?|conhece alguem|funcionari\w+|colaborador\w*|empresa|company|employ\w+|"
                             r"cargo|posicao|position|vaga|role|escola|school|data|date|presencial|hibrid[oa]|authoriz\w+|sponsor\w*|visa|onsite|on site|hybrid|office|escritorio|location|relocat\w+|pais onde|country|"
                             r"pretensao|expectativa|salary|compensation|conhecimento sobre|hear about|concord\w+|consent\w*|autorizo|agree|acknowledge|declaro|confirm\w*|privac\w+|termos|terms|lei|leis)\b")
-_CURRICULO = re.compile(r"(resume|cv|curriculo|curriculum)\b")
+_CURRICULO = re.compile(r"(?:anexar )?(resume|cv|curriculo|curriculum)\b")
 _NAO_E_CURRICULO = re.compile(r"\b(cover|carta|laudo|portfolio)\b")
 _ATUAL = re.compile(r"\b(atual|atualmente|presente|hoje|present|current)\b")
 _PAISES = {"brasil": ("Brasil", "Brazil")}
 SITES = {"greenhouse.io": "Greenhouse", "lever.co": "Lever", "ashbyhq.com": "Ashby"}
+# Sites em que a pessoa entra na conta dela, e a candidatura passa por mais de uma página.
+COM_CONTA = {"solides.com.br": "Sólides", "gupy.io": "Gupy"}
+AVISO_DA_CONTA = {
+    "Sólides": "Aberta no computador. Entre na sua conta e clique em Quero me candidatar. Atenção: na Sólides esse clique já pode enviar.",
+    "Gupy": "Aberta no computador. Entre na sua conta e toque em Candidatar-se. Eu acompanho as perguntas."}
+_NAO_E_EMPRESA = ("www", "perfil", "auth", "portal", "login", "vagas", "app")
+# Fora da pré-candidatura, nome, e-mail e cidade já são os da conta, e um campo "Nome" pode ser do curso ou de quem indicou.
+_DA_CONTA = ("nome", "primeiro_nome", "sobrenome", "email", "cidade", "pais", "empresa_atual")
 
 
 def pergunta_limpa(rotulo):
@@ -247,11 +255,68 @@ def aprendidas(perguntadas, escritos, vaga, dados):
 
 # ---------- Antes de abrir e depois de preencher ----------
 
-def site_do_formulario(endereco):
-    """Greenhouse, Lever ou Ashby; None para qualquer outro."""
+def _site(endereco, sites):
     partes = urlsplit(endereco or "")
     host = (partes.hostname or "").lower()
-    return next((nome for raiz, nome in SITES.items() if partes.scheme == "https" and (host == raiz or host.endswith("." + raiz))), None)
+    return next((nome for raiz, nome in sites.items() if partes.scheme == "https" and (host == raiz or host.endswith("." + raiz))), None)
+
+
+def site_do_formulario(endereco):
+    """Greenhouse, Lever ou Ashby; None para qualquer outro."""
+    return _site(endereco, SITES)
+
+
+def site_com_conta(endereco):
+    """Sólides ou Gupy; None para qualquer outro."""
+    return _site(endereco, COM_CONTA)
+
+
+def pagina_da_conta(endereco, campos):
+    """O que a página pede: "pre" (pré-candidatura da Sólides, com os dados da pessoa), "perguntas", "perfil" ou None, em que nada se escreve.
+
+    Ficam de fora a entrada, as buscas e, na Sólides, o "alguém te indicou?", que pede nome e e-mail de outra pessoa."""
+    site, partes = site_com_conta(endereco), urlsplit(endereco or "")
+    if site == "Gupy":
+        if re.match(r"/candidates/applications/\d+/steps/\d+/form\b", partes.path):
+            return "perguntas"
+        return "perfil" if re.match(r"/candidates/(applications/\d|jobs/\d+/apply|curriculum)", partes.path) else None
+    if site == "Sólides":
+        if (partes.hostname or "").startswith("perfil."):
+            return "perfil"
+        pedidos = {pergunta_limpa(c["rotulo"]) for c in campos}
+        return "pre" if "/vaga/" in partes.path and {"cpf", "data de nascimento"} <= pedidos else None
+    return None
+
+
+def dados_na_conta(tipo, dados):
+    return dados if tipo == "pre" else {k: v for k, v in dados.items() if k not in _DA_CONTA}
+
+
+def perguntas_da_pagina(tipo, campos):
+    """O que pode virar resposta pronta. No perfil do site há campos de curso e de emprego: ali, só o que é pergunta."""
+    return [c for c in campos if tipo != "perfil" or c["rotulo"].strip().endswith("?")]
+
+
+def _numero_na_solides(link):
+    achado = re.search(r"/vaga/(\d+)", urlsplit(link or "").path)
+    return achado[1] if achado and site_com_conta(link) == "Sólides" else None
+
+
+def confirma_envio(metodo, endereco, status, corpo, link):
+    """True se esta é a resposta da Sólides dizendo que recebeu a candidatura.
+
+    Na Gupy não há sinal seguro: ela dá o currículo por concluído antes das perguntas da empresa. Lá, a pessoa marca no app."""
+    if not 200 <= status < 300 or metodo != "POST" or site_com_conta(endereco) != "Sólides" or not urlsplit(endereco).path.endswith("/applicants/apply-job"):
+        return False
+    esperada = _numero_na_solides(link)
+    try:  # na mesma janela dá para abrir outra vaga
+        return not esperada or str(json.loads(corpo or "{}").get("vacancyId")) == esperada
+    except (ValueError, AttributeError):
+        return False
+
+
+def mesma_vaga_na_solides(endereco, link):
+    return bool(_numero_na_solides(link)) and _numero_na_solides(endereco) == _numero_na_solides(link)
 
 
 def endereco_do_formulario(link):
@@ -267,6 +332,9 @@ def endereco_do_formulario(link):
 def empresa_do_link(link):
     """O código da empresa no endereço, para conferir o bloqueio mesmo sem a vaga no app."""
     partes = urlsplit(link)
+    if site_com_conta(link):
+        nome = (partes.hostname or "").split(".")[0]
+        return "" if nome in _NAO_E_EMPRESA else nome
     codigo = (parse_qs(partes.query).get("for") or [""])[0]
     return codigo or next((p for p in partes.path.split("/") if p and p != "embed"), "")
 

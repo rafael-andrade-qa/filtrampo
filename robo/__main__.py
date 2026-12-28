@@ -140,7 +140,7 @@ def escolher_vaga(banco, a):
         if not aprovadas:
             sys.exit("Nenhuma vaga aprovada. Aprove no app ou use --link com o endereço da vaga.")
         for n, v in enumerate(aprovadas, 1):
-            print(f"  {n:2d}. {v['titulo']} · {v['empresa']}  ({candidatura.site_do_formulario(v['link']) or 'você abre o formulário'})")
+            print(f"  {n:2d}. {v['titulo']} · {v['empresa']}  ({candidatura.site_do_formulario(v['link']) or candidatura.site_com_conta(v['link']) or 'você abre o formulário'})")
         print("Para começar: python -m robo candidatar --vaga 1")
         return None
     if a.link:
@@ -154,7 +154,7 @@ def escolher_vaga(banco, a):
     return aprovadas[a.vaga - 1]
 
 
-def candidatar(banco, original, perfil, bloqueio, vaga, privado, contar=lambda situacao, faltam=0: None, espera=600):
+def candidatar(banco, original, perfil, bloqueio, vaga, privado, contar=lambda situacao, faltam=0, recado=None: None, espera=600):
     """Abre a vaga em uma janela, preenche o que sabe e espera. Quem confere e envia é a pessoa.
 
     contar recebe cada situação, para o app mostrar. Só termina sem erro se o site confirmar o envio."""
@@ -166,6 +166,46 @@ def candidatar(banco, original, perfil, bloqueio, vaga, privado, contar=lambda s
         if motivo:
             raise candidatura.Parou(f"Parei: {motivo}.")
 
+    def concluir(feitos, faltam, pdf, perguntadas, escritos):
+        candidatura.registrar(guardadas, vaga, feitos, faltam, pdf, enviada=True)
+        if vaga.get("id"):
+            banco.marcar_enviada(vaga["id"], datetime.now(timezone.utc).isoformat())
+        contar("enviada")
+        print("Candidatura enviada. Já marquei no app." if vaga.get("id") else "Candidatura enviada.")
+        aprender(perguntadas, escritos)
+
+    def aprender(perguntadas, escritos):
+        novas = candidatura.aprendidas(perguntadas, escritos, vaga, dados)
+        banco.guardar_aprendidas(novas)
+        if novas:
+            print(f"Respostas guardadas para as próximas vagas: {len(novas)}. Confira no app, em Perfil > Respostas prontas.")
+
+    def na_conta(janela, site, pdf):
+        """Sólides e Gupy: a pessoa entra na conta e avança; o bot completa cada página que aparece."""
+        contar("abrir", recado=candidatura.AVISO_DA_CONTA[site])
+        print(candidatura.AVISO_DA_CONTA[site])
+        feitos, faltam, perguntadas = [], [], []
+
+        def pagina_pronta(tipo, escritos, vazios):
+            obrigatorios = [c for c in vazios if c["obrigatorio"] and not c["valor"]]
+            novas = candidatura.para_perguntar(candidatura.perguntas_da_pagina(tipo, vazios), vaga, dados)
+            feitos.extend(escritos)
+            faltam.extend(vazios)
+            perguntadas.extend(novas)
+            candidatura.registrar(guardadas, vaga, feitos, faltam, pdf)
+            if novas:
+                banco.perguntar_no_app(novas)
+            if escritos or obrigatorios:
+                contar("conferir", len(obrigatorios))
+                print(f"\nPreenchi {len(escritos)} nesta página. Faltam {len(obrigatorios)} obrigatórios, para você responder na janela.")
+
+        enviou, escritos = navegador.acompanhar(janela.contexto, vaga["link"], dados, prontas, pdf, lambda endereco: conferir(dict(vaga, link=endereco)), pagina_pronta)
+        if not enviou:
+            aprender(perguntadas, escritos)
+            raise candidatura.Parou("A janela foi fechada sem confirmação de envio. Se você enviou, marque no app.")
+        concluir(feitos, faltam, pdf, perguntadas, escritos)
+        janela.esperar_fechar()  # o site pode pedir mais um passo, como o teste de perfil
+
     conferir(vaga)
     try:
         with navegador.Janela(privado / "navegador") as janela:
@@ -176,17 +216,22 @@ def candidatar(banco, original, perfil, bloqueio, vaga, privado, contar=lambda s
             pdf = curriculo.caminho_do_pdf(privado / "curriculos", original, vaga)
             if not pdf.exists():
                 curriculo.imprimir_pdf(curriculo.em_html(curriculo.adaptar(original, vaga, perfil)), pdf)
-            conhecido = candidatura.site_do_formulario(vaga["link"])
+            conhecido, conta = candidatura.site_do_formulario(vaga["link"]), candidatura.site_com_conta(vaga["link"])
+            if conta:
+                return na_conta(janela, conta, pdf)
             if conhecido:
                 pagina.goto(candidatura.endereco_do_formulario(vaga["link"]), wait_until="domcontentloaded")
             else:
                 contar("abrir")
-                print("Na janela que abriu, vá até o formulário de candidatura. Eu preencho se for do Greenhouse, do Lever ou do Ashby.")
+                print("Na janela que abriu, vá até o formulário de candidatura. Eu preencho se for do Greenhouse, do Lever, do Ashby, da Sólides ou da Gupy.")
             quadro = navegador.esperar_formulario(janela.contexto, 20 if conhecido else espera)
             if not quadro:
                 raise candidatura.Parou("Não achei o formulário. A vaga pode ter encerrado." if conhecido else "Não cheguei a um formulário que eu saiba preencher.")
             if not conhecido:  # só agora dá para ver de quem é o formulário
                 conferir(dict(vaga, link=quadro.url))
+                conta = candidatura.site_com_conta(quadro.url)
+                if conta:
+                    return na_conta(janela, conta, pdf)
             contar("preenchendo")
             print("Preenchendo...")
             feitos, faltam = navegador.preencher(quadro, dados, prontas, pdf)
@@ -204,15 +249,7 @@ def candidatar(banco, original, perfil, bloqueio, vaga, privado, contar=lambda s
             enviou, escritos = navegador.esperar_envio(quadro)
             if not enviou:
                 raise candidatura.Parou("A janela foi fechada sem confirmação de envio. Se você enviou, marque no app.")
-            candidatura.registrar(guardadas, vaga, feitos, faltam, pdf, enviada=True)
-            if vaga.get("id"):
-                banco.marcar_enviada(vaga["id"], datetime.now(timezone.utc).isoformat())
-            contar("enviada")
-            print("Candidatura enviada. Já marquei no app." if vaga.get("id") else "Candidatura enviada.")
-            novas = candidatura.aprendidas(perguntadas, escritos, vaga, dados)
-            banco.guardar_aprendidas(novas)
-            if novas:
-                print(f"Respostas guardadas para as próximas vagas: {len(novas)}. Confira no app, em Perfil > Respostas prontas.")
+            concluir(feitos, faltam, pdf, perguntadas, escritos)
     except navegador.SemNavegador as erro:
         raise candidatura.Parou(str(erro)) from None
 

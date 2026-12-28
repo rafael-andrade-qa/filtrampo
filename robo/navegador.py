@@ -27,9 +27,11 @@ _LER = r"""() => {
     if (simNao) caixa = simNao.closest('.ashby-application-form-field-entry') || simNao;
     else if (grupo) for (let c = caixa; c; c = c.parentElement?.closest(CAIXA)) if (c.querySelector(TITULO)) { caixa = c; break; }
     const rotuloDoCampo = e.labels?.[0] || (e.getAttribute('aria-labelledby') && document.getElementById(e.getAttribute('aria-labelledby').split(' ')[0]));
-    const titulo = caixa?.querySelector(TITULO);
+    // Na Sólides, a pergunta é um rótulo solto no fieldset: aponta para um id que não existe.
+    const solto = caixa?.tagName === 'FIELDSET' ? [...caixa.children].find((x) => x.tagName === 'LABEL' && !x.control) : null;
+    const titulo = caixa?.querySelector(TITULO) || solto;
     const botoes = simNao ? [...simNao.querySelectorAll('button')] : null;
-    const chave = grupo && !simNao ? (tipoHtml === 'radio' ? 'r' + e.name : caixa) : e;
+    const chave = grupo && !simNao ? (tipoHtml === 'radio' && e.name ? 'r' + e.name : caixa || e) : e;
     if (vistos.has(chave)) {
       const c = vistos.get(chave);
       e.setAttribute('data-filtrampo', c.n + '-' + c.opcoes.length);
@@ -136,28 +138,44 @@ def _escrever(quadro, campo, valor, dado, espera):
         return True
     if campo["tipo"] == "busca":
         return _escolher_na_busca(quadro, alvo, campo, valor, dado, espera)
+    if dado == "telefone":
+        return _escrever_telefone(alvo, valor)
     alvo.fill(valor)
     alvo.blur()
-    ficou = alvo.input_value()
-    if dado == "telefone":  # o site põe parênteses, espaços e às vezes o +55
-        ficou, valor = re.sub(r"\D", "", ficou), re.sub(r"\D", "", valor)
-        return bool(ficou) and (ficou.endswith(valor) or valor.endswith(ficou))
-    return ficou == valor
+    return alvo.input_value() == valor
 
 
-def preencher(quadro, dados, prontas, pdf, espera=6, leitura=4):
-    """(preenchidos, faltam). O currículo vai primeiro, porque alguns sites leem o PDF e mexem nos outros campos."""
+def _escrever_telefone(alvo, valor):
+    """O site põe parênteses, espaços e às vezes o +55. Alguns só aceitam DDD e número, e leriam o 55 como DDD."""
+    so_numeros = lambda texto: re.sub(r"\D", "", texto)
+    inteiro = so_numeros(valor)
+    nacional = inteiro[2:] if inteiro.startswith("55") and len(inteiro) >= 12 else inteiro
+    for tentativa in dict.fromkeys((valor, nacional)):
+        alvo.fill(tentativa)
+        alvo.blur()
+        if so_numeros(alvo.input_value()) in (inteiro, nacional, "55" + nacional):
+            return True
+    alvo.fill("")  # número errado é pior que campo vazio
+    return False
+
+
+def preencher(quadro, dados, prontas, pdf, espera=6, leitura=4, so_vazios=False):
+    """(preenchidos, faltam). O currículo vai primeiro, porque alguns sites leem o PDF e mexem nos outros campos.
+
+    so_vazios: não troca o que já está escrito, porque é da conta da pessoa. Sem pdf, nenhum arquivo é anexado."""
     quadro.evaluate(_TRAVA, True)
     try:
         feitos = []
         for campo, valor, dado in candidatura.decidir(ler_campos(quadro), dados, prontas):
-            if dado == "curriculo":
+            if dado == "curriculo" and pdf:
                 quadro.locator(f'[data-filtrampo="{campo["n"]}"]').set_input_files(str(pdf))
                 feitos.append((campo, pdf.name))
                 quadro.wait_for_timeout(leitura * 1000)
         faltam, anexados = [], {c["rotulo"] for c, _ in feitos}
         for campo, valor, dado in candidatura.decidir(ler_campos(quadro), dados, prontas):
             if campo["tipo"] == "arquivo" and (dado == "curriculo" or campo["rotulo"] in anexados):
+                continue
+            if so_vazios and campo["valor"]:
                 continue
             certo = False
             if valor:
@@ -190,8 +208,10 @@ def ler_opcoes(quadro, campos):
 
 
 def achar_formulario(contexto):
-    """O quadro com um formulário de Greenhouse, Lever ou Ashby, em qualquer aba aberta, ou None."""
+    """O quadro com um formulário de Greenhouse, Lever ou Ashby, ou uma página da Sólides ou da Gupy, em qualquer aba aberta, ou None."""
     for pagina in reversed(contexto.pages):
+        if candidatura.site_com_conta(pagina.url):
+            return pagina.main_frame
         for quadro in pagina.frames:
             try:
                 if candidatura.site_do_formulario(quadro.url) and quadro.evaluate(_PEDE_FORMULARIO):
@@ -230,6 +250,65 @@ def esperar_envio(quadro):
             return False, campos
 
 
+def acompanhar(contexto, link, dados, prontas, pdf, conferir, contar, espera=6):
+    """Segue a pessoa pelas páginas da Sólides ou da Gupy e completa o que está vazio. Nunca clica em nada além das opções.
+
+    conferir(endereco) recebe cada empresa nova e pode parar tudo. contar(tipo, preenchidos, faltam) recebe cada página.
+    (True se o site confirmou o envio ou False se ela fechou a janela, os campos como ela deixou)."""
+    confirmadas, vistos, antes, conferidos, escritos, anexado = [], set(), {}, set(), {}, False
+
+    def resposta(r):
+        try:
+            if candidatura.confirma_envio(r.request.method, r.url, r.status, r.request.post_data, link):
+                confirmadas.append(r.url)
+        except Exception:  # corpo que não é texto
+            pass
+
+    contexto.on("response", resposta)
+    while contexto.pages:
+        for pagina in contexto.pages:
+            try:
+                endereco = pagina.url
+                if not candidatura.site_com_conta(endereco):
+                    continue
+                campos = ler_campos(pagina.main_frame)
+                if candidatura.mesma_vaga_na_solides(endereco, link) and pagina.get_by_text("Candidatura já realizada!").count():
+                    confirmadas.append(endereco)
+            except Exception:  # a página está trocando
+                continue
+            empresa = candidatura.empresa_do_link(endereco)
+            if empresa not in conferidos:
+                conferir(endereco)
+                conferidos.add(empresa)
+            tipo = candidatura.pagina_da_conta(endereco, campos)
+            if not tipo:
+                continue
+            escritos.update({c["rotulo"]: c for c in campos if c["valor"]})
+            caminho = endereco.split("?")[0].split("#")[0]
+            # O rótulo do arquivo muda para o nome do PDF depois de anexado: não é campo novo.
+            novos = {(caminho, "" if c["tipo"] == "arquivo" else c["rotulo"], c["tipo"]) for c in campos} - vistos
+            if not novos:
+                continue
+            if novos != antes.get(caminho):  # espera a página terminar de montar
+                antes[caminho] = novos
+                continue
+            anexar = pdf if tipo == "pre" and not anexado else None
+            try:
+                feitos, faltam = preencher(pagina.main_frame, candidatura.dados_na_conta(tipo, dados), prontas, anexar, espera, 1, so_vazios=True)
+            except Exception:
+                continue
+            anexado = anexado or any(c["tipo"] == "arquivo" for c, _ in feitos)
+            vistos |= novos
+            contar(tipo, feitos, [c for c in faltam if c["tipo"] != "arquivo"])
+        if confirmadas:
+            return True, list(escritos.values())
+        try:
+            contexto.pages[-1].wait_for_timeout(700)
+        except Exception:  # a pessoa fechou a aba ou a janela
+            continue
+    return False, list(escritos.values())
+
+
 class Janela:
     """Um navegador visível, com perfil próprio na pasta privada, separado do seu."""
 
@@ -254,6 +333,13 @@ class Janela:
         pagina = self.contexto.pages[0] if self.contexto.pages else self.contexto.new_page()
         pagina.goto(endereco, wait_until="domcontentloaded", timeout=30000)
         return pagina
+
+    def esperar_fechar(self):
+        while self.contexto.pages:
+            try:
+                self.contexto.pages[-1].wait_for_timeout(700)
+            except Exception:  # a pessoa fechou
+                continue
 
     def fechar(self):
         try:

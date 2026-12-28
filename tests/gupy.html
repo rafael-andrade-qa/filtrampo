@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Perguntas fictícias da empresa, como na Gupy</title>
+<form id="f">
+  <div><label for="q1">Qual sua pretensão salarial PJ? *</label><textarea id="q1"></textarea></div>
+  <div><label for="q2">Nome</label><input id="q2"></div>
+  <div><label for="q3">LinkedIn</label><input id="q3" value="https://linkedin.com/in/ja-estava"></div>
+  <fieldset><legend>Tem CNPJ? *</legend><div role="radiogroup">
+    <label><input type="radio" name="c" value="1">Sim</label><label><input type="radio" name="c" value="2">Não</label></div></fieldset>
+  <fieldset><label for="solta">Já usou Cypress em projeto?*</label><div>
+    <input type="radio" id="s1"><label for="s1">Sim</label><input type="radio" id="s2"><label for="s2">Não</label></div></fieldset>
+  <button type="submit">Salvar e continuar</button>
+</form>
+<div id="lugar"></div>
+<script>
+  window.cliques = 0;
+  document.addEventListener("click", (e) => { if (e.isTrusted && e.target.closest("button")) window.cliques++; }, true);
+  document.getElementById("f").onsubmit = (e) => { e.preventDefault(); window.enviou = 1; };
+</script>
+</html>

@@ -300,5 +300,117 @@ class NoNavegador(unittest.TestCase):
                 self.assertEqual(quadro.evaluate("window.enviou ?? null"), 1)
 
 
+class ComConta(unittest.TestCase):
+    """Sólides e Gupy: a pessoa entra e avança; o bot só completa o que está vazio."""
+    VAGA = "https://boa.vagas.solides.com.br/vaga/123"
+    PERGUNTAS = "https://boa.gupy.io/candidates/applications/1/steps/2/form"
+
+    def test_reconhece_os_dois_sites_e_a_empresa(self):
+        self.assertEqual((c.site_com_conta(self.VAGA), c.site_com_conta(self.PERGUNTAS)), ("Sólides", "Gupy"))
+        for fora in ("https://gupy.io.golpe.com/x", "http://boa.gupy.io/x", "https://minhagupy.io/x", ""):
+            self.assertIsNone(c.site_com_conta(fora), fora)
+        self.assertEqual([c.empresa_do_link(x) for x in (self.VAGA, self.PERGUNTAS, "https://perfil.vagas.solides.com.br/x", "https://portal.gupy.io/job/1")], ["boa", "boa", "", ""])
+
+    def test_so_escreve_nas_paginas_da_candidatura(self):
+        pre = [campo("CPF"), campo("Data de nascimento"), campo("Nome")]
+        for endereco, campos, tipo in (
+                (self.VAGA, pre, "pre"), (self.VAGA, [campo("Nome"), campo("E-mail")], None), (self.PERGUNTAS, [], "perguntas"),
+                ("https://boa.gupy.io/candidates/applications/1/steps/2/curriculum", [], "perfil"), ("https://perfil.vagas.solides.com.br/x?vacancyId=123", [], "perfil"),
+                ("https://auth.vagas.solides.com.br/sign-in", pre, None), ("https://boa.gupy.io/candidates/signin", [], None), ("https://example.com/vaga/1", pre, None)):
+            self.assertEqual(c.pagina_da_conta(endereco, campos), tipo, endereco)
+
+    def test_fora_da_pre_candidatura_nome_e_da_conta(self):
+        dados = c.dados_da_pessoa(CURRICULO, RESPOSTAS)
+        self.assertEqual(c.dados_na_conta("pre", dados), dados)
+        outros = c.dados_na_conta("perfil", dados)
+        self.assertNotIn("nome", outros)
+        self.assertIn("linkedin", outros)
+
+    def test_do_perfil_so_vira_resposta_pronta_o_que_e_pergunta(self):
+        campos = [campo("Nome da instituição de ensino"), campo("Já usou Cypress em projeto?")]
+        self.assertEqual(c.perguntas_da_pagina("perfil", campos), campos[1:])
+        self.assertEqual(c.perguntas_da_pagina("perguntas", campos), campos)
+
+    def test_so_conta_como_enviada_a_vaga_pedida(self):
+        api, certo = "https://apigw.solides.com.br/applicants-v2/jobs/v4/applicants/apply-job", '{"vacancyId": 123}'
+        self.assertTrue(c.confirma_envio("POST", api, 201, certo, self.VAGA))
+        for metodo, endereco, status, corpo in (("POST", api, 400, certo), ("OPTIONS", api, 200, certo), ("POST", api, 201, '{"vacancyId": 9}'), ("POST", api, 201, "x"),
+                                                ("POST", api.replace("apply-job", "pre-apply"), 201, certo), ("POST", "https://example.com/applicants/apply-job", 201, certo),
+                                                ("PATCH", "https://private-api.gupy.io/selection-process/candidate/application/1/2/complete", 200, "")):
+            self.assertFalse(c.confirma_envio(metodo, endereco, status, corpo, self.VAGA), (metodo, endereco, status))
+
+    def test_avisos_cabem_no_app(self):
+        self.assertEqual(set(c.AVISO_DA_CONTA), set(c.COM_CONTA.values()))
+        for aviso in c.AVISO_DA_CONTA.values():
+            self.assertLessEqual(len(aviso), 300)
+
+    @contextlib.contextmanager
+    def janela(self):
+        """Um navegador sem rede: os endereços dos sites mostram as páginas fictícias. Guarda o que elas mandariam."""
+        mandado, abrir = [], navegador.Janela
+        def atender(rota):
+            pedido = rota.request
+            if pedido.method == "POST":
+                mandado.append(json.loads(pedido.post_data))
+                return rota.fulfill(status=201, body="{}")
+            pagina = "gupy.html" if "gupy.io" in pedido.url else "solides.html"
+            rota.fulfill(content_type="text/html; charset=utf-8", body=Path(__file__).with_name(pagina).read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as pasta:
+            try:
+                janela = abrir(Path(pasta) / "perfil", visivel=False)
+            except navegador.SemNavegador as erro:
+                self.skipTest(str(erro))
+            janela.contexto.route("**/*", atender)
+            with mock.patch.object(navegador, "Janela", lambda *_: janela), contextlib.redirect_stdout(io.StringIO()):
+                try:
+                    yield janela, Path(pasta), mandado
+                finally:
+                    janela.fechar()
+
+    def test_solides_do_pedido_ao_envio_pela_pessoa(self):
+        banco, situacoes = mock.Mock(), []
+        banco.respostas_prontas.return_value, banco.respostas.return_value = RESPOSTAS, {}
+        vaga = {"id": "v1", "titulo": "QA", "empresa": "Empresa Boa", "link": self.VAGA, "chave": "abc", "descricao": "Testes"}
+        with self.janela() as (janela, pasta, mandado):
+            def contar(situacao, faltam=0, recado=None):
+                situacoes.append((situacao, faltam))
+                if situacao == "enviada":  # a pessoa fecha a janela
+                    for pagina in janela.contexto.pages:
+                        pagina.close()
+            def pdf(_, destino):
+                destino.parent.mkdir(parents=True, exist_ok=True)
+                destino.write_bytes(b"%PDF-1.4\n%%EOF")
+            with mock.patch("robo.curriculo.imprimir_pdf", pdf), mock.patch("robo.curriculo.em_html"), mock.patch("robo.curriculo.adaptar"):
+                candidatar(banco, CURRICULO, {}, BLOQUEIO, vaga, pasta, contar, float("inf"))
+            feito, = c.registros(pasta / "candidaturas")
+        self.assertEqual([m["visto"] for m in mandado], [{"nome": "Pessoa Exemplo da Silva", "email": "conta@exemplo.com", "celular": "(81) 90000-0000",
+                                                          "cpf": "", "nascimento": "", "anexos": 1, "cliques": 0, "enviou": 0}])
+        self.assertEqual(situacoes, [("abrir", 0), ("conferir", 2), ("enviada", 0)])
+        self.assertTrue(feito["enviada_em"])
+        banco.marcar_enviada.assert_called_once()
+
+    def test_gupy_completa_as_perguntas_e_nao_afirma_envio(self):
+        dados = c.dados_da_pessoa(CURRICULO, dict(RESPOSTAS, **{"dado:pretensao_pj": "9000"}))
+        paginas, conferidas = [], []
+        with self.janela() as (janela, _, mandado):
+            pagina = janela.abrir(self.PERGUNTAS)
+            def contar(tipo, feitos, faltam):
+                paginas.append((tipo, {k["rotulo"]: v for k, v in feitos}, [k["rotulo"] for k in faltam]))
+                paginas.append(pagina.evaluate("[document.getElementById('q3').value, window.cliques, window.enviou ?? 0]"))
+                pagina.close()
+            enviou, escritos = navegador.acompanhar(janela.contexto, self.PERGUNTAS, dados, c.respostas_prontas(RESPOSTAS), None, conferidas.append, contar, 1)
+        self.assertFalse(enviou)
+        self.assertEqual(paginas, [("perguntas", {"Qual sua pretensão salarial PJ?": "R$ 9.000", "Tem CNPJ?": "Sim"}, ["Nome", "Já usou Cypress em projeto?"]),
+                                   ["https://linkedin.com/in/ja-estava", 0, 0]])
+        self.assertEqual((conferidas, mandado), ([self.PERGUNTAS], []))
+
+    def test_empresa_bloqueada_para_na_primeira_pagina(self):
+        def conferir(_): raise c.Parou("bloqueada")
+        with self.janela() as (janela, _, mandado):
+            janela.abrir(self.PERGUNTAS)
+            with self.assertRaises(c.Parou):
+                navegador.acompanhar(janela.contexto, self.PERGUNTAS, {}, {}, None, conferir, self.fail, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

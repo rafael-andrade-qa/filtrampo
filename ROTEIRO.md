@@ -23,7 +23,7 @@ Para quem chega agora, pessoa ou IA: aonde queremos chegar, onde estamos e o que
 | Aprovar e acompanhar pelo celular | Pronto | `docs/app.js` |
 | Currículo adaptado por vaga | Pronto: só reordena e omite | `robo/curriculo.py` |
 | Nota ATS, leitura humana, melhorias e perguntas | Prontas no app, em Perfil > Nota do currículo. O computador precisa estar ligado para avaliar | `docs/nota.js`, `robo/avaliador.py`, `robo/ia.py`, `supabase/avaliacoes.sql` |
-| Candidatura pelo bot | Pedida pelo botão Candidatar no app, com a situação à vista; o computador, ligado, preenche Greenhouse, Lever e Ashby e para antes de enviar | `docs/app.js`, `robo/candidatura.py`, `robo/navegador.py`, `supabase/candidaturas.sql` |
+| Candidatura pelo bot | Pedida pelo botão Candidatar no app, com a situação à vista; o computador, ligado, preenche Greenhouse, Lever e Ashby e para antes de enviar. Na Sólides e na Gupy, completa as páginas depois que a pessoa entra na conta (falta ver com uma conta real) | `docs/app.js`, `robo/candidatura.py`, `robo/navegador.py`, `supabase/candidaturas.sql` |
 
 ### Como as peças conversam
 
@@ -69,7 +69,7 @@ O que muda é onde a candidatura acontece, não onde a vaga foi achada.
 |---|---|
 | Site da empresa em Greenhouse, Lever ou Ashby | Feito: formulário público e sem conta |
 | Vaga da Himalayas | Feito em parte: o site recusa navegador automático, então a pessoa vai até o formulário na janela aberta e o bot continua dali |
-| Sólides e Gupy | Depois: a Gupy pede conta (conferir na Sólides), e as perguntas mudam por vaga. A pessoa entra; o bot preenche |
+| Sólides e Gupy | Escrito: as duas pedem conta. A pessoa entra e avança; o bot completa cada página. Falta conferir com uma conta real |
 | Vaga do LinkedIn que leva ao site da empresa | A pessoa abre a vaga e passa o endereço final; o bot preenche lá |
 | Candidatura simplificada do LinkedIn | Hoje: currículo e respostas ficam prontos e a pessoa envia |
 
@@ -89,6 +89,13 @@ Como funciona (`python -m robo candidatar`): `candidatura.py` decide o que vai e
 
 **Respostas prontas** (tabela `respostas`, `docs/respostas.js`): telefone, cidade, pretensão em PJ e em CLT, inglês, início, links e as perguntas que os formulários fizeram. A pretensão segue o contrato da vaga; se ele não é conhecido, o campo fica para a pessoa. O nível de inglês é reconhecido em português e em inglês. Anos por ferramenta vêm de `perguntas`, e "onde soube da vaga", do canal em que ela foi achada. Depois do envio confirmado, o que a pessoa respondeu no site é guardado para as próximas. Não vira pergunta: a opcional, a de marcar várias, a sensível (raça, gênero, saúde, documentos) e a que só vale para uma empresa ou depende da pergunta de cima. A mesma ideia escrita de outro jeito ainda conta como pergunta nova, fora dos dados fixos.
 
+**Sólides e Gupy** (`acompanhar`, em `navegador.py`): a janela guarda a entrada na conta, então ela é feita uma vez. O bot nunca clica em botão: acompanha as páginas e completa só campo vazio, sem trocar o que já é da conta.
+
+- Na Sólides, "Quero me candidatar" pode enviar na hora se o perfil está completo e a vaga não pergunta sobre indicação; o app avisa. Na pré-candidatura, o bot anexa o currículo e escreve nome, celular e LinkedIn; CPF e nascimento são da pessoa. O pop-up de indicação fica intocado, porque pede dados de outra pessoa. O envio é confirmado pela resposta do site ou por "Candidatura já realizada!". O teste de perfil (Profiler) é da pessoa.
+- Na Gupy, o bot completa as perguntas da empresa. Ela dá o currículo por concluído antes dessas perguntas, então não há sinal seguro de envio: a pessoa toca em "Já enviei" no app.
+- Nas páginas de perfil e currículo dos dois sites, nome e e-mail não são escritos, e só o que termina em "?" vira resposta pronta.
+- Conferido em 28/12/2026 com páginas fictícias montadas a partir do código público dos dois sites, e nas páginas públicas reais, até a entrada. As telas depois da entrada ainda não foram vistas: na primeira candidatura do dono, conferir os rótulos do perfil da Sólides e das perguntas da Gupy.
+
 Conferido em 28/12/2026 em dez formulários reais (quatro no Greenhouse, três no Lever, três no Ashby), com pessoa fictícia e a saída de dados cortada: todos os campos escritos estavam certos e nada foi inventado. O que ainda não foi visto: uma candidatura de verdade até o fim, com CAPTCHA e a confirmação do site.
 
 O que os formulários mostraram: quase todos pedem telefone e LinkedIn; muitos pedem CPF, pretensão, nível de inglês, raça e gênero, com pergunta escrita de um jeito em cada empresa. Nesse dia, das 51 vagas abertas do dono, nenhuma estava direto nesses três sites: 44 eram da Himalayas, 4 do LinkedIn e 3 da Sólides.
@@ -101,7 +108,7 @@ O que os formulários mostraram: quase todos pedem telefone e LinkedIn; muitos p
 4. **Banco de respostas.** Feito em 28/12/2026 e conferido nos mesmos dez formulários, com pessoa fictícia. Falta o dono responder as dele no app.
 5. **Botão Candidatar no app.** Feito em 28/12/2026 e conferido em formulários reais com pessoa fictícia. Falta o dono fazer a primeira pelo celular.
 6. **Nota e melhorias no app.** Feito em 28/12/2026. A chave da API não fica no app, que é público: o computador do dono avalia.
-7. **Sólides e Gupy no bot**, com o dono entrando na conta.
+7. **Sólides e Gupy no bot.** Escrito em 28/12/2026 e testado com páginas fictícias. *Pronto quando:* o dono entrar na conta e uma candidatura real em cada site mostrar que os campos foram lidos certo.
 8. **Leitor do Indeed**, quando chegar o primeiro alerta, e mais fontes.
 9. **Tela de Métricas:** respostas por site, por nota e por versão do currículo.
 

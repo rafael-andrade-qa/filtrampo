@@ -118,6 +118,7 @@ python -m robo candidatar --link https://...  uma vaga que não está no app
 ```
 
 - Preenche formulários do Greenhouse, do Lever e do Ashby. Em vaga da Himalayas ou do LinkedIn, a pessoa vai até o formulário na janela que abriu e o bot continua dali.
+- Sólides e Gupy pedem conta. Entre na sua na janela que abriu (fica guardada para as próximas) e avance pelas páginas: o bot completa os campos vazios de cada uma e não clica em nada. Na Sólides, **Quero me candidatar** pode enviar na hora. Na Gupy, depois de enviar, toque em **Já enviei** no app. As telas depois da entrada ainda não foram conferidas com uma conta real.
 - Nome, e-mail e LinkedIn vêm do currículo. Telefone, cidade, pretensão e inglês vêm do app, em **Perfil > Respostas prontas**. Lá também aparecem as perguntas novas que o bot encontrar; o que a pessoa responder no site da vaga e enviar é guardado para as próximas. A resposta só é usada quando a pergunta é a mesma e, em lista, quando a opção é igual.
 - Pergunta sobre raça, gênero, saúde ou documentos, e a que só vale para uma empresa, não é guardada: a pessoa responde no site.
 - Pergunta sem resposta fica em branco e aparece no terminal. Aceite de termos nunca é marcado.

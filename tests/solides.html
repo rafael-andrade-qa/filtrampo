@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Vaga fictícia, com a pré-candidatura montada como na Sólides</title>
+<button type="button" id="quero">Quero me candidatar</button>
+<div id="lugar"></div>
+<script>
+  // Clique de verdade é só o da pessoa. O bot não pode dar nenhum em botão.
+  window.cliques = 0;
+  document.addEventListener("click", (e) => { if (e.isTrusted && e.target.closest("button")) window.cliques++; }, true);
+  const digitos = (v) => v.replace(/\D/g, "");
+  const celular = (v) => digitos(v).slice(0, 11).replace(/(\d{2})(\d{5})(\d{1,4})/, "($1) $2-$3");
+  const campo = (nome, rotulo, obrigatorio) => `<fieldset><label for="${nome}">${rotulo}${obrigatorio ? "<span>*</span>" : ""}</label><input type="text" name="${nome}"></fieldset>`;
+  // A pessoa entrou na conta e abriu a pré-candidatura.
+  setTimeout(() => {
+    document.getElementById("lugar").innerHTML = `<form><label id="pdf"><input type="file" accept=".pdf" style="display:none"><p>Anexar currículo</p><p>Arraste o PDF aqui ou selecione na sua máquina.</p></label>
+      ${campo("name", "Nome", 1)}${campo("birthDate", "Data de nascimento", 1)}${campo("email", "E-mail", 1)}${campo("cpf", "CPF", 1)}${campo("phone", "Celular", 1)}${campo("linkedin", "Linkedin")}
+      <button type="button">Candidatura completa</button><button type="submit">Enviar candidatura</button></form>`;
+    const f = document.querySelector("form");
+    window.anexos = 0;
+    f.querySelector("[type=file]").onchange = (e) => { window.anexos++; document.querySelector("#pdf p").textContent = e.target.files[0].name; };
+    f.email.value = "conta@exemplo.com"; // já vem da conta da pessoa
+    f.phone.oninput = () => { f.phone.value = celular(f.phone.value); };
+    f.onsubmit = (e) => { e.preventDefault(); window.enviou = 1; };
+    // Com os campos do bot prontos, a pessoa completa o resto e envia.
+    const espera = setInterval(() => {
+      if (!f.phone.value || !f.linkedin.value) return;
+      clearInterval(espera);
+      setTimeout(() => {
+        const visto = { nome: f.elements.name.value, email: f.email.value, celular: f.phone.value, cpf: f.cpf.value, nascimento: f.birthDate.value, anexos: window.anexos, cliques: window.cliques, enviou: window.enviou ?? 0 };
+        fetch("/applicants/apply-job", { method: "POST", body: JSON.stringify({ vacancyId: 123, visto }) });
+      }, 2500);
+    }, 100);
+  }, 1200);
+</script>
+</html>
