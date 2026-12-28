@@ -82,6 +82,11 @@ class Banco:
                         [{c: v.get(c) for c in CAMPOS} for v in vagas],
                         "resolution=ignore-duplicates,return=minimal")
 
+    def marcar_enviada(self, id_, quando):
+        """Só depois que o site confirmou. Não mexe em vaga que já seguiu adiante."""
+        self._pedir("PATCH", f"/rest/v1/vagas?id=eq.{urllib.parse.quote(id_)}&status=eq.aprovada",
+                    {"status": "enviada", "enviada_em": quando}, "return=minimal")
+
     def atualizar(self, id_, vaga):
         """Só altera se você ainda não decidiu sobre a vaga."""
         self._pedir("PATCH", f"/rest/v1/vagas?id=eq.{urllib.parse.quote(id_)}&status=in.(nova,descartada)",

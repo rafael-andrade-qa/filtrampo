@@ -103,6 +103,22 @@ python -m robo aplicar --itens 1,3 --usar   e passa a usá-lo, guardando o anter
 
 A parte com IA usa a API da Anthropic, cobrada à parte do plano do Claude. Crie a chave no Console da Anthropic e rode `python -m robo chave-ia` (com `--senha-em arquivo.txt`, ele lê a chave do arquivo): ele testa a chave sem custo e a guarda na pasta privada. Nome e contatos não são enviados. `python -m robo comparar-ia` mede custo e qualidade dos modelos com currículos fictícios e para no teto de gasto (`--teto`, US$ 0,50 por padrão). Como a nota é feita e os números medidos estão no [ROTEIRO.md](ROTEIRO.md).
 
+## Candidatura pelo bot
+
+O bot abre a vaga em uma janela do Edge ou do Chrome, anexa o currículo, preenche o que sabe e para. Quem confere e envia é a pessoa. Precisa do Playwright, a única dependência externa: `python -m pip install playwright`.
+
+```
+python -m robo candidatar                    lista as vagas aprovadas no app
+python -m robo candidatar --vaga 1           abre e preenche a primeira
+python -m robo candidatar --link https://...  uma vaga que não está no app
+```
+
+- Preenche formulários do Greenhouse, do Lever e do Ashby. Em vaga da Himalayas ou do LinkedIn, a pessoa vai até o formulário na janela que abriu e o bot continua dali.
+- Nome, e-mail e LinkedIn vêm do currículo. Telefone, cidade e respostas para perguntas comuns ficam em `candidatura.json`, na pasta privada (modelo em `modelos-privados/`). A resposta só é usada quando a pergunta é a mesma e, em lista, quando a opção é igual.
+- Pergunta sem resposta fica em branco e aparece no terminal. Aceite de termos nunca é marcado.
+- Ao anexar o currículo, alguns sites já o recebem, antes do envio da candidatura.
+- O que foi escrito em cada vaga fica em `candidaturas/`, na pasta privada. Quando o site confirma o envio, a vaga aprovada passa para "Enviada" no app.
+
 ## De onde vêm as vagas
 
 | Fonte | Como entra |

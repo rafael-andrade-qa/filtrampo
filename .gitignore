@@ -6,6 +6,8 @@ perfil.json
 curriculo.json
 curriculo-*.json
 avaliacao.json
+candidatura.json
+candidaturas/
 chave-anthropic.txt
 !modelos-privados/*.json
 vagas-qa-privado/

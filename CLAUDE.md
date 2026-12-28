@@ -14,7 +14,7 @@ Leia o `ROTEIRO.md` para saber aonde o projeto quer chegar, onde está e o próx
 
 ## Decisões tomadas
 
-- App em JavaScript puro em `docs/`, porque o GitHub Pages só serve arquivos estáticos. Banco no Supabase, com RLS. Robô em Python 3.11+ só com a biblioteca padrão.
+- App em JavaScript puro em `docs/`, porque o GitHub Pages só serve arquivos estáticos. Banco no Supabase, com RLS. Robô em Python 3.11+ só com a biblioteca padrão; a exceção é o Playwright, usado apenas em `robo/navegador.py`.
 - Para o dono: só vagas remotas, no Brasil, sem exigência de inglês, Pleno ou Sênior, PJ (preferido) ou CLT. A busca é ampla e o cadastro de cada pessoa filtra (`onde`: `brasil` ou `fora`).
 - O dono aprova o lote diário no início. O envio automático será liberado por canal, após 20 aprovações seguidas sem correção.
 - LinkedIn: hoje as vagas vêm dos alertas por e-mail e o dono envia a candidatura; `fontes.py` não abre o site, e há teste para isso.
@@ -51,6 +51,8 @@ O Windows pode impedir programas de gravar em Documentos. Por isso a pasta priva
 O leitor de PDF (`docs/pdfjs/`, pdf.js 6.5.438 da Mozilla, Apache 2.0) existe só no Git, marcado com `skip-worktree`: por causa do bloqueio do Windows, não aparece na pasta. Para atualizá-lo, use `git hash-object -w --no-filters` e `git update-index --cacheinfo`. Não o carregue de outro site: a página guarda a sessão da pessoa.
 
 Avaliador de currículo (`robo/avaliador.py`, `robo/ia.py`): nota ATS sem IA e leitura humana pela API da Anthropic, por HTTP direto. Sugestão da IA só entra se a pessoa aceitar, e a trava `novidades` segura fato que não está no currículo. Nome e contato não vão para a IA. A chave é do dono: nunca a leia nem peça no chat, e nunca a ponha no app. Mudou a instrução ou o modelo? Rode `comparar-ia` (gasta dinheiro: avise antes) e anote o resultado no `ROTEIRO.md`. No app (`docs/nota.js`, em Perfil > Nota do currículo), o botão só grava um pedido em `avaliacoes`; o `vigiar`, no computador do dono, avalia e grava. O que a pessoa responde às perguntas vale como fato para a trava.
+
+Bot de candidatura (`python -m robo candidatar`): preenche Greenhouse, Lever e Ashby e nunca envia; quem confere e envia é a pessoa. As decisões ficam em `robo/candidatura.py` e o navegador em `robo/navegador.py`. Para testar em formulário real, use pessoa fictícia e corte tudo que não for GET: anexar o currículo já o manda para alguns sites. Telefone, cidade e respostas ficam em `candidatura.json`, na pasta privada.
 
 ## Próximos passos
 

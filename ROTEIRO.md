@@ -23,7 +23,7 @@ Para quem chega agora, pessoa ou IA: aonde queremos chegar, onde estamos e o que
 | Aprovar e acompanhar pelo celular | Pronto | `docs/app.js` |
 | Currículo adaptado por vaga | Pronto: só reordena e omite | `robo/curriculo.py` |
 | Nota ATS, leitura humana, melhorias e perguntas | Prontas no app, em Perfil > Nota do currículo. O computador precisa estar ligado para avaliar | `docs/nota.js`, `robo/avaliador.py`, `robo/ia.py`, `supabase/avaliacoes.sql` |
-| Candidatura pelo bot | **Não começou.** Hoje a pessoa envia | — |
+| Candidatura pelo bot | Primeira versão, por comando no computador: preenche Greenhouse, Lever e Ashby e para antes de enviar | `robo/candidatura.py`, `robo/navegador.py` |
 
 ### Como as peças conversam
 
@@ -67,7 +67,8 @@ O que muda é onde a candidatura acontece, não onde a vaga foi achada.
 
 | Destino | Plano |
 |---|---|
-| Site da empresa em Greenhouse, Lever ou Ashby | Começar por aqui: formulário público e sem conta |
+| Site da empresa em Greenhouse, Lever ou Ashby | Feito: formulário público e sem conta |
+| Vaga da Himalayas | Feito em parte: o site recusa navegador automático, então a pessoa vai até o formulário na janela aberta e o bot continua dali |
 | Sólides e Gupy | Depois: a Gupy pede conta (conferir na Sólides), e as perguntas mudam por vaga. A pessoa entra; o bot preenche |
 | Vaga do LinkedIn que leva ao site da empresa | A pessoa abre a vaga e passa o endereço final; o bot preenche lá |
 | Candidatura simplificada do LinkedIn | Hoje: currículo e respostas ficam prontos e a pessoa envia |
@@ -82,11 +83,17 @@ Regras do bot:
 - Começa preenchendo e parando antes de enviar. O envio sozinho é liberado por site, após 20 aprovações seguidas sem correção.
 - Guarda o que foi enviado (respostas, currículo e hora) para a pessoa conferir.
 
+Como funciona (`python -m robo candidatar`): `candidatura.py` decide o que vai em cada campo, sem navegador e com testes; `navegador.py` lê a página, escreve e confere se o valor ficou. Um campo só é preenchido quando o nome dele é exatamente o esperado ("Nome completo da mãe" não é "Nome completo"). Durante o preenchimento, uma trava na página barra qualquer envio. O que não está no currículo vem de `candidatura.json`, na pasta privada.
+
+Conferido em 28/12/2026 em dez formulários reais (quatro no Greenhouse, três no Lever, três no Ashby), com pessoa fictícia e a saída de dados cortada: todos os campos escritos estavam certos e nada foi inventado. O que ainda não foi visto: uma candidatura de verdade até o fim, com CAPTCHA e a confirmação do site.
+
+O que os formulários mostraram: quase todos pedem telefone e LinkedIn; muitos pedem CPF, pretensão, nível de inglês, raça e gênero, com pergunta escrita de um jeito em cada empresa. É o que o passo 4 precisa resolver. Nesse dia, das 51 vagas abertas do dono, nenhuma estava direto nesses três sites: 44 eram da Himalayas, 4 do LinkedIn e 3 da Sólides.
+
 ## Próximos passos, em ordem
 
 1. **Medir a IA de verdade.** Feito em 28/12/2026.
 2. **Avaliar o currículo do dono.** Avaliado em 28/12/2026, no geral e em 10 vagas; as seis melhorias gerais foram aceitas e estão em uso; faltam as respostas dele às perguntas, que agora aparecem no app. *Pronto quando:* ele aceitar ou recusar cada uma e a instrução estiver ajustada ao que ele recusou.
-3. **Bot, primeira versão:** Greenhouse, Lever e Ashby com Playwright, no computador, parando antes de enviar. O Playwright será a primeira dependência externa: deixe-o isolado em um módulo, para a busca seguir só com a biblioteca padrão. *Pronto quando:* preencher 5 formulários reais sem erro e sem inventar nada.
+3. **Bot, primeira versão.** Feito em 28/12/2026, com dados fictícios em dez formulários reais. O Playwright fica só em `robo/navegador.py`; a busca segue com a biblioteca padrão. Falta o dono fazer a primeira candidatura de verdade.
 4. **Banco de respostas** para perguntas comuns (pretensão, disponibilidade, anos por ferramenta), reaproveitando `perguntas`. *Pronto quando:* a mesma pergunta não for feita duas vezes.
 5. **Botão Candidatar no app**, com a situação do envio. O app grava o pedido no banco e o computador do dono executa. *Pronto quando:* um toque no celular preencher uma candidatura no computador.
 6. **Nota e melhorias no app.** Feito em 28/12/2026. A chave da API não fica no app, que é público: o computador do dono avalia.

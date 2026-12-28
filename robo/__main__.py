@@ -1,6 +1,8 @@
 """Uso: python -m robo testar | rodar | vigiar [--minutos 120] | curriculos | cadastro | servidor | email | banco [--usuario voce@exemplo.com]
 
-Currículo: avaliar [--vaga 1] [--ia] | aplicar --itens 1,3 | chave-ia | comparar-ia [--teto 0.5]"""
+Currículo: avaliar [--vaga 1] [--ia] | aplicar --itens 1,3 | chave-ia | comparar-ia [--teto 0.5]
+
+Candidatura: candidatar [--vaga 1 | --link https://...]"""
 import argparse
 import json
 import os
@@ -10,7 +12,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import avaliador, cadastro, ciclo, configurar, curriculo, empresas, ia
+from . import avaliador, cadastro, candidatura, ciclo, configurar, curriculo, empresas, ia, navegador, regras
 from .banco import Banco, Servidor
 
 PADRAO = Path(__file__).resolve().parents[2] / "vagas-qa-privado"
@@ -131,6 +133,76 @@ def aplicar_melhorias(a):
     print(f"Este é agora o currículo em uso. O anterior está em {copia.name}.")
 
 
+def candidatar(banco, original, perfil, bloqueio, a):
+    """Abre a vaga em uma janela, preenche o que sabe e espera. Quem confere e envia é a pessoa."""
+    aprovadas = [v for v in banco.vagas() if v["status"] == "aprovada"]
+    if not a.link and not a.vaga:
+        if not aprovadas:
+            sys.exit("Nenhuma vaga aprovada. Aprove no app ou use --link com o endereço da vaga.")
+        for n, v in enumerate(aprovadas, 1):
+            print(f"  {n:2d}. {v['titulo']} · {v['empresa']}  ({candidatura.site_do_formulario(v['link']) or 'você abre o formulário'})")
+        print("Para começar: python -m robo candidatar --vaga 1")
+        return
+    if a.link:
+        if not a.link.startswith("https://"):
+            sys.exit("O endereço da vaga precisa começar com https://")
+        vaga = next((v for v in aprovadas if v["link"] == a.link), None) or {"titulo": "", "empresa": candidatura.empresa_do_link(a.link), "link": a.link}
+        vaga.setdefault("chave", regras.chave({"link": a.link}))
+    elif 1 <= a.vaga <= len(aprovadas):
+        vaga = aprovadas[a.vaga - 1]
+    else:
+        sys.exit(f"Escolha uma vaga de 1 a {len(aprovadas)}.")
+    guardadas, extras = a.privado / "candidaturas", a.privado / "candidatura.json"
+    extras = json.loads(extras.read_text(encoding="utf-8")) if extras.exists() else {}
+    dados, prontas = candidatura.dados_da_pessoa(original, extras), candidatura.respostas_prontas(extras)
+
+    def conferir():
+        motivo = candidatura.impedimento(vaga, bloqueio, candidatura.registros(guardadas))
+        if motivo:
+            sys.exit(f"Parei: {motivo}.")
+
+    conferir()
+    try:
+        with navegador.Janela(a.privado / "navegador") as janela:
+            pagina = janela.abrir(vaga["link"])
+            if not vaga.get("descricao"):
+                vaga.update(titulo=vaga["titulo"] or pagina.title(), descricao=pagina.locator("body").inner_text())
+                conferir()
+            pdf = curriculo.caminho_do_pdf(a.privado / "curriculos", original, vaga)
+            if not pdf.exists():
+                curriculo.imprimir_pdf(curriculo.em_html(curriculo.adaptar(original, vaga, perfil)), pdf)
+            conhecido = candidatura.site_do_formulario(vaga["link"])
+            if conhecido:
+                pagina.goto(candidatura.endereco_do_formulario(vaga["link"]), wait_until="domcontentloaded")
+            else:
+                print("Na janela que abriu, vá até o formulário de candidatura. Eu preencho se for do Greenhouse, do Lever ou do Ashby.")
+            quadro = navegador.esperar_formulario(janela.contexto, 20 if conhecido else 600)
+            if not quadro:
+                sys.exit("Não achei um formulário que eu saiba preencher. A vaga pode ter encerrado.")
+            if not conhecido:  # só agora dá para ver de quem é o formulário
+                motivo = candidatura.impedimento(dict(vaga, link=quadro.url), bloqueio, candidatura.registros(guardadas))
+                if motivo:
+                    sys.exit(f"Parei: {motivo}.")
+            print("Preenchendo...")
+            feitos, faltam = navegador.preencher(quadro, dados, prontas, pdf)
+            candidatura.registrar(guardadas, vaga, feitos, faltam, pdf)
+            print(f"\nPreenchi {len(feitos)}: {', '.join(c['rotulo'] for c, _ in feitos)}")
+            obrigatorios = [c for c in faltam if c["obrigatorio"]]
+            if obrigatorios:
+                print(f"\nFaltam {len(obrigatorios)} obrigatórios, para você responder na janela:")
+                print("\n".join(f"  - {c['rotulo'][:110]}" + (" (o site já preencheu: confira)" if c["valor"] else "") for c in obrigatorios))
+            print("\nConfira tudo e envie na própria janela. Eu não envio. Para desistir, feche a janela.")
+            if navegador.esperar_envio(quadro):
+                candidatura.registrar(guardadas, vaga, feitos, faltam, pdf, enviada=True)
+                if vaga.get("id"):
+                    banco.marcar_enviada(vaga["id"], datetime.now(timezone.utc).isoformat())
+                print("Candidatura enviada. Já marquei no app." if vaga.get("id") else "Candidatura enviada.")
+            else:
+                print("A janela foi fechada sem confirmação de envio. Se você enviou, marque no app.")
+    except navegador.SemNavegador as erro:
+        sys.exit(str(erro))
+
+
 def gravar(arquivo, dados):
     arquivo.write_text(json.dumps(dados, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -149,8 +221,9 @@ def main():
     if sys.version_info < (3, 11):
         sys.exit("O robô precisa do Python 3.11 ou mais novo.")
     p = argparse.ArgumentParser(prog="robo")
-    p.add_argument("acao", choices=["testar", "rodar", "vigiar", "curriculos", "cadastro", "servidor", "email", "banco", "avaliar", "aplicar", "chave-ia", "comparar-ia"])
-    p.add_argument("--vaga", type=int, help="número da vaga na lista da ação avaliar")
+    p.add_argument("acao", choices=["testar", "rodar", "vigiar", "curriculos", "cadastro", "servidor", "email", "banco", "avaliar", "aplicar", "chave-ia", "comparar-ia", "candidatar"])
+    p.add_argument("--vaga", type=int, help="número da vaga na lista da ação avaliar ou candidatar")
+    p.add_argument("--link", help="na ação candidatar, o endereço de uma vaga que não está no app")
     p.add_argument("--ia", action="store_true", help="na ação avaliar, pede também a leitura da IA (pago)")
     p.add_argument("--modelo", choices=list(ia.PRECOS), default=ia.PADRAO)
     p.add_argument("--esforco", choices=["low", "medium", "high"], default="medium")
@@ -215,13 +288,16 @@ def main():
         if ciclo.rodar(banco, meu_config, meu_perfil) and original:
             gerar_curriculos(banco, meu_perfil, original)
 
-    if a.acao in ("curriculos", "avaliar"):
+    if a.acao in ("curriculos", "avaliar", "candidatar"):
         banco = entrar()
         meu_config, meu_perfil, original = cadastro.aplicar(*banco.cadastro(), config, perfil, do_arquivo)
         if not original:
             sys.exit("Falta o currículo: copie o modelo curriculo.json para a pasta privada.")
         if a.acao == "avaliar":
             avaliar_curriculo(original, banco.vagas(), meu_config, a)
+            return
+        if a.acao == "candidatar":
+            candidatar(banco, original, meu_perfil, meu_config["bloqueio"], a)
             return
         if not gerar_curriculos(banco, meu_perfil, original):
             print("Nenhum currículo novo: só vagas aprovadas e ainda sem PDF entram.")

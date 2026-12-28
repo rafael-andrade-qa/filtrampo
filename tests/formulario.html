@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Formulário fictício, com os jeitos de montar campo do Greenhouse, do Lever e do Ashby</title>
+<form id="f" onsubmit="window.enviou = (window.enviou || 0) + 1; return false">
+  <div class="file-upload" role="group" aria-required="true"><div class="upload-label">Currículo/CV<span class="required">*</span></div>
+    <label for="resume">Anexar</label><input id="resume" type="file" style="opacity:0;width:1px"></div>
+  <div class="file-upload" role="group"><div class="upload-label">Carta de apresentação</div><label for="carta">Anexar</label><input id="carta" type="file"></div>
+  <div class="field-wrapper"><label for="nome">Nome*</label><input id="nome" aria-required="true"></div>
+  <div class="field-wrapper"><label for="sobrenome">Sobrenome*</label><input id="sobrenome" aria-required="true"></div>
+  <div class="field-wrapper"><label for="mae">Nome completo da mãe*</label><input id="mae" aria-required="true"></div>
+  <div class="select__container"><label id="cidade-l" for="cidade">Localização (Cidade)*</label>
+    <div class="select__control"><input id="cidade" role="combobox" aria-labelledby="cidade-l" aria-required="true"></div></div>
+  <div class="select__container"><label id="raca-l" for="raca">Qual é a sua raça/etnia?*</label>
+    <div class="select__control"><input id="raca" role="combobox" aria-labelledby="raca-l" aria-required="true"></div></div>
+  <ul>
+    <li class="application-question"><label><div class="application-label">Phone<span class="required">✱</span></div><div><input name="phone" required></div></label></li>
+    <li class="application-question"><div class="application-label"><div>Como nos conheceu?<span class="required">✱</span></div></div>
+      <ul><li><label><input type="radio" name="c0" value="a" required><span>LinkedIn</span></label></li><li><label><input type="radio" name="c0" value="b" required><span>Indicação</span></label></li></ul></li>
+    <li class="application-question"><div class="application-label">Tem CNPJ?</div><select name="c1"><option value="">Selecione...</option><option value="1">Sim</option><option value="2">Sim, inativo</option></select></li>
+  </ul>
+  <div class="ashby-application-form-field-entry"><label class="_required_1 ashby-application-form-question-title" for="li">LinkedIn URL</label><input id="li" type="text"></div>
+  <div class="ashby-application-form-field-entry"><label class="_required_1 ashby-application-form-question-title" for="x">Você precisa de visto?</label>
+    <div role="group" class="ashby-application-form-input-yesno"><button type="button" aria-pressed="false">Yes</button><button type="button" aria-pressed="false">No</button><input type="checkbox" style="display:none"></div></div>
+  <fieldset><label><input type="checkbox" id="aceite" required> Li e concordo com a política de privacidade</label></fieldset>
+  <textarea name="g-recaptcha-response"></textarea>
+  <button type="submit" id="enviar">Enviar</button>
+</form>
+<div id="lista"></div>
+<script>
+  // A lista da cidade demora a chegar e traz cidades de mesmo nome, como nos sites reais.
+  const cidade = document.getElementById("cidade"), lista = document.getElementById("lista");
+  cidade.addEventListener("input", () => setTimeout(() => {
+    lista.innerHTML = cidade.value ? "<div role=option>Recife, Pernambuco, Brazil</div><div role=option>Recife, Paraíba, Brazil</div>" : "";
+    for (const o of lista.children) o.onclick = () => { cidade.value = o.textContent; lista.innerHTML = ""; };
+  }, 150));
+  document.querySelectorAll(".ashby-application-form-input-yesno button").forEach((b) => b.onclick = () => b.setAttribute("aria-pressed", "true"));
+  // Alguns sites leem o PDF e trocam campos sozinhos; e este tenta enviar assim que o arquivo entra.
+  document.getElementById("resume").addEventListener("change", () => { document.getElementById("nome").value = "Lido do PDF"; document.getElementById("enviar").click(); });
+</script>
+</html>
