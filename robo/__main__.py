@@ -2,7 +2,8 @@
 
 Currículo: avaliar [--vaga 1] [--ia] | aplicar --itens 1,3 | chave-ia | comparar-ia [--teto 0.5]
 
-Candidatura: candidatar [--vaga 1 | --link https://...]"""
+Candidatura: candidatar [--vaga 1 | --link https://...]
+Prospecção: importar (vagas prospectadas pelo Muse, em prospectadas.json na pasta privada)"""
 import argparse
 import json
 import os
@@ -12,7 +13,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import avaliador, cadastro, candidatura, ciclo, configurar, curriculo, empresas, ia, muse, navegador, regras
+from . import avaliador, cadastro, candidatura, ciclo, configurar, curriculo, empresas, ia, muse, navegador, prospeccao, regras
 from .banco import Banco, Servidor
 
 PADRAO = Path(__file__).resolve().parents[2] / "vagas-qa-privado"
@@ -330,7 +331,7 @@ def main():
     if sys.version_info < (3, 11):
         sys.exit("O robô precisa do Python 3.11 ou mais novo.")
     p = argparse.ArgumentParser(prog="robo")
-    p.add_argument("acao", choices=["testar", "rodar", "vigiar", "curriculos", "cadastro", "servidor", "email", "banco", "avaliar", "aplicar", "chave-ia", "comparar-ia", "candidatar"])
+    p.add_argument("acao", choices=["testar", "rodar", "vigiar", "curriculos", "cadastro", "servidor", "email", "banco", "avaliar", "aplicar", "chave-ia", "comparar-ia", "candidatar", "importar"])
     p.add_argument("--vaga", type=int, help="número da vaga na lista da ação avaliar ou candidatar")
     p.add_argument("--link", help="na ação candidatar, o endereço de uma vaga que não está no app")
     p.add_argument("--ia", action="store_true", help="na ação avaliar, pede também a leitura da IA (pago)")
@@ -397,6 +398,18 @@ def main():
         if ciclo.rodar(banco, meu_config, meu_perfil) and original:
             gerar_curriculos(banco, meu_perfil, original)
 
+    if a.acao == "importar":
+        banco = entrar()
+        meu_config, meu_perfil, _ = cadastro.aplicar(*banco.cadastro(), config, perfil, do_arquivo)
+        resumo = prospeccao.importar(banco, meu_config, meu_perfil, a.privado)
+        if resumo is None:
+            sys.exit(f"Não achei {a.privado / 'prospectadas.json'}. É o arquivo que o Muse grava depois de prospectar.")
+        if resumo.get("erro"):
+            sys.exit(resumo["erro"])
+        print(f"{resumo['lidas']} prospectadas: {resumo['novas']} novas para você, "
+              f"{resumo['descartadas']} descartadas pelas regras, {resumo['recusadas']} recusadas.")
+        return
+
     if a.acao in ("curriculos", "avaliar", "candidatar"):
         banco = entrar()
         meu_config, meu_perfil, original = cadastro.aplicar(*banco.cadastro(), config, perfil, do_arquivo)
@@ -426,7 +439,13 @@ def main():
         uma_rodada()
         return
     # Em paralelo: uma busca leva minutos, e quem pediu a nota no app está esperando.
-    atender = lambda banco: atender_app(banco, config, lambda: ia.ler_chave(a.privado))
+    def importar_prospectadas(banco):
+        meu_config, meu_perfil, _ = cadastro.aplicar(*banco.cadastro(), config, perfil, do_arquivo)
+        resumo = prospeccao.importar(banco, meu_config, meu_perfil, a.privado)
+        if resumo and not resumo.get("erro"):
+            print(f"Prospecção do Muse: {resumo['novas']} vagas novas, {resumo['descartadas']} descartadas.")
+
+    atender = lambda banco: (atender_app(banco, config, lambda: ia.ler_chave(a.privado)), importar_prospectadas(banco))
     soltou = []
 
     def candidatar_pelo_app(banco):

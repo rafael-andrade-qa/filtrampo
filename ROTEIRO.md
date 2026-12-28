@@ -75,7 +75,8 @@ O que muda é onde a candidatura acontece, não onde a vaga foi achada.
 | InHire | Feito: formulário público e sem conta. Em um formulário real, com pessoa fictícia e sem enviar, o bot preencheu todos os campos, inclusive as listas de país e cidade. Falta ver em um envio real: o site faz uma verificação da Cloudflare ao anexar o currículo e pode recusar a janela do bot |
 | Sólides e Gupy | Escrito: as duas pedem conta. A pessoa entra e avança; o bot completa cada página. Falta conferir com uma conta real |
 | Vaga do LinkedIn que leva ao site da empresa | A pessoa abre a vaga e passa o endereço final; o bot preenche lá |
-| Candidatura simplificada do LinkedIn | Hoje: currículo e respostas ficam prontos e a pessoa envia |
+| Candidatura simplificada do LinkedIn | O Muse prepara currículo e respostas e para na revisão; quem envia é a pessoa |
+| Prospecção no LinkedIn | Sessão assistida do Muse no navegador da pessoa, a pedido dela; o que ele acha entra por `prospectadas.json` e `prospeccao.importar`, com as mesmas regras e deduplicação. O robô segue sem abrir o site |
 
 Hoje as vagas do LinkedIn chegam por alerta de e-mail, e `fontes.py` não abre o site (`DOMINIOS_PROIBIDOS`).
 
