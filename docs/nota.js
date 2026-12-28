@@ -1,5 +1,6 @@
 // Nota do currículo, melhorias com IA e perguntas. O app só faz o pedido: a chave da IA fica no computador da busca, que analisa e grava o resultado.
 import { dados } from "./dados.js";
+import { ditado } from "./ditado.js";
 import { abrirFolha, avisar, fecharFolha, h, icone, redondo } from "./elemento.js";
 
 const CRITERIOS = { aderencia: "Combina com o cargo", resultados: "Mostra resultados", clareza: "Clareza", trajetoria: "Trajetória" };
@@ -82,16 +83,20 @@ function abrirPergunta(p) {
   const salvo = h("span", { class: "suave", role: "status" });
   let relogio, mudou = false;
   const gravar = async () => { clearTimeout(relogio); if (!mudou) return; mudou = false; salvo.textContent = await guardar() ? "Salvo" : "Não salvo"; };
-  const campo = h("textarea", { class: "campo", rows: "4", maxlength: "1500", placeholder: "Responda do seu jeito. Se não fez, diga que não.", "aria-label": p.pergunta, oninput: () => {
+  const mudar = () => {
     const outras = a.respostas.filter((x) => x.pergunta !== p.pergunta);
     a.respostas = campo.value.trim() ? [...outras, { onde: p.onde, pergunta: p.pergunta, resposta: campo.value.trim() }] : outras;
     mudou = true;
     salvo.textContent = "Salvando...";
     clearTimeout(relogio);
     relogio = setTimeout(gravar, 700);
-  }, onblur: gravar }, respostaDe(p));
-  abrirFolha(nomeDoTrecho(p.onde), () => [h("div", {}, p.pergunta), campo,
-    h("div", { class: "lado" }, salvo, h("button", { type: "button", class: "btn", onclick: () => { gravar(); fecharFolha(); tela.desenhar(); } }, "Pronto"))]);
+  };
+  const campo = h("textarea", { class: "campo", maxlength: "1500", placeholder: "Fale ou digite. Se não fez, diga que não.", "aria-label": p.pergunta, oninput: mudar, onblur: gravar }, respostaDe(p));
+  const [falar, recado, largar] = ditado(campo, mudar);
+  abrirFolha(nomeDoTrecho(p.onde), () => [h("div", {}, p.pergunta), campo, recado,
+    h("div", { class: "lado" }, falar, salvo, h("button", { type: "button", class: "btn", onclick: () => fecharFolha() }, "Pronto"))]);
+  // Fechar pelo X ou tocando fora também vale: solta o microfone, salva e atualiza a lista.
+  campo.closest("dialog").addEventListener("close", () => { largar(); gravar(); tela.desenhar(); });
 }
 
 function abrirMelhoria(m) {

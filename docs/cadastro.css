@@ -64,7 +64,12 @@ details>.corpo{padding-top:2px}
 .topico{display:list-item;margin-left:18px}
 .rodape-folha{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));margin:0 -18px calc(-16px - env(safe-area-inset-bottom));padding:10px 18px calc(10px + env(safe-area-inset-bottom));background:var(--papel);border-top:1px solid var(--linha)}
 .rodape-folha .btn{width:100%}
-.item .duas{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.recado{margin-top:-6px}
+.recado:empty{display:none}
+.falar+.suave{flex:1}
+.falar.ouvindo{background:var(--vermelho);border-color:var(--vermelho);color:#fff}
+@media(prefers-reduced-motion:no-preference){.falar.ouvindo .icone{animation:pulsar 1s ease-in-out infinite alternate}@keyframes pulsar{to{opacity:.35}}}
+.item>span:not(.sinal)>.duas{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .feita .duas{color:var(--suave)}
 main progress{background:var(--linha)}
 main progress::-webkit-progress-bar{background:linear-gradient(90deg,var(--linha) 35%,var(--azul) 50%,var(--linha) 65%) 0 0/300% 100%;animation:andando 1.6s linear infinite}

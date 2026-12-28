@@ -39,6 +39,7 @@ const TRACOS = {
   filtro: "M4 7h16M7 12h10M10 17h4",
   pergunta: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.500 9.700a2.500 2.500 0 1 1 3.700 2.200c-.800.450-1.200.950-1.200 1.900M12 16.800v.1",
   brilho: "M11 4l1.900 5.100L18 11l-5.100 1.900L11 18l-1.900-5.100L4 11l5.100-1.900zM18.500 15.500l.900 2.100 2.100.900-2.100.900-.900 2.100-.900-2.100-2.100-.900 2.100-.900z",
+  microfone: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21",
   relogio:"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.500 2",
 };
 function svg(tag, props, ...filhos) {
@@ -99,7 +100,8 @@ export function abrirFolha(titulo, corpo) {
     if (origem) document.querySelector(`[data-foco="${origem}"]`)?.focus({ preventScroll: true });
   };
   const caixa = h("dialog", { class: "folha", "aria-label": titulo, onclick: (e) => { if (e.target === caixa) fechar(); }, onclose: fechar },
-    h("div", { class: "folha-topo" }, h("h2", {}, titulo), redondo("tirar", "Fechar", { onclick: fechar })), dentro);
+    // o foco começa no título: no primeiro botão, o X abriria com um anel em volta
+    h("div", { class: "folha-topo" }, h("h2", { tabindex: "-1", autofocus: true }, titulo), redondo("tirar", "Fechar", { onclick: fechar })), dentro);
   folha = { montar, caixa, fechar };
   montar();
   document.body.append(caixa);

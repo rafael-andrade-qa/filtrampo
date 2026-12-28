@@ -108,6 +108,8 @@ nav [aria-current=page] .sinal{background:var(--lima)}
 html:has(.folha[open]){overflow:hidden}
 .folha-topo{flex:none;display:flex;align-items:center;justify-content:space-between;padding:8px 6px 0 18px}
 .folha-topo h2{font-size:19px;line-height:24px}
+.folha-topo h2:focus{outline:0}
+.folha-corpo textarea.campo{min-height:96px}
 .folha-corpo{overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:14px;padding:8px 18px calc(16px + env(safe-area-inset-bottom))}
 .folha-corpo .acoes{position:static;padding:0;border:0}
 @media(prefers-reduced-motion:no-preference){.folha[open]{animation:subir .18s ease-out}@keyframes subir{from{transform:translateY(40px);opacity:0}}}

@@ -3,7 +3,7 @@ import { SUPABASE_URL, SUPABASE_CHAVE_PUBLICA } from "./config.js";
 
 const CHAVE_SESSAO = "vagas-qa-sessao";
 // A data de docs/privacidade.html. Ao mudar, o app pede o aceite de novo a todos.
-const POLITICA = "2026-12-29";
+const POLITICA = "2026-12-30";
 export class PrecisaEntrar extends Error {}
 const buscar = (endereco, opcoes) => fetch(endereco, opcoes).catch(() => { throw new Error("Sem conexão. Tente de novo."); });
 
