@@ -34,6 +34,7 @@ Leia o `README.md` para a arquitetura e a instalação.
 - As três abas (Vagas, Candidaturas e Perfil; no código, `hoje`, `pipeline` e `pessoa`) são telas principais: barra embaixo e sem seta. Tudo o que se abre dentro delas tem a seta de voltar no canto superior esquerdo.
 - A lista de vagas abre no filtro padrão: nota 3 ou mais e sem avisos sérios. A pessoa muda no botão do filtro, que é só o ícone (com uma marca verde quando está fora do padrão) e abre um pop-up; a escolha fica no aparelho. Empresa bloqueada e vaga repetida não entram com filtro nenhum.
 - Opções que não precisam ficar à vista vão em pop-up (`abrirFolha` em `docs/elemento.js`), para poupar espaço vertical.
+- As etapas de Candidaturas ficam em uma linha só, que rola para o lado, na ordem do processo; a escolhida fica à vista.
 - O ícone de sair da conta fica só no Perfil.
 - O que falta preencher fica no Perfil, com bolinha vermelha na aba e no item, até ser respondido.
 - Textos para o público, não para quem programa: "busca" em vez de "robô", nada de "banco" ou "pipeline".

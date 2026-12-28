@@ -328,6 +328,7 @@ const AJUSTE = { hoje: [3, 0], vaga: [4, 0], pipeline: [3, 50] };
 function desenhar() {
   if (est.tela === "vaga" && !est.d.vagas.some((v) => v.id === est.vagaId)) recuar();
   const { clientHeight, clientWidth } = document.documentElement;
+  const rolagem = app.querySelector(".etapas")?.scrollLeft;
   const chave = [est.tela, est.vagaId, est.etapa, clientHeight, clientWidth, ...Object.values(est.filtro)].join();
   if (est.medida?.chave !== chave || est.medida.d !== est.d) {
     est.cabem = Infinity;
@@ -336,6 +337,16 @@ function desenhar() {
     est.medida = { chave, d: est.d };
   }
   mostrar();
+  centrarEtapa(rolagem);
+}
+// As etapas rolam para o lado: a escolhida fica no meio, para as vizinhas aparecerem.
+function centrarEtapa(antes) {
+  const faixa = app.querySelector(".etapas");
+  if (!faixa) return;
+  faixa.scrollLeft = antes ?? 0;
+  const f = faixa.getBoundingClientRect(), b = faixa.querySelector("[aria-pressed=true]").getBoundingClientRect();
+  const suave = antes !== undefined && !matchMedia("(prefers-reduced-motion:reduce)").matches;
+  faixa.scrollBy({ left: b.left + b.width / 2 - f.left - f.width / 2, behavior: suave ? "smooth" : "instant" });
 }
 let espera;
 addEventListener("resize", () => {

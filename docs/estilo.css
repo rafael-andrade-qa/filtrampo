@@ -80,8 +80,9 @@ button.texto .com-icone>span{min-width:0;white-space:nowrap;overflow:hidden;text
 .dupla{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px}
 .dupla .campo{padding:0 8px}
 .dupla label{display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:18px;font-weight:600}
-.etapas{display:flex;flex-wrap:wrap;gap:8px 6px}
-.etapa{position:relative;min-height:36px;padding:2px 12px;border:1px solid var(--borda);border-radius:18px;background:var(--papel);font-size:14px;font-weight:600}
+.etapas{display:flex;gap:6px;margin:-4px -16px;padding:4px 16px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+.etapas::-webkit-scrollbar{display:none}
+.etapa{position:relative;flex:none;white-space:nowrap;min-height:36px;padding:2px 12px;border:1px solid var(--borda);border-radius:18px;background:var(--papel);font-size:14px;font-weight:600}
 .etapa::after{content:"";position:absolute;inset:-4px 0}
 .etapa b{margin-left:6px;color:var(--azul)}
 .etapa.vazia{border-color:#d0d4e3;color:var(--suave)}
