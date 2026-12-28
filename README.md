@@ -10,6 +10,8 @@ robô (seu computador) ──> Supabase (banco com login) <── app (GitHub Pa
 
 O repositório é público, então nenhum dado pessoal pode entrar aqui.
 
+Aonde o projeto quer chegar, o que já funciona e o que vem depois: [ROTEIRO.md](ROTEIRO.md).
+
 ## 1. Testar o robô (sem conta nenhuma)
 
 Requer Python 3.11+. Deixe as duas pastas lado a lado:
@@ -87,6 +89,17 @@ Cada área é uma entrada em `docs/areas.js`, com nomes, contexto, buscas, fonte
 Com `curriculo.json` na pasta privada (modelo em `modelos-privados/`), cada vaga aprovada ganha um PDF em `vagas-qa-privado/curriculos/`, gerado na rodada seguinte ou com `python -m robo curriculos`. Precisa do Edge ou do Chrome instalado.
 
 O que a vaga pede vem primeiro. O robô só reordena e omite trechos do original: um teste barra qualquer texto que não esteja lá, ou que mude de empresa.
+
+## Nota e melhorias do currículo
+
+```
+python -m robo avaliar                  nota ATS nas 10 melhores vagas, de graça
+python -m robo avaliar --vaga 1         o que falta para a primeira da lista
+python -m robo avaliar --vaga 1 --ia    leitura humana e sugestões da IA (pago)
+python -m robo aplicar --itens 1,3      gera um currículo novo com as sugestões aceitas
+```
+
+A parte com IA usa a API da Anthropic, cobrada à parte do plano do Claude. Crie a chave no Console da Anthropic e rode `python -m robo chave-ia`: ele testa a chave sem custo e a guarda na pasta privada. Nome e contatos não são enviados. `python -m robo comparar-ia` mede custo e qualidade dos modelos com currículos fictícios e para no teto de gasto (`--teto`, US$ 0,50 por padrão). Como a nota é feita e os números medidos estão no [ROTEIRO.md](ROTEIRO.md).
 
 ## De onde vêm as vagas
 

@@ -24,6 +24,7 @@ def _inteiras(padrao):
 def _ler_areas(arquivo=Path(__file__).resolve().parents[1] / "docs" / "areas.js"):
     areas = json.loads(arquivo.read_text(encoding="utf-8").split("\nexport default", 1)[1])["areas"]
     return {nome: {"nome": a["nome"], "buscas": tuple(a["buscas"]), "jobicy": tuple(a.get("jobicy", ())), "github": tuple(a.get("github", ())),
+                   "habilidades": a.get("habilidades") or {},
                    "diretos": {n: expandir(p) for n, p in a["diretos"].items()},
                    "com_contexto": {n: expandir(p) for n, p in a.get("com_contexto", {}).items()},
                    **{c: _inteiras(a.get(c)) for c in ("contexto", "engano", "fora")}} for nome, a in areas.items()}

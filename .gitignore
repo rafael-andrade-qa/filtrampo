@@ -4,6 +4,9 @@ __pycache__/
 config.json
 perfil.json
 curriculo.json
+curriculo-melhorado.json
+avaliacao.json
+chave-anthropic.txt
 !modelos-privados/*.json
 vagas-qa-privado/
 *.pdf

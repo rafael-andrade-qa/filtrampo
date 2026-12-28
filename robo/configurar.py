@@ -5,6 +5,7 @@ import json
 import os
 import re
 
+from . import ia
 from .banco import Banco, ErroBanco
 
 _SENHA_DE_APP = re.compile(r"(?<![a-z])[a-z]{4}(?:[ \xa0]?[a-z]{4}){3}(?![a-z])")
@@ -48,6 +49,24 @@ def configurar_email(arquivo, usuario=None, avisar=print, perguntar=input,
     conf.update(usuario=usuario, senha_de_app=senha, ativo=True)
     _salvar(arquivo, config)
     avisar("Pronto: o Gmail aceitou a entrada e a leitura dos alertas está ligada.")
+    return True
+
+
+def configurar_ia(pasta, avisar=print, perguntar_chave=getpass.getpass, contar=ia.contar):
+    """Pede a chave da API da Anthropic, testa sem custo e só então salva. Devolve True se deu certo."""
+    if perguntar_chave is getpass.getpass:
+        avisar("Cole a chave da API da Anthropic e aperte Enter. Ela não aparece na tela.")
+    chave = perguntar_chave("Chave da API: ").strip()
+    if not chave:
+        avisar("Faltou a chave. Nada foi salvo.")
+        return False
+    try:
+        contar("Teste", "Teste", {"type": "object", "properties": {}, "required": [], "additionalProperties": False}, ia.PADRAO, chave)
+    except ia.ErroIA as erro:
+        avisar(f"{erro} Nada foi salvo.")
+        return False
+    (pasta / ia.ARQUIVO_DA_CHAVE).write_text(chave + "\n", encoding="utf-8")
+    avisar("Pronto: a chave funciona e foi salva na pasta privada.")
     return True
 
 

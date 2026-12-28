@@ -1,4 +1,6 @@
-"""Uso: python -m robo testar | rodar | vigiar [--minutos 120] | curriculos | cadastro | servidor | email | banco [--usuario voce@exemplo.com]"""
+"""Uso: python -m robo testar | rodar | vigiar [--minutos 120] | curriculos | cadastro | servidor | email | banco [--usuario voce@exemplo.com]
+
+Currículo: avaliar [--vaga 1] [--ia] | aplicar --itens 1,3 | chave-ia | comparar-ia [--teto 0.5]"""
 import argparse
 import json
 import os
@@ -7,7 +9,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import cadastro, ciclo, configurar, curriculo, empresas
+from . import avaliador, cadastro, ciclo, configurar, curriculo, empresas, ia
 from .banco import Banco, Servidor
 
 PADRAO = Path(__file__).resolve().parents[2] / "vagas-qa-privado"
@@ -30,11 +32,74 @@ def rodar_no_servidor(ambiente=os.environ):
     return 1 if falhas and not atendidas else 0
 
 
+def avaliar_curriculo(original, vagas, config, a):
+    """Sem --vaga, mostra a nota ATS nas melhores vagas. Com --ia, faz também a leitura humana e guarda as sugestões."""
+    melhores = sorted((v for v in vagas if v["status"] in ("nova", "aprovada") and v.get("descricao")),
+                      key=lambda v: (v["status"] != "aprovada", -(v["nota"] or 0)))[:10]
+    if not melhores:
+        sys.exit("Nenhuma vaga com descrição para comparar.")
+    if not a.vaga and not a.ia:
+        print("Nota ATS estimada do seu currículo nas melhores vagas:")
+        for n, v in enumerate(melhores, 1):
+            nota = avaliador.ats(original, v, config)
+            print(f"  {n:2d}. {nota['nota']:3d}  {v['titulo']} · {v['empresa']}" + (f"  (faltam: {', '.join(nota['faltam'][:4])})" if nota["faltam"] else ""))
+        print("Detalhes: python -m robo avaliar --vaga 1   Com sugestões: acrescente --ia")
+        return
+    if not 1 <= (a.vaga or 1) <= len(melhores):
+        sys.exit(f"Escolha uma vaga de 1 a {len(melhores)}.")
+    vaga, leitura, uso = melhores[(a.vaga or 1) - 1], None, None
+    if a.ia:
+        try:
+            leitura, uso = avaliador.humana(original, vaga, a.modelo, a.esforco, ia.ler_chave(a.privado))
+        except ia.ErroIA as erro:
+            sys.exit(str(erro))
+        gravar(a.privado / "avaliacao.json", {"vaga": vaga["titulo"], "modelo": a.modelo, "curriculo": original, **leitura})
+    print(f"{vaga['titulo']} · {vaga['empresa']}\n")
+    avaliador.mostrar(avaliador.ats(original, vaga, config), leitura, uso)
+    if leitura and leitura["melhorias"]:
+        print("\nPara aceitar melhorias prontas: python -m robo aplicar --itens 1,2")
+
+
+def aplicar_melhorias(a):
+    """Grava um currículo novo ao lado do original, que não muda."""
+    guardada = carregar("avaliacao.json", a.privado)
+    try:
+        escolhidas = [guardada["melhorias"][int(n) - 1] for n in (a.itens or "").split(",") if int(n) >= 1]
+    except (ValueError, IndexError):
+        escolhidas = []
+    if not escolhidas:
+        sys.exit(f"Informe os números das melhorias, de 1 a {len(guardada['melhorias'])}: --itens 1,2")
+    novo = avaliador.aplicar(guardada["curriculo"], escolhidas)
+    gravar(a.privado / "curriculo-melhorado.json", novo)
+    curriculo.imprimir_pdf(curriculo.em_html(novo), a.privado / "curriculos" / "curriculo-melhorado.pdf")
+    print(f"{len(escolhidas)} melhoria(s) em {a.privado / 'curriculos' / 'curriculo-melhorado.pdf'}. O original não mudou.")
+
+
+def gravar(arquivo, dados):
+    arquivo.write_text(json.dumps(dados, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def comparar_ia(a):
+    chave = ia.ler_chave(a.privado)
+    if not chave:
+        sys.exit("Falta a chave da API. Rode: python -m robo chave-ia")
+    casos = json.loads((Path(__file__).resolve().parents[1] / "tests" / "casos_ia.json").read_text(encoding="utf-8"))["casos"]
+    opcoes = [(ia.PADRAO, "medium"), ("claude-sonnet-5-6", "medium"), ("claude-sonnet-5-6", "low"), ("claude-haiku-5-5", "medium")]
+    print(f"{len(casos)} currículos fictícios em {len(opcoes)} opções. Teto de gasto: US$ {a.teto:.2f}\n")
+    avaliador.comparar(casos, opcoes, chave, a.teto)
+
+
 def main():
     if sys.version_info < (3, 11):
         sys.exit("O robô precisa do Python 3.11 ou mais novo.")
     p = argparse.ArgumentParser(prog="robo")
-    p.add_argument("acao", choices=["testar", "rodar", "vigiar", "curriculos", "cadastro", "servidor", "email", "banco"])
+    p.add_argument("acao", choices=["testar", "rodar", "vigiar", "curriculos", "cadastro", "servidor", "email", "banco", "avaliar", "aplicar", "chave-ia", "comparar-ia"])
+    p.add_argument("--vaga", type=int, help="número da vaga na lista da ação avaliar")
+    p.add_argument("--ia", action="store_true", help="na ação avaliar, pede também a leitura da IA (pago)")
+    p.add_argument("--modelo", choices=list(ia.PRECOS), default=ia.PADRAO)
+    p.add_argument("--esforco", choices=["low", "medium", "high"], default="medium")
+    p.add_argument("--itens", help="melhorias a aceitar na ação aplicar, como 1,3")
+    p.add_argument("--teto", type=float, default=0.5, help="gasto máximo em dólar da ação comparar-ia")
     p.add_argument("--usuario", help="e-mail do login (para as ações email e banco)")
     p.add_argument("--senha-em", type=Path, help="arquivo .txt com a senha de app (só para a ação email)")
     p.add_argument("--minutos", type=int, default=120, help="intervalo do modo vigiar (mínimo 30)")
@@ -42,6 +107,10 @@ def main():
     a = p.parse_args()
     if a.acao == "servidor":
         sys.exit(rodar_no_servidor())
+    if a.acao == "chave-ia":
+        sys.exit(0 if configurar.configurar_ia(a.privado) else 1)
+    if a.acao in ("comparar-ia", "aplicar"):
+        return comparar_ia(a) if a.acao == "comparar-ia" else aplicar_melhorias(a)
     config, perfil = carregar("config.json", a.privado), carregar("perfil.json", a.privado)
     if a.acao == "email":
         opcoes = {}
@@ -83,11 +152,14 @@ def main():
         if ciclo.rodar(banco, meu_config, meu_perfil) and original:
             gerar_curriculos(banco, meu_perfil, original)
 
-    if a.acao == "curriculos":
+    if a.acao in ("curriculos", "avaliar"):
         banco = entrar()
-        _, meu_perfil, original = cadastro.aplicar(*banco.cadastro(), config, perfil, do_arquivo)
+        meu_config, meu_perfil, original = cadastro.aplicar(*banco.cadastro(), config, perfil, do_arquivo)
         if not original:
             sys.exit("Falta o currículo: copie o modelo curriculo.json para a pasta privada.")
+        if a.acao == "avaliar":
+            avaliar_curriculo(original, banco.vagas(), meu_config, a)
+            return
         if not gerar_curriculos(banco, meu_perfil, original):
             print("Nenhum currículo novo: só vagas aprovadas e ainda sem PDF entram.")
         return
