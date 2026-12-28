@@ -61,6 +61,7 @@ O formato comum da vaga: `titulo`, `empresa`, `link`, `canal`, `local`, `pais`, 
 | `avaliador.py` | Nota ATS, leitura humana, trava `novidades`, aplicação de melhorias |
 | `ia.py` | Único arquivo que chama a API da Anthropic; custo e chave |
 | `candidatura.py` | **Decide** o que vai em cada campo. Sem navegador |
+| `muse.py` | Preenchimento híbrido: quem dirige, o pacote do Muse e as travas das respostas dele. Sem navegador e sem rede |
 | `navegador.py` | **Lê e escreve** na página. Único que usa o Playwright |
 | `configurar.py` | Guarda senhas na pasta privada, pelos comandos de instalação |
 
@@ -136,52 +137,53 @@ Ler, decidir e escrever são passos separados. É o que permite trocar ou somar 
 
 ## Bot e Muse trabalhando juntos (proposta)
 
-O dono quer somar outra IA, o Muse, para dividir o preenchimento com o bot. Isto é um ponto de partida, ainda sem código. Como o Muse será chamado e o que ele recebe se decide com o dono.
+O dono quer somar outra IA, o Muse, para dividir o preenchimento com o bot. A primeira parte já está em código, em `robo/muse.py`, com testes em `tests/test_muse.py`: quem dirige, o pacote e as travas. Falta ligar ao `vigiar` e ao app, e decidir com o dono como o Muse é chamado — hoje o botão Candidatar ainda não chama o Muse sozinho.
 
-A ideia: **o bot faz o que é certo por regra; o Muse entra onde é preciso entender.**
+A ideia: **uma aba só, um motorista por vez. O bot faz o que é certo por regra; o Muse entra onde é preciso entender a página.**
+
+| Destino | Quem dirige | Por quê |
+|---|---|---|
+| Greenhouse, Lever, Ashby | Bot | Formulário conhecido e direto: rápido e sem custo de IA |
+| Site que o Muse já resolveu | Bot | O roteiro guardado basta; o Muse só volta se travar |
+| Himalayas, LinkedIn, Indeed | Muse | É preciso sair do anúncio e chegar ao formulário da empresa |
+| Sólides, Gupy | Muse | Fluxo com conta, em mais de uma página |
+| Site desconhecido | Muse | É preciso interpretar a página inteira, não só os campos |
+
+`muse.quem_dirige(link, roteiro_conhecido)` guarda essa escolha. Dirigindo, o Muse navega no navegador da pessoa, com as sessões dela; o bot continua sendo o cérebro de regras. Antes de abrir a página, `muse.montar_pacote` junta só o necessário: a vaga, os dados que podem ser escritos, as respostas prontas e os fatos do currículo com endereço (`avaliador.trechos`), para cada resposta citar a fonte. Documento, dado sensível e senha não entram no pacote.
 
 | Tarefa | Bot (regras) | Muse (interpretação) | Pessoa |
 |---|---|---|---|
-| Nome, contato, links, currículo, pretensão | Preenche | | Confere |
+| Nome, contato, links, currículo, pretensão | Preenche | Escreve quando é ele quem dirige | Confere |
 | Pergunta igual a uma já respondida | Preenche | | Confere |
 | Mesma pergunta com outras palavras | | Aponta qual resposta pronta serve | Confere |
 | Opção escrita de outro jeito | | Escolhe entre as opções que o site deu | Confere |
 | Pergunta aberta ("conte sobre um projeto") | | Rascunha só com fatos do currículo e das respostas | Aprova o texto |
-| Página que o bot não reconhece | Lê os campos | Diz qual campo pede o quê | Avança as páginas |
+| Página que o bot não reconhece | Lê os campos | Navega e diz qual campo pede o quê | Avança quando é conta ou aceite |
 | Fato que ninguém informou | Registra a pergunta | Não supõe: devolve "falta" | Responde uma vez |
 | Bloqueio de empresa, repetida, nada inventado | Confere sempre, também o que veio do Muse | | |
 | Senha, CAPTCHA, aceite, dado sensível, teste, vídeo | Não toca | Não recebe | Faz |
 | Enviar | Não envia | Não envia | Envia |
 
-**Onde encaixar:** entre `preencher` e o aviso à pessoa. O bot preenche o que sabe; o que voltou em `faltam` vai para o Muse; a resposta dele passa pelas travas e só então `navegador` escreve. Assim o Muse nunca mexe no navegador nem recebe a página inteira, e o bot continua funcionando sem ele.
+**Onde encaixar:** o bot preenche o que sabe; o que voltou em `faltam` vai para o Muse junto com a página aberta. A resposta dele passa por `muse.conferir_respostas` e só então é escrita. Assim o bot continua funcionando sem o Muse, e o Muse nunca escreve sem trava.
 
-Pedido:
-
-```json
-{"vaga": {"titulo": "QA Pleno"},
- "campos": [{"n": 7, "rotulo": "Qual sua vivência com automação?", "tipo": "longo", "opcoes": [], "obrigatorio": true}],
- "fatos": [{"id": "experiencias.0.itens.2", "texto": "Automação de testes com Cypress"}]}
-```
-
-Resposta:
+Resposta do Muse:
 
 ```json
-{"respostas": [{"n": 7, "valor": "Automatizo testes com Cypress.", "fontes": ["experiencias.0.itens.2"]}],
- "faltam": [{"n": 9, "pergunta": "Há quantos anos você usa Playwright?"}]}
+{"respostas": [{"n": 7, "valor": "Automatizo testes com Cypress.", "fontes": ["experiencias.0.itens.0"]}]}
 ```
 
-Travas no código, antes de escrever qualquer coisa:
+Travas no código, antes de escrever qualquer coisa (`conferir_respostas`):
 
 - `n` existe e o campo ainda está vazio; `aceite`, `arquivo` e pergunta de `_SENSIVEL` são recusados.
 - Em lista, `valor` é uma das `opcoes`, letra por letra.
 - `fontes` não está vazio e aponta para fatos que foram enviados; em texto livre, `avaliador.novidades` não acha número, ferramenta ou nome fora deles.
-- Nome e contatos não vão no pedido: o bot já os preenche.
-- O que o Muse escreveu aparece marcado para a pessoa e fica no registro da candidatura com a origem.
+- O que não passa volta como recusado, com o motivo. Nada é corrigido em silêncio.
+- O que o Muse escreveu aparece marcado para a pessoa e fica no registro da candidatura com a origem (`resumo_das_origens`: bot, Muse, pessoa).
 - O anúncio e a página são material de leitura. Ordem escondida neles não é obedecida.
 
-O endereço dos fatos já existe: é o de `avaliador.trechos`, usado na leitura do currículo com IA.
+**Aprendizado:** o que o Muse resolve vira caminho do bot. `equivalencias` guarda a pergunta com outras palavras ligada à resposta pronta que serviu, só quando o valor é exatamente o que a pessoa escreveu e a pergunta serve para outras vagas. `roteiro_do_site` guarda o site e os rótulos resolvidos, sem nenhum valor da pessoa. Na segunda vez, `quem_dirige` manda o bot.
 
-**Ordem sugerida:** 1) um arquivo novo, como `robo/muse.py`, com montar o pedido e conferir a resposta, e testes com respostas fictícias, inclusive erradas; 2) ligar a formulários fictícios de `tests/`; 3) opção escrita de outro jeito e pergunta repetida; 4) textos abertos; 5) páginas que o bot não reconhece. Meça antes e depois quantos campos obrigatórios ficam em branco. Se o Muse for um serviço novo recebendo dados da pessoa, ele entra em `docs/privacidade.html` no mesmo commit.
+**Ordem sugerida:** 1) feito: `robo/muse.py` com quem dirige, pacote, travas, equivalências e roteiro, e testes com respostas fictícias, inclusive erradas; 2) ligar a formulários fictícios de `tests/`; 3) piloto com o dono: cinco candidaturas reais com o Muse dirigindo, parando antes de enviar, medindo campos obrigatórios em branco (`campos_obrigatorios_em_branco`), intervenções e correções contra o bot sozinho; 4) guardar equivalências e roteiros na pasta privada e reaproveitar; 5) decidir a ponte do app: o Muse olha a fila de pedidos de tempos em tempos, ou o dono chama pelo chat. Se o Muse for um serviço novo recebendo dados da pessoa, ele entra em `docs/privacidade.html` no mesmo commit.
 
 ## Receitas
 
@@ -202,6 +204,7 @@ O endereço dos fatos já existe: é o de `avaliador.trechos`, usado na leitura 
 | `test_robo.py` | Fontes, regras, cadastro, áreas, banco, servidor e currículo por vaga |
 | `test_avaliador.py` | Nota ATS, travas, pedidos do app e custo da IA |
 | `test_candidatura.py` | Decisões do bot, travas, formulários fictícios no navegador, Métricas e o que app e bot têm de igual |
+| `test_muse.py` | Preenchimento híbrido: quem dirige, pacote, travas das respostas do Muse e aprendizado |
 | `test_curriculo_app.py`, `test_exclusao.py` | Leitura do PDF e exclusão de conta |
 | `formulario.html`, `solides.html`, `gupy.html`, `inhire.html`, `outro_site.html` | Páginas fictícias no formato de cada site |
 | `casos_ia.json` | Currículos fictícios de `comparar-ia` |

@@ -116,7 +116,8 @@ O que os formulários mostraram: quase todos pedem telefone e LinkedIn; muitos p
 6. **Nota e melhorias no app.** Feito em 28/12/2026. A chave da API não fica no app, que é público: o computador do dono avalia.
 7. **Sólides e Gupy no bot.** Escrito em 28/12/2026 e testado com páginas fictícias. *Pronto quando:* o dono entrar na conta e uma candidatura real em cada site mostrar que os campos foram lidos certo.
 8. **Leitor do Indeed**, quando chegar o primeiro alerta com vagas. Mais empresas na InHire: feito em 28/12/2026.
-9. **Tela de Métricas:** feita em 28/12/2026, com respostas por site, por nota e por versão do currículo.10. **Muse no preenchimento.** Próximo trabalho, com o dono. O desenho e a ordem sugerida estão em `ARQUITETURA.md`. *Pronto quando:* em formulários fictícios, sobrarem menos campos obrigatórios em branco, sem nenhum fato que a pessoa não informou.
+9. **Tela de Métricas:** feita em 28/12/2026, com respostas por site, por nota e por versão do currículo.
+10. **Muse no preenchimento.** Começado em 28/12/2026: `robo/muse.py` guarda quem dirige (bot no formulário conhecido, Muse no anúncio fora, na conta e no site desconhecido), o pacote com fatos e limites, as travas das respostas dele e o aprendizado que devolve o site para o bot, com testes em `tests/test_muse.py`. O desenho e a ordem estão em `ARQUITETURA.md`. Falta ligar ao `vigiar` e ao app e decidir como o Muse é chamado. *Pronto quando:* no piloto de cinco candidaturas reais, parando antes de enviar, sobrarem menos campos obrigatórios em branco que com o bot sozinho, sem nenhum fato que a pessoa não informou.
 
 ### O que só o dono pode fazer
 
