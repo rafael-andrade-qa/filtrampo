@@ -288,7 +288,7 @@ function telaEntrar(mensagem) {
   app.replaceChildren(h("form", { class: "entrar", onsubmit: async (e) => {
     e.preventDefault(); erro.textContent = "";
     try { await dados.entrar(email.value.trim(), senha.value); iniciar(); } catch (x) { erro.textContent = x.message; }
-  } }, h("h1", {}, "Candidaturas QA"), h("label", {}, "E-mail", email), h("label", {}, "Senha", senha), erro, h("button", { class: "btn cheio grande" }, "Entrar"), criar, h("a", { href: "privacidade.html" }, "Privacidade")));
+  } }, h("div", {}, h("h1", {}, "Filtrampo"), h("div", { class: "suave" }, "Só as vagas que passam no seu filtro.")), h("label", {}, "E-mail", email), h("label", {}, "Senha", senha), erro, h("button", { class: "btn cheio grande" }, "Entrar"), criar, h("a", { href: "privacidade.html" }, "Privacidade")));
 }
 
 // Quem ainda não aceitou a versão atual da política passa por aqui uma vez.

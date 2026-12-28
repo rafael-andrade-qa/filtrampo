@@ -1,4 +1,4 @@
-# Candidaturas QA
+# Filtrampo
 
 Busca vagas de QA, aplica regras eliminatórias, dá uma nota com justificativa e mostra tudo em um app de celular para aprovação.
 
