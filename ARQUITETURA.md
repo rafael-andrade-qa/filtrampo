@@ -96,7 +96,7 @@ Cada arquivo é rodado uma vez, à mão, na ordem do `README.md`; `testar_*.sql`
 | `cadastros` | O que a pessoa quer e o currículo, em `curriculo` | App; o comando `aplicar --usar` troca o currículo |
 | `perguntas` | Anos de experiência por habilidade | Robô pergunta, app responde |
 | `respostas` | Respostas para formulários. `chave`: `dado:telefone` e afins, ou a pergunta já limpa | Robô pergunta, app responde |
-| `candidaturas` | Pedido do botão Candidatar: `pedida`, `preenchendo`, `abrir`, `conferir`, `enviada`, `parou`, `erro` | App pede, robô atende |
+| `candidaturas` | Pedido do botão Candidatar: `pedida`, `preenchendo`, `abrir`, `conferir`, `muse`, `enviada`, `parou`, `erro` | App pede, robô atende |
 | `avaliacoes` | Pedido e resultado da nota do currículo | App pede, robô atende |
 | `vagas_afirmativas` | Grupos marcados, só com autorização | App |
 | `aceites` | Versão da política aceita | App |
@@ -137,7 +137,7 @@ Ler, decidir e escrever são passos separados. É o que permite trocar ou somar 
 
 ## Bot e Muse trabalhando juntos (proposta)
 
-O dono quer somar outra IA, o Muse, para dividir o preenchimento com o bot. A primeira parte já está em código, em `robo/muse.py`, com testes em `tests/test_muse.py`: quem dirige, o pacote e as travas. Falta ligar ao `vigiar` e ao app, e decidir com o dono como o Muse é chamado — hoje o botão Candidatar ainda não chama o Muse sozinho.
+O dono quer somar outra IA, o Muse, para dividir o preenchimento com o bot. A primeira parte está em código, em `robo/muse.py`, com testes em `tests/test_muse.py`: quem dirige, o pacote e as travas. A ligação com o app também: com `muse.json` ativo na pasta privada, o `vigiar` reconhece o pedido que é do Muse, grava o pacote em `candidaturas/<chave>-pacote.json`, põe a situação `muse` e o app mostra "Esperando o Muse". A pessoa chama o Muse, que lê o pacote no computador dela e dirige a candidatura. O botão Candidatar ainda não chama o Muse sozinho: a ponte é a pessoa abrir o Muse e pedir.
 
 A ideia: **uma aba só, um motorista por vez. O bot faz o que é certo por regra; o Muse entra onde é preciso entender a página.**
 
@@ -183,7 +183,7 @@ Travas no código, antes de escrever qualquer coisa (`conferir_respostas`):
 
 **Aprendizado:** o que o Muse resolve vira caminho do bot. `equivalencias` guarda a pergunta com outras palavras ligada à resposta pronta que serviu, só quando o valor é exatamente o que a pessoa escreveu e a pergunta serve para outras vagas. `roteiro_do_site` guarda o site e os rótulos resolvidos, sem nenhum valor da pessoa. Na segunda vez, `quem_dirige` manda o bot.
 
-**Ordem sugerida:** 1) feito: `robo/muse.py` com quem dirige, pacote, travas, equivalências e roteiro, e testes com respostas fictícias, inclusive erradas; 2) ligar a formulários fictícios de `tests/`; 3) piloto com o dono: cinco candidaturas reais com o Muse dirigindo, parando antes de enviar, medindo campos obrigatórios em branco (`campos_obrigatorios_em_branco`), intervenções e correções contra o bot sozinho; 4) guardar equivalências e roteiros na pasta privada e reaproveitar; 5) decidir a ponte do app: o Muse olha a fila de pedidos de tempos em tempos, ou o dono chama pelo chat. Se o Muse for um serviço novo recebendo dados da pessoa, ele entra em `docs/privacidade.html` no mesmo commit.
+**Ordem sugerida:** 1) feito: `robo/muse.py` com quem dirige, pacote, travas, equivalências e roteiro, e testes com respostas fictícias, inclusive erradas; 2) ligar a formulários fictícios de `tests/`; 3) piloto com o dono: cinco candidaturas reais com o Muse dirigindo, parando antes de enviar, medindo campos obrigatórios em branco (`campos_obrigatorios_em_branco`), intervenções e correções contra o bot sozinho; 4) guardar equivalências e roteiros na pasta privada e reaproveitar; 5) feito: a ponte do app é a situação `muse` com o pacote na pasta privada, e o dono chama o Muse pelo chat; depois, se valer, o Muse olha a fila sozinho. Se o Muse for um serviço novo recebendo dados da pessoa, ele entra em `docs/privacidade.html` no mesmo commit.
 
 ## Receitas
 

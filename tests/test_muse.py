@@ -1,5 +1,8 @@
 """O preenchimento híbrido: quem dirige, o pacote do Muse e as travas das respostas dele. Sem rede."""
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 from robo import candidatura as c, muse
 
@@ -109,3 +112,30 @@ class AprendizadoEResumo(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LigacaoComOApp(unittest.TestCase):
+    def test_hibrido_so_entra_se_a_pessoa_ligou(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            self.assertFalse(muse.ativo(pasta))
+            Path(pasta, "muse.json").write_text('{"ativo": true}', encoding="utf-8")
+            self.assertTrue(muse.ativo(pasta))
+            Path(pasta, "muse.json").write_text('{"ativo": false}', encoding="utf-8")
+            self.assertFalse(muse.ativo(pasta))
+
+    def test_aprendizado_e_roteiro_conhecido(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            self.assertEqual(muse.ler_aprendizado(pasta), {"equivalencias": {}, "roteiros": []})
+            Path(pasta, "aprendizado.json").write_text(json.dumps(
+                {"equivalencias": {"voce possui cnpj ativo": "tem cnpj"},
+                 "roteiros": [{"site": "carreiras.empresa-exemplo.com", "campos": []}]}), encoding="utf-8")
+            aprendizado = muse.ler_aprendizado(pasta)
+            self.assertTrue(muse.roteiro_conhecido(aprendizado, "https://carreiras.empresa-exemplo.com/vaga/2"))
+            self.assertFalse(muse.roteiro_conhecido(aprendizado, "https://outra.empresa-exemplo.com/vaga/2"))
+
+    def test_pacote_fica_na_pasta_privada_de_candidaturas(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            vaga = dict(VAGA, chave="a" * 32)
+            arquivo = muse.guardar_pacote(Path(pasta) / "candidaturas", vaga, {"vaga": {"titulo": "QA Pleno"}})
+            self.assertEqual(arquivo.name, "aaaaaaaaaaaa-pacote.json")
+            self.assertEqual(json.loads(arquivo.read_text(encoding="utf-8"))["vaga"]["titulo"], "QA Pleno")

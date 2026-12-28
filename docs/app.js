@@ -110,13 +110,14 @@ function enviei(v) {
 }
 // O pedido de candidatura: o app só pede; quem abre a vaga e preenche é o computador da busca, e quem envia é a pessoa.
 const NA_JANELA = ["preenchendo", "abrir", "conferir"];
-const andando = (c) => c?.situacao === "pedida" || NA_JANELA.includes(c?.situacao);
+const andando = (c) => ["pedida", "muse"].includes(c?.situacao) || NA_JANELA.includes(c?.situacao);
 const pedidoDe = (v) => v.status === "aprovada" ? est.d.candidaturas.find((c) => c.vaga_id === v.id) : null;
-const RESUMO = { pedida: "Esperando o computador", preenchendo: "Preenchendo", abrir: "Aberta no computador", conferir: "Falta enviar no computador" };
+const RESUMO = { pedida: "Esperando o computador", preenchendo: "Preenchendo", abrir: "Aberta no computador", conferir: "Falta enviar no computador", muse: "Esperando o Muse" };
 const resumoDoPedido = (c) => c && (RESUMO[c.situacao] ?? "Não foi enviada");
 function textoDoPedido(c) {
   if (c.situacao === "pedida") return est.d.candidaturas.some((x) => NA_JANELA.includes(x.situacao)) ? "Na fila. Há outra vaga aberta no computador."
     : Date.now() - Date.parse(c.pedida_em) > 60e3 ? "Esperando o computador. Confira se ele está ligado, com a busca aberta." : "Abrindo no computador...";
+  if (c.situacao === "muse") return c.recado || "Esperando o Muse. Abra o Muse no computador e peça para atender esta candidatura.";
   if (c.situacao === "preenchendo") return "Preenchendo no computador...";
   if (c.situacao === "abrir") return c.recado || "Aberta no computador. Vá até o formulário, que eu preencho.";
   if (c.situacao === "conferir") return c.faltam ? `Preenchida. ${c.faltam === 1 ? "Falta 1 resposta" : `Faltam ${c.faltam} respostas`}: complete e envie no computador.` : "Preenchida. Confira e envie no computador.";
