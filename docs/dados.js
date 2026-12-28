@@ -110,8 +110,8 @@ class Supabase {
       this.#pedir("GET", "perguntas?select=*&anos=is.null&order=habilidade"),
       this.#pedir("GET", "robo?select=*"),
     ]);
-    // vaga afirmativa de grupo que a pessoa não marcou não aparece em lugar nenhum
-    const oculta = (v) => v.status === "descartada" && /^Vaga (exclusiva|afirmativa)\b/.test(v.motivo ?? "");
+    // vaga encerrada e vaga afirmativa de grupo que a pessoa não marcou não aparecem em lugar nenhum
+    const oculta = (v) => v.status === "descartada" && /^Vaga (exclusiva|afirmativa|encerrada)\b/.test(v.motivo ?? "");
     return { vagas: vagas.filter((v) => !oculta(v)), perguntas, robo: robo[0] ?? { pausado: false } };
   }
   mudar(ids, campos) { return this.#pedir("PATCH", `vagas?id=in.(${ids.map(encodeURIComponent).join(",")})`, campos); }

@@ -5,6 +5,7 @@ import imaplib
 import json
 import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -106,7 +107,7 @@ def buscar_portais(portais, avisar=print, obter=baixar, pausa=1.5):
 
 
 # ---------- Himalayas: API pública de vagas remotas ----------
-# Condições (himalayas.app/api): usar o link sem alterar, dar crédito e não repassar a outros agregadores.
+# Condições (himalayas.app/api): usar o link sem alterar, dar crédito, retirar as encerradas e não repassar a outros agregadores.
 
 _HIMALAYAS = "https://himalayas.app/jobs/api/search?q={}&country=BR&languages=pt&sort=recent&page={}"
 MAXIMO_DE_PAGINAS = 8
@@ -129,6 +130,28 @@ def ler_himalayas(dados, agora=None):
         # o site só lista remotas, mas às vezes o próprio anúncio diz que é híbrida ou presencial
         vaga["modalidade"] = modalidade_da_vaga(vaga) or "remoto"
         yield dict(vaga, local="Remoto, Brasil" if vaga["modalidade"] == "remoto" else "Brasil")
+
+
+def encerradas_na_himalayas(links, avisar=print, obter=baixar, pausa=1.5):
+    """Dos links dados, os que a Himalayas diz que fecharam (410). Na dúvida, a vaga fica."""
+    fechadas = set()
+    for link in links:
+        partes = urllib.parse.urlsplit(link)
+        if partes.hostname != "himalayas.app" or not re.fullmatch(r"/companies/[^/]+/jobs/[^/]+", partes.path):
+            continue
+        try:
+            obter(f"https://himalayas.app/jobs/api{partes.path}")
+        except urllib.error.HTTPError as erro:
+            if erro.code == 410:
+                fechadas.add(link)
+            elif erro.code == 429:
+                avisar("  Himalayas: limite de consultas; o resto fica para a próxima busca")
+                break
+        except Exception as erro:
+            avisar(f"  Himalayas: não deu para conferir se há vagas encerradas ({type(erro).__name__})")
+            break
+        time.sleep(pausa)
+    return fechadas
 
 
 def buscar_himalayas(avisar=print, obter=baixar, pausa=1.5, buscas=CARGOS[CARGO_PADRAO]["buscas"]):

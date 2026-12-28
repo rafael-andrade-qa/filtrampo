@@ -9,6 +9,24 @@ from . import cadastro, fontes, regras
 _ORDEM = {"Himalayas": 1, "LinkedIn": 2}
 
 
+ENCERRADA = "Vaga encerrada"  # o app esconde as que têm este motivo
+CONFERIR_POR_RODADA = 100
+
+
+def procurar_encerradas(conhecidas, brutas, avisar=print, obter=fontes.baixar, pausa=1.5):
+    """Links da Himalayas que fecharam. Só pergunta pelas que sumiram da busca e que ninguém decidiu ainda."""
+    abertas = {v["link"].split("?")[0] for v in brutas}
+    duvida = [v for v in conhecidas if v["canal"] == "Himalayas" and v["status"] in ("nova", "descartada")
+              and v.get("motivo") != ENCERRADA and v["link"].split("?")[0] not in abertas]
+    links = list(dict.fromkeys(v["link"] for v in sorted(duvida, key=lambda v: v["status"] != "nova")))
+    return fontes.encerradas_na_himalayas(links[:CONFERIR_POR_RODADA], avisar, obter, pausa)
+
+
+def encerrar(vaga):
+    """Tira o conteúdo do anúncio e deixa só o necessário para reconhecer a vaga se ela voltar."""
+    return dict(vaga, status="descartada", motivo=ENCERRADA, nota=None, descricao=None, requisitos=[], avisos=[])
+
+
 def _ordem(vaga):
     return _ORDEM.get(vaga["canal"], 0)
 
@@ -37,7 +55,7 @@ def coletar(config, conhecidas=(), avisar=print, obter=fontes.baixar, pausa=1.5,
 
 
 def separar(brutas, conhecidas, config, perfil, respostas, agora=None):
-    """Devolve (novas, trocas). Trocas: vaga já gravada que apareceu em canal mais direto."""
+    """Devolve (novas, trocas). Trocas: vaga já gravada que apareceu em canal mais direto ou que reabriu."""
     por_chave = {v["chave"]: v for v in conhecidas}
     ativas = [v for v in conhecidas if v["status"] != "descartada"]
     novas, trocas = {}, []
@@ -47,7 +65,8 @@ def separar(brutas, conhecidas, config, perfil, respostas, agora=None):
             continue
         antiga = por_chave.get(k)
         if antiga:
-            if antiga["status"] == "nova" and _ordem(bruta) < _ordem(antiga):
+            voltou = antiga["status"] == "descartada" and antiga.get("motivo") == ENCERRADA
+            if voltou or (antiga["status"] == "nova" and _ordem(bruta) < _ordem(antiga)):
                 outras = [v for v in ativas if v["chave"] != k]
                 trocas.append((antiga["id"], regras.avaliar(bruta, config, perfil, respostas, outras, agora)))
             continue
@@ -67,7 +86,7 @@ def reavaliar(conhecidas, trocadas, config, perfil, respostas, agora=None):
     for v in conhecidas:
         if v["status"] not in ("nova", "descartada") or v["id"] in trocadas:
             continue
-        if (v.get("motivo") or "").startswith("Parece a mesma vaga"):  # repetida continua repetida
+        if (v.get("motivo") or "").startswith(("Parece a mesma vaga", ENCERRADA)):  # repetida ou encerrada continua assim
             continue
         # o bônus de vaga recente vale pelo dia em que ela entrou; senão a nota cairia sozinha
         entrada = datetime.fromisoformat(v["criada_em"]) if v.get("criada_em") else agora
@@ -83,7 +102,8 @@ def rodar(banco, config, perfil, avisar=print, obter=fontes.baixar, pausa=1.5):
         return None
     conhecidas, respostas = banco.vagas(), banco.respostas()
     brutas = coletar(config, conhecidas, avisar, obter, pausa)
-    return avaliar_e_gravar(banco, brutas, conhecidas, respostas, config, perfil, avisar)
+    encerradas = procurar_encerradas(conhecidas, brutas, avisar, obter, pausa)
+    return avaliar_e_gravar(banco, brutas, conhecidas, respostas, config, perfil, avisar, encerradas)
 
 
 def rodar_todos(servidor, portais, avisar=print, obter=fontes.baixar, pausa=1.5):
@@ -106,22 +126,39 @@ def rodar_todos(servidor, portais, avisar=print, obter=fontes.baixar, pausa=1.5)
     if not preparadas:
         return 0, falhas
     brutas = coletar({"portais": portais}, (), avisar, obter, pausa, cadastro.buscas(c for _, c, _ in preparadas))
-    atendidas = 0
-    for p, config, perfil in preparadas:
+    atendidas, prontas = 0, []
+
+    def tentar(acao):  # o problema de uma pessoa não para as outras
         try:
-            banco = servidor.para(p)
-            avaliar_e_gravar(banco, brutas, banco.vagas(), p["respostas"], config, perfil, lambda *_: None)
-            atendidas += 1
-        except Exception as erro:  # o problema de uma pessoa não para as outras
-            falhas += 1
+            acao()
+            return True
+        except Exception as erro:
             avisar(f"  Uma pessoa ficou sem atendimento nesta rodada ({type(erro).__name__})")
+            return False
+
+    def ler(p, config, perfil):
+        banco = servidor.para(p)
+        prontas.append((banco, banco.vagas(), p["respostas"], config, perfil))
+
+    for preparada in preparadas:
+        falhas += not tentar(lambda: ler(*preparada))
+    # a mesma vaga pode estar com várias pessoas: pergunta uma vez só
+    encerradas = procurar_encerradas([v for _, vagas, *_ in prontas for v in vagas], brutas, avisar, obter, pausa)
+    for banco, vagas, respostas, config, perfil in prontas:
+        ok = tentar(lambda: avaliar_e_gravar(banco, brutas, vagas, respostas, config, perfil, lambda *_: None, encerradas))
+        atendidas += ok
+        falhas += not ok
     avisar(f"{len(brutas)} lidas, {atendidas} pessoas atendidas, {falhas} falhas")
     return atendidas, falhas
 
 
-def avaliar_e_gravar(banco, brutas, conhecidas, respostas, config, perfil, avisar=print):
+def avaliar_e_gravar(banco, brutas, conhecidas, respostas, config, perfil, avisar=print, encerradas=()):
     novas, trocas = separar(brutas, conhecidas, config, perfil, respostas)
     trocadas = {i for i, _ in trocas}
+    fechadas = [(v["id"], encerrar(v)) for v in conhecidas
+                if v["link"] in encerradas and v["status"] in ("nova", "descartada") and v["id"] not in trocadas]
+    trocas += fechadas
+    trocadas |= {i for i, _ in fechadas}
     mudancas = reavaliar(conhecidas, trocadas, config, perfil, respostas)
     gravar = [v for v in novas if not v["motivo"].startswith(regras.FORA_DO_CARGO)]
     banco.inserir(gravar)
@@ -133,7 +170,7 @@ def avaliar_e_gravar(banco, brutas, conhecidas, respostas, config, perfil, avisa
     resumo = {"lidas": len(brutas), "novas": sum(v["status"] == "nova" for v in gravar),
               "descartadas": sum(v["status"] == "descartada" for v in gravar)}
     banco.registrar_rodada(resumo, datetime.now(timezone.utc).isoformat())
-    avisar(f"{resumo['lidas']} lidas, {resumo['novas']} novas para você, {resumo['descartadas']} descartadas")
+    avisar(f"{resumo['lidas']} lidas, {resumo['novas']} novas para você, {resumo['descartadas']} descartadas" + (f", {len(fechadas)} encerradas" if fechadas else ""))
     return resumo
 
 

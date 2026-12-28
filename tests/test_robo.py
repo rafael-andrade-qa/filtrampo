@@ -5,6 +5,7 @@ import unittest
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from pathlib import Path
+from urllib.error import HTTPError
 
 from robo import cadastro, ciclo, configurar, curriculo, empresas, fontes, regras
 from robo.__main__ import rodar_no_servidor
@@ -495,6 +496,59 @@ class Rodada(unittest.TestCase):
         self.assertGreater(b2.atualizadas[0][1]["nota"], b.inseridas[0]["nota"])
 
 
+class Encerradas(unittest.TestCase):
+    LINK = "https://himalayas.app/companies/boa/jobs/{}?utm_source=api"
+
+    def gravada(self, nome, **campos):
+        v = avaliar(titulo=f"QA Sênior {nome}", canal="Himalayas", link=self.LINK.format(nome))
+        return {**v, "id": nome, "criada_em": "2026-12-28T12:00:00+00:00", **campos}
+
+    def rodar(self, gravadas, respostas_do_site, na_busca=()):
+        self.consultas = []
+
+        def obter(url):
+            if "/jobs/api/companies/" in url:
+                self.consultas.append(url.rsplit("/", 1)[1])
+                codigo = respostas_do_site.get(self.consultas[-1], 200)
+                if codigo != 200:
+                    raise HTTPError(url, codigo, "", {}, None)
+                return url, "{}"
+            if "himalayas" in url:
+                return url, json.dumps({"jobs": [{"title": f"QA Sênior {n}", "companyName": "Empresa Boa", "applicationLink": self.LINK.format(n),
+                                                  "description": vaga()["descricao"]} for n in na_busca]})
+            return url, json.dumps({"jobs": []})
+        self.banco = BancoFalso(gravadas)
+        ciclo.rodar(self.banco, Rodada.CONF, PERFIL, lambda *_: None, obter, 0)
+        return {i: v["motivo"] for i, v in self.banco.atualizadas if v["motivo"] == ciclo.ENCERRADA}
+
+    def test_so_sai_a_que_o_site_diz_que_fechou(self):
+        fechou = self.rodar([self.gravada(n) for n in ("a", "b", "c", "d")], {"a": 410, "b": 404, "c": 500})
+        self.assertEqual(list(fechou), ["a"])
+        saiu = dict(self.banco.atualizadas)["a"]
+        self.assertEqual((saiu["status"], saiu["descricao"], saiu["requisitos"]), ("descartada", None, []))
+
+    def test_nao_pergunta_pelas_que_estao_na_busca_nem_mexe_no_que_a_pessoa_decidiu(self):
+        gravadas = [self.gravada("a"), self.gravada("b", status="aprovada"), self.gravada("c", status="enviada"), self.gravada("d", canal="LinkedIn")]
+        self.assertEqual(self.rodar(gravadas, dict.fromkeys("abcd", 410), na_busca=["a"]), {})
+        self.assertEqual(self.consultas, [])
+
+    def test_limite_do_site_interrompe_as_consultas(self):
+        self.assertEqual(self.rodar([self.gravada(n) for n in "abc"], {"a": 410, "b": 429, "c": 410}), {"a": ciclo.ENCERRADA})
+        self.assertEqual(self.consultas, ["a", "b"])
+
+    def test_encerrada_nao_volta_sozinha_mas_volta_se_reabrir(self):
+        fechada = ciclo.encerrar(self.gravada("a"))
+        self.rodar([fechada], {})
+        self.assertEqual((self.consultas, self.banco.atualizadas, self.banco.inseridas), ([], [], []))
+        self.rodar([fechada], {}, na_busca=["a"])
+        self.assertEqual([(i, v["status"]) for i, v in self.banco.atualizadas], [("a", "nova")])
+
+    def test_app_esconde_a_encerrada(self):
+        app = (Path(__file__).parents[1] / "docs" / "dados.js").read_text(encoding="utf-8")
+        self.assertIn("|encerrada)", app)
+        self.assertEqual(ciclo.ENCERRADA, "Vaga encerrada")
+
+
 class ServidorFalso(Servidor):
     """Responde como as funções do banco, sem rede. 'quebrada' simula erro só para uma pessoa."""
     def __init__(self, pessoas, vagas=None, quebrada=None):
@@ -574,6 +628,21 @@ class VariasPessoas(unittest.TestCase):
         self.rodar(s2)
         self.assertEqual(s2.gravado["ana"]["novas"], [])
         self.assertTrue(s2.gravado["caio"]["novas"])
+
+    def test_vaga_encerrada_sai_para_todos_com_uma_consulta_so(self):
+        gravada = Encerradas().gravada("a")
+        s = ServidorFalso([self.pessoa("ana"), self.pessoa("bia")], {"ana": [gravada], "bia": [dict(gravada, id="z")]})
+        consultas = []
+
+        def obter(url):
+            if "/jobs/api/companies/" in url:
+                consultas.append(url)
+                raise HTTPError(url, 410, "", {}, None)
+            return url, json.dumps({"jobs": []})
+        self.assertEqual(ciclo.rodar_todos(s, self.PORTAIS, lambda *_: None, obter, 0), (2, 0))
+        self.assertEqual(len(consultas), 1)
+        for pessoa in ("ana", "bia"):
+            self.assertEqual([m["motivo"] for m in s.gravado[pessoa]["mudancas"]], [ciclo.ENCERRADA])
 
     def test_le_todas_as_paginas_de_vagas(self):
         s = ServidorFalso([], {"ana": [{"n": i} for i in range(1100)]})

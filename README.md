@@ -92,7 +92,7 @@ O que a vaga pede vem primeiro. O robô só reordena e omite trechos do original
 
 | Fonte | Como entra |
 |---|---|
-| Himalayas (vagas remotas de várias empresas) | API pública, só vagas em português abertas ao Brasil |
+| Himalayas (vagas remotas de várias empresas) | API pública, só vagas em português abertas ao Brasil; as encerradas saem do app na busca seguinte |
 | Sites de carreira em Lever, Greenhouse e Ashby | API pública |
 | LinkedIn | Alerta por e-mail |
 
