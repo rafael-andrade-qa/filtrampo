@@ -8,8 +8,8 @@ from robo import candidatura as c, navegador
 
 CURRICULO = {"nome": "Pessoa Exemplo da Silva", "contato": ["Brasil", "pessoa@exemplo.com", "linkedin.com/in/pessoa-exemplo"],
              "experiencias": [{"empresa": "Empresa Um", "periodo": "2022 - Atual"}, {"empresa": "Empresa Dois", "periodo": "2019 - 2022"}]}
-EXTRAS = {"dados": {"telefone": "+55 81 90000-0000", "cidade": "Recife, PE", "github": ""},
-          "perguntas": {"Como nos conheceu?": "linkedin", "Tem CNPJ?": "Sim", "Você precisa de visto?": "No", "Vazia?": " "}}
+RESPOSTAS = {"dado:telefone": "+55 81 90000-0000", "dado:cidade": "Recife, PE", "dado:github": "",
+             "como nos conheceu": "linkedin", "tem cnpj": "Sim", "voce precisa de visto": "No", "vazia": " "}
 BLOQUEIO = [{"nome": "Acme", "contem": ["acme"]}]
 
 
@@ -17,14 +17,14 @@ def campo(rotulo, tipo="texto", opcoes=(), obrigatorio=True):
     return {"n": 0, "rotulo": rotulo, "tipo": tipo, "opcoes": list(opcoes), "obrigatorio": obrigatorio, "valor": ""}
 
 
-def responder(*campos, extras=EXTRAS, curriculo=CURRICULO):
-    return [v for _, v, _ in c.decidir(campos, c.dados_da_pessoa(curriculo, extras), c.respostas_prontas(extras))]
+def responder(*campos, respostas=RESPOSTAS, vaga=None, anos=None):
+    return [v for _, v, _ in c.decidir(campos, c.dados_da_pessoa(CURRICULO, respostas, vaga, anos), c.respostas_prontas(respostas))]
 
 
 class Decisoes(unittest.TestCase):
     def test_dados_do_curriculo(self):
         dados = c.dados_da_pessoa(CURRICULO)
-        self.assertEqual(dados, {"nome": "Pessoa Exemplo da Silva", "primeiro_nome": "Pessoa", "sobrenome": "Exemplo da Silva", "pais": "Brasil",
+        self.assertEqual({k: v for k, v in dados.items() if v}, {"nome": "Pessoa Exemplo da Silva", "primeiro_nome": "Pessoa", "sobrenome": "Exemplo da Silva", "pais": "Brasil",
                                  "email": "pessoa@exemplo.com", "linkedin": "https://linkedin.com/in/pessoa-exemplo", "empresa_atual": "Empresa Um"})
 
     def test_dois_empregos_atuais_quem_escolhe_e_a_pessoa(self):
@@ -43,8 +43,7 @@ class Decisoes(unittest.TestCase):
     def test_perguntas_pessoais_e_aceites_nunca_sao_adivinhados(self):
         self.assertEqual(responder(campo("Qual é a sua raça/etnia?", "busca"), campo("Gênero", "escolha", ["Homem", "Mulher"]),
                                    campo("Você é PCD?", "lista", ["Sim", "Não"])), [None] * 3)
-        extras = {"perguntas": {"Li e concordo": "Li e concordo"}}
-        self.assertEqual(responder(campo("Li e concordo", "aceite", ["Li e concordo"]), extras=extras), [None])
+        self.assertEqual(responder(campo("Li e concordo", "aceite", ["Li e concordo"]), respostas={"li e concordo": "Li e concordo"}), [None])
 
     def test_resposta_pronta_precisa_da_opcao_igual(self):
         self.assertEqual(responder(campo("Como nos conheceu?", "escolha", ["LinkedIn", "Indicação"])), ["LinkedIn"])
@@ -62,8 +61,84 @@ class Decisoes(unittest.TestCase):
         self.assertEqual(c.opcao_do_lugar("pais", "Brasil", ["British Indian Ocean Territory +246", "Brazil +55"]), "Brazil +55")
 
     def test_numero_so_aceita_numero(self):
-        extras = {"perguntas": {"Pretensão": "a combinar", "Anos": "6"}}
-        self.assertEqual(responder(campo("Pretensão", "numero"), campo("Anos", "numero"), extras=extras), [None, "6"])
+        self.assertEqual(responder(campo("Pretensão", "numero"), campo("Anos", "numero"), respostas={"pretensao": "a combinar", "anos": "6"}), [None, "6"])
+
+    def test_pretensao_depende_do_contrato(self):
+        valores = {"dado:pretensao_pj": "9000", "dado:pretensao_clt": "7000"}
+        pergunta, numero = campo("Qual é a sua pretensão salarial (R$)?"), campo("Pretensão salarial", "numero")
+        self.assertEqual(responder(pergunta, numero, respostas=valores, vaga={"contrato": "PJ"}), ["R$ 9.000", "9000"])
+        self.assertEqual(responder(pergunta, respostas=valores, vaga={"contrato": "CLT"}), ["R$ 7.000"])
+        self.assertEqual(responder(campo("Pretensão salarial CLT"), respostas=valores, vaga={"contrato": "PJ"}), ["R$ 7.000"])
+        for contrato in ("CLT/PJ", None):
+            self.assertEqual(responder(pergunta, respostas=valores, vaga={"contrato": contrato}), [None])
+        for outra in ("What is your salary expectation?", "Pretensão salarial anual", "Pretensão salarial em dólar"):
+            self.assertEqual(responder(campo(outra), respostas=valores, vaga={"contrato": "PJ"}), [None], outra)
+
+    def test_ingles_na_lingua_do_formulario(self):
+        def nivel(rotulo, tipo, opcoes=(), resposta="Intermediário"):
+            return responder(campo(rotulo, tipo, opcoes), respostas={"dado:ingles": resposta})[0]
+        self.assertEqual(nivel("Qual seu nível de fluência na língua inglesa?", "lista", ["Básico", "Intermediário", "Avançado"]), "Intermediário")
+        self.assertEqual(nivel("Level of English", "escolha", ["Basic", "Intermediate: I can read", "Advanced"]), "Intermediate: I can read")
+        self.assertIsNone(nivel("Level of English", "lista", ["Intermediate. Low", "Intermediate. High"]))
+        self.assertIsNone(nivel("Level of Spanish", "lista", ["Intermediate"]))
+        self.assertIsNone(nivel("Você tem inglês avançado?", "escolha", ["Sim", "Não"]))
+
+    def test_origem_vem_da_vaga_e_anos_das_perguntas(self):
+        onde = campo("Onde você tomou conhecimento sobre esta vaga?", "escolha", ["LinkedIn", "Indicação"])
+        self.assertEqual(responder(onde, vaga={"canal": "LinkedIn"}), ["LinkedIn"])
+        self.assertEqual(responder(onde, vaga={"canal": "Himalayas"}), [None])
+        anos = {"Cypress": 3, "CI/CD": 0}
+        self.assertEqual(responder(campo("Há quantos anos trabalha com Cypress?"), campo("How many years of experience do you have with CI/CD?", "numero"),
+                                   campo("Há quantos anos trabalha com Java?"), anos=anos), ["3", "0", None])
+
+
+class BancoDeRespostas(unittest.TestCase):
+    VAGA = {"empresa": "Boa Tecnologia", "contrato": "PJ"}
+
+    def perguntar(self, *campos, respostas=None, vaga=VAGA):
+        return c.para_perguntar(campos, vaga, c.dados_da_pessoa(CURRICULO, respostas, vaga))
+
+    def test_so_vira_pergunta_o_que_serve_para_outras_vagas(self):
+        serve = ["Você possui CNPJ ativo?", "Você tem disponibilidade para viajar?", "Você possui curso superior completo?", "Level of Spanish"]
+        self.assertEqual([p["pergunta"] for p in self.perguntar(*map(campo, serve))], serve)
+        for rotulo in ("Qual é a sua raça/etnia?", "Você é uma pessoa com deficiência?", "Qual é o seu CPF?", "Ano de nascimento:", "Nome completo da mãe:",
+                       "Qual é a sua orientação sexual?", "Qual é o seu endereço completo com CEP?", "How do you self-declare your color/race?",
+                       "Você tem alguma necessidade de acessibilidade?", "Você conhece alguém que trabalha no Inter?", "Por que você quer trabalhar com testes?",
+                       "Have you previously worked at our company?", "Se sim, qual o nome completo?", "If the previous answer is Yes, which one?",
+                       "Você já usou a Boa em casa?", "Concordo que os dados pessoais serão coletados", "What is your salary expectation?", "Cargo", "Mês da data de início",
+                       "Você tem disponibilidade para o modelo híbrido?", "Você pode atuar de forma híbrida em São Paulo?", "Your Work Authorization Status",
+                       "Caso ocorra a abertura de algum CNPJ, avise a pessoa recrutadora.", "Você está autorizado a trabalhar no país onde a vaga está?"):
+            self.assertEqual(self.perguntar(campo(rotulo)), [], rotulo)
+
+    def test_opcional_aceite_arquivo_e_varias_ficam_no_site(self):
+        self.assertEqual(self.perguntar(campo("Você possui CNPJ ativo?", obrigatorio=False), campo("Quais ferramentas você já usou?", "varias", ["A", "B"]),
+                                        campo("Li tudo com atenção", "aceite"), campo("Anexe seu certificado", "arquivo")), [])
+
+    def test_a_mesma_pergunta_nao_e_feita_duas_vezes(self):
+        jeitos = [campo("Você possui CNPJ ativo? *"), campo("voce possui cnpj ativo"), campo("Phone"), campo("Telefone celular"), campo("Pretensão salarial")]
+        self.assertEqual([p["chave"] for p in self.perguntar(*jeitos)], ["voce possui cnpj ativo", "dado:telefone", "dado:pretensao_pj"])
+        self.assertEqual(self.perguntar(campo("Phone"), respostas={"dado:telefone": "81 90000-0000"}), [])
+        self.assertEqual(responder(jeitos[0], respostas={"voce possui cnpj ativo": "Sim"}), ["Sim"])
+
+    def test_formato_que_o_app_recebe(self):
+        escolha, livre = self.perguntar(campo("Você possui CNPJ ativo?", "lista", ["Sim", "Não"]), campo("Conte sobre um teste difícil", "longo"))
+        self.assertEqual((escolha["tipo"], escolha["opcoes"], livre["tipo"], livre["opcoes"]), ("escolha", ["Sim", "Não"], "longo", []))
+        self.assertEqual(self.perguntar(campo("Qual ferramenta você prefere?", "lista", list(map(str, range(60)))))[0]["opcoes"], [])
+
+    def test_aprende_com_o_que_a_pessoa_respondeu_no_site(self):
+        campos = [campo("Você possui CNPJ ativo?"), campo("Phone"), campo("Pretensão salarial"), campo("Level of English", "lista", ["Basic", "Advanced"])]
+        dados = c.dados_da_pessoa(CURRICULO, None, self.VAGA)
+        pedidas = c.para_perguntar(campos, self.VAGA, dados)
+        valores = ["Sim", "81 90000-0000", "R$ 9.000,00", "Advanced"]
+        escritos = [dict(k, valor=v) for k, v in zip(campos, valores)] + [dict(campo("CPF"), valor="000"), dict(campo("Você tem disponibilidade para viajar?"), valor="Sim")]
+        self.assertEqual(c.aprendidas(pedidas, escritos, self.VAGA, dados),
+                         {"voce possui cnpj ativo": "Sim", "dado:telefone": "81 90000-0000", "dado:pretensao_pj": "9000", "dado:ingles": "Avançado"})
+        self.assertEqual(c.aprendidas(pedidas, [dict(campos[2], valor="R$ 120.000,00 por ano")], self.VAGA, dados), {})
+
+    def test_niveis_de_ingles_iguais_no_app_e_no_bot(self):
+        app = (Path(__file__).parent.parent / "docs" / "respostas.js").read_text(encoding="utf-8")
+        self.assertEqual(tuple(re.findall(r'"([^"]+)"', re.search(r"INGLES = \[(.*?)\]", app).group(1))), c.NIVEIS_DE_INGLES)
+        self.assertLessEqual(set(re.findall(r'"dado:(\w+)"', app)), set(c._DO_APP))
 
 
 class Travas(unittest.TestCase):
@@ -116,7 +191,7 @@ class NoNavegador(unittest.TestCase):
                 self.skipTest(str(erro))
             with janela:
                 quadro = janela.abrir((Path(__file__).parent / "formulario.html").as_uri()).main_frame
-                feitos, faltam = navegador.preencher(quadro, c.dados_da_pessoa(CURRICULO, EXTRAS), c.respostas_prontas(EXTRAS), pdf, espera=2, leitura=0.2)
+                feitos, faltam = navegador.preencher(quadro, c.dados_da_pessoa(CURRICULO, RESPOSTAS), c.respostas_prontas(RESPOSTAS), pdf, espera=2, leitura=0.2)
                 valor = lambda seletor: quadro.locator(seletor).input_value()
                 self.assertEqual({k["rotulo"]: v for k, v in feitos}, {
                     "Currículo/CV": "curriculo-exemplo.pdf", "Nome": "Pessoa", "Sobrenome": "Exemplo da Silva", "Localização (Cidade)": "Recife, PE",

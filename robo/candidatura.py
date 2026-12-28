@@ -25,8 +25,33 @@ _CAMPOS = {
     "cidade": r"cidade|city|location city|localizacao cidade|current location|localizacao atual|cidade atual|cidade onde (voce )?mora",
     "pais": r"pais|country|pais de residencia|country of residence",
     "empresa_atual": r"empresa atual|current company|current employer",
+    "origem": r"(como|onde|por onde) (voce )?(ficou sabendo|soube|tomou conhecimento|encontrou|viu|conheceu) (d?essa|d?esta|da|a|sobre esta|sobre a) (vaga|oportunidade)"
+              r"|how did you (hear|find out|learn) about (this|our) (job|role|position|opportunity|job opening|opening)",
+    "ingles": r"(qual )?(e )?(o )?(seu )?nivel (de |do |no |em )?(ingles|(fluencia|proficiencia)( em| no| na lingua)? ingles[a]?)"
+              r"|(what is your )?(level of english( proficiency)?|english( proficiency)? level|english proficiency)",
+    "inicio": r"(qual )?(e )?(a )?(sua )?disponibilidade (de|para) (inicio|comecar)( imediato)?|(a partir de )?quando (voce )?(pode|poderia) (comecar|iniciar)"
+              r"|when can you start|(what is your )?(earliest|available) start date",
 }
 _CAMPOS = {dado: re.compile(rf"(?:{padrao})") for dado, padrao in _CAMPOS.items()}
+_PRETENSAO = re.compile(r"(?:qual )?(?:e )?(?:a )?(?:sua )?(?:pretensao|expectativa) salarial(?: mensal)?(?: em reais)?(?: (?:como |em |no regime |para )?(?P<contrato>pj|clt))?(?: r)?"
+                        r"(?: para (?:esta|essa|a) (?:posicao|vaga))?")
+_ANOS = re.compile(r"(?:ha )?quantos anos (?:de experiencia )?(?:voce )?(?:tem |possui |trabalha |atua )?(?:de experiencia )?(?:com|em|usando) (?P<o_que>.+)"
+                   r"|how many years (?:of experience )?(?:do you have )?(?:of experience )?(?:with|in|using) (?P<o_que_en>.+)")
+NIVEIS_DE_INGLES = ("Não falo", "Básico", "Intermediário", "Avançado", "Fluente")  # iguais aos de docs/respostas.js
+INGLES = {"nao falo": ("nao falo", "nao falo ingles", "nenhum", "sem ingles", "nao possuo", "none", "i don t speak english"), "basico": ("basico", "basic"),
+          "intermediario": ("intermediario", "intermediate"), "avancado": ("avancado", "advanced"), "fluente": ("fluente", "fluent")}
+DADO = "dado:"  # no banco, a chave de um dado; as outras chaves são a pergunta já limpa
+_DO_APP = ("telefone", "cidade", "linkedin", "github", "portfolio", "ingles", "inicio", "pretensao_pj", "pretensao_clt")
+# Não vira resposta pronta. Dado sensível e documento: a pessoa escreve no site, e aqui nem se guarda.
+_SENSIVEL = re.compile(r"\b(raca|cor|etnia|etnico|race|racial|ethnic\w*|color|genero|gender|sexo|sex\w*|orienta\w+|pronom\w+|pronoun\w*|trans\w*|cis\w*|lgbt\w*|deficien\w+|pcd|disabilit\w*|"
+                       r"neurodiver\w+|acessibilidade|adaptac\w+|accessibility|accommodation|laudo|saude|health|doenca|gestante|gravid\w+|religi\w+|sindica\w+|politic\w+|veteran\w*|"
+                       r"cpf|rg|cnh|passaporte|passport|pis|ssn|nascimento|birth\w*|idade|age|mae|pai|filh\w+|estado civil|marital|endereco|address|cep|zip|antecedentes|criminal|"
+                       r"demogra\w+|diversidade|diversity|autodeclar\w+|declare)\b")
+# A resposta muda de uma empresa ou vaga para outra, ou só faz sentido junto da pergunta de cima.
+_SO_DESTA_VAGA = re.compile(r"^(se (sim|respond\w+|voce)|caso|if)\b|\b(anterior|acima|abaixo|previous|above|below|noss[oa]s?|nos|conosco|gente|aqui|here|our|us|we|est[ae]|ess[ae]|dest[ae]|dess[ae]|nest[ae]|this|these|"
+                            r"por que|porque|why|motiv\w+|excites?|interes\w+|joining|indic\w+|refer\w+|parent\w+|relatives?|conhece alguem|funcionari\w+|colaborador\w*|empresa|company|employ\w+|"
+                            r"cargo|posicao|position|vaga|role|escola|school|data|date|presencial|hibrid[oa]|authoriz\w+|sponsor\w*|visa|onsite|on site|hybrid|office|escritorio|location|relocat\w+|pais onde|country|"
+                            r"pretensao|expectativa|salary|compensation|conhecimento sobre|hear about|concord\w+|consent\w*|autorizo|agree|acknowledge|declaro|confirm\w*|privac\w+|termos|terms|lei|leis)\b")
 _CURRICULO = re.compile(r"(resume|cv|curriculo|curriculum)\b")
 _NAO_E_CURRICULO = re.compile(r"\b(cover|carta|laudo|portfolio)\b")
 _ATUAL = re.compile(r"\b(atual|atualmente|presente|hoje|present|current)\b")
@@ -40,8 +65,11 @@ def pergunta_limpa(rotulo):
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9+#]+", " ", normalizar(texto))).strip()
 
 
-def dados_da_pessoa(curriculo, extras=None):
-    """Fatos do currículo mais o que ela escreveu em candidatura.json, que vale mais."""
+def dados_da_pessoa(curriculo, respostas=None, vaga=None, anos=None):
+    """Fatos do currículo e da vaga, mais o que a pessoa escreveu no app, que vale mais.
+
+    respostas: {chave: resposta}, da tabela `respostas`. anos: {habilidade: anos}, da tabela `perguntas`.
+    """
     partes = curriculo["nome"].split()
     dados = {"nome": curriculo["nome"], "primeiro_nome": partes[0] if partes else "", "sobrenome": " ".join(partes[1:])}
     for contato in curriculo["contato"]:
@@ -59,12 +87,42 @@ def dados_da_pessoa(curriculo, extras=None):
     atuais = [e["empresa"] for e in curriculo["experiencias"] if _ATUAL.search(normalizar(e["periodo"]))]
     if len(atuais) == 1:  # com dois empregos ao mesmo tempo, quem escolhe é a pessoa
         dados["empresa_atual"] = atuais[0]
-    dados.update({c: str(v).strip() for c, v in ((extras or {}).get("dados") or {}).items() if str(v or "").strip()})
+    vaga = vaga or {}
+    if vaga.get("canal") in ("LinkedIn", "Indeed", "Himalayas", "Jobicy", "Gupy", "Sólides"):
+        dados["origem"] = vaga["canal"]
+    dados["contrato"] = {"PJ": "pj", "CLT": "clt"}.get(vaga.get("contrato"))
+    dados["anos"] = {pergunta_limpa(h): str(n) for h, n in (anos or {}).items()}
+    dados.update({c.removeprefix(DADO): r.strip() for c, r in (respostas or {}).items() if c.startswith(DADO) and (r or "").strip()})
     return dados
 
 
-def respostas_prontas(extras):
-    return {pergunta_limpa(p): str(r).strip() for p, r in ((extras or {}).get("perguntas") or {}).items() if str(r or "").strip()}
+def respostas_prontas(respostas):
+    """As respostas a perguntas de formulário, pela pergunta já limpa."""
+    return {c: r.strip() for c, r in (respostas or {}).items() if not c.startswith(DADO) and (r or "").strip()}
+
+
+def dado_pedido(pergunta, dados):
+    """(dado, valor) que a pergunta pede, ou (None, None)."""
+    for dado, padrao in _CAMPOS.items():
+        if padrao.fullmatch(pergunta):
+            return dado, dados.get(dado)
+    pretensao = _PRETENSAO.fullmatch(pergunta)
+    if pretensao:  # PJ e CLT têm valores diferentes: sem saber qual é, fica para a pessoa
+        contrato = pretensao["contrato"] or dados.get("contrato")
+        dado = f"pretensao_{contrato}" if contrato else "pretensao"
+        return dado, dados.get(dado)
+    anos = _ANOS.fullmatch(pergunta)
+    habilidade = anos and (anos["o_que"] or anos["o_que_en"])
+    if habilidade in dados.get("anos", {}):
+        return "anos", dados["anos"][habilidade]
+    return None, None
+
+
+def opcao_de_ingles(nivel, opcoes):
+    """'Avançado' serve em 'Advanced' e em 'Avançado: participo de reuniões'. Se mais de uma serve, nenhuma."""
+    nomes = INGLES.get(normalizar(nivel), ())
+    servem = [o for o in opcoes if pergunta_limpa(re.split(r"[.:;(,/–-]", o)[0]) in nomes]
+    return servem[0] if len(servem) == 1 else None
 
 
 def opcao_certa(resposta, opcoes):
@@ -96,6 +154,19 @@ _ESTADOS = dict(zip(
      "rio grande do sul", "rondonia", "roraima", "santa catarina", "sao paulo", "sergipe", "tocantins")))
 
 
+# Onde cada dado pode entrar. O que não está aqui só entra em campo de escrever.
+_TIPOS = {"cidade": ("texto", "longo", "busca", "lista"), "pais": ("texto", "longo", "busca", "lista"),
+          "ingles": ("texto", "longo", "busca", "lista", "escolha"), "origem": ("texto", "longo", "busca", "lista", "escolha"),
+          **dict.fromkeys(("anos", "pretensao_pj", "pretensao_clt"), ("texto", "longo", "numero"))}
+
+
+def opcao_do_campo(dado, valor, opcoes):
+    """A opção do site que diz o mesmo que o valor, ou None."""
+    if dado in ("cidade", "pais"):
+        return opcao_do_lugar(dado, valor, opcoes)
+    return opcao_de_ingles(valor, opcoes) if dado == "ingles" else opcao_certa(valor, opcoes)
+
+
 def decidir(campos, dados, prontas):
     """[(campo, valor ou None, dado)]. None quer dizer: falta a resposta da pessoa.
 
@@ -114,18 +185,63 @@ def decidir(campos, dados, prontas):
             valor = prontas[pergunta]
             if tipo in ("lista", "escolha", "varias"):
                 valor = opcao_certa(valor, campo["opcoes"])
-        elif tipo in ("texto", "longo", "busca", "lista"):
-            dado = next((d for d, padrao in _CAMPOS.items() if padrao.fullmatch(pergunta)), None)
+        else:
+            dado, valor = dado_pedido(pergunta, dados)
             if dado == "nome" and tem_sobrenome:
-                dado = "primeiro_nome"
-            if tipo in ("busca", "lista") and dado not in ("cidade", "pais"):
-                dado = None
-            valor = dados.get(dado)
-            if valor and tipo == "lista":
-                valor = opcao_do_lugar(dado, valor, campo["opcoes"])
+                dado, valor = "primeiro_nome", dados.get("primeiro_nome")
+            if tipo not in _TIPOS.get(dado, ("texto", "longo")):
+                dado = valor = None
+            elif valor and tipo in ("lista", "escolha"):
+                valor = opcao_do_campo(dado, valor, campo["opcoes"])
+            elif valor and (dado or "").startswith("pretensao") and tipo != "numero":
+                valor = f"R$ {int(valor):,}".replace(",", ".") if valor.isdigit() else None
         if tipo == "numero" and valor and not re.fullmatch(r"\d+([.,]\d+)?", valor):
             valor = None
         saida.append((campo, valor or None, dado))
+    return saida
+
+
+def chave_da_resposta(campo, vaga, dados):
+    """Onde guardar a resposta desta pergunta para as próximas vagas, ou None quando ela não serve para outras."""
+    pergunta = pergunta_limpa(campo["rotulo"])
+    dado, _ = dado_pedido(pergunta, dados)
+    if dado in _DO_APP:
+        return DADO + dado if campo["tipo"] in _TIPOS.get(dado, ("texto", "longo")) else None
+    if dado or campo["tipo"] in ("arquivo", "aceite", "varias") or len(pergunta.split()) < 3 or len(pergunta) > 300:
+        return None
+    empresa = pergunta_limpa(vaga.get("empresa"))
+    citada = empresa and re.search(rf"\b{re.escape(empresa.split()[0])}\b", pergunta)
+    return None if citada or _SENSIVEL.search(pergunta) or _SO_DESTA_VAGA.search(pergunta) else pergunta
+
+
+def para_perguntar(faltam, vaga, dados):
+    """As perguntas obrigatórias sem resposta que valem para outras vagas, prontas para a tabela `respostas`."""
+    linhas = {}
+    for campo in faltam:
+        chave = campo["obrigatorio"] and chave_da_resposta(campo, vaga, dados)
+        if not chave or dados.get(chave.removeprefix(DADO)):
+            continue
+        opcoes = [] if chave.startswith(DADO) or len(campo["opcoes"]) > 40 else campo["opcoes"]
+        linhas.setdefault(chave, {"chave": chave, "pergunta": campo["rotulo"].strip()[:400], "opcoes": opcoes,
+                                  "tipo": "escolha" if opcoes else campo["tipo"] if campo["tipo"] in ("longo", "numero") else "texto"})
+    return list(linhas.values())
+
+
+def aprendidas(perguntadas, escritos, vaga, dados):
+    """{chave: resposta} do que a pessoa respondeu na janela, só para as perguntas que já iriam para o app."""
+    esperadas, saida = {p["chave"] for p in perguntadas}, {}
+    for campo in escritos:
+        chave, valor = chave_da_resposta(campo, vaga, dados), (campo["valor"] or "").strip()
+        if chave not in esperadas or not valor or len(valor) > 1500:
+            continue
+        if chave.startswith(DADO + "pretensao"):
+            valor = re.sub(r"\D", "", re.sub(r",\d\d$", "", valor))
+            if not 4 <= len(valor) <= 5:  # anual, por hora ou em outra moeda: não serve para as próximas
+                continue
+        elif chave == DADO + "ingles":
+            valor = next((nome for nome in NIVEIS_DE_INGLES if opcao_de_ingles(nome, [valor])), None)
+        if valor:
+            saida[chave] = valor
     return saida
 
 

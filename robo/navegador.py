@@ -99,6 +99,8 @@ def _escolher_na_busca(quadro, alvo, campo, valor, dado, espera):
     """Digita e escolhe na lista que o site abre. Sem uma opção certa, deixa como estava."""
     if dado == "pais":
         tentativas = [normalizar(v) for v in candidatura._PAISES.get(normalizar(valor), (valor,))]
+    elif dado == "ingles":
+        tentativas = [""]  # a lista é curta e pode estar em outra língua: abre inteira
     else:
         tentativas = [re.split(r"[,/]|\s-\s", valor)[0].strip() if dado == "cidade" else valor]
     for texto in tentativas:
@@ -108,7 +110,7 @@ def _escolher_na_busca(quadro, alvo, campo, valor, dado, espera):
         fim = time.monotonic() + espera
         while time.monotonic() < fim:
             nomes = [n.strip() for n in quadro.locator(_OPCOES).all_inner_texts()]
-            certa = candidatura.opcao_do_lugar(dado, valor, nomes) if dado else candidatura.opcao_certa(valor, nomes)
+            certa = candidatura.opcao_do_campo(dado, valor, nomes)
             if certa:
                 quadro.locator(_OPCOES).nth(nomes.index(certa)).click()
                 return True
@@ -172,6 +174,21 @@ def preencher(quadro, dados, prontas, pdf, espera=6, leitura=4):
         quadro.evaluate(_TRAVA, False)
 
 
+def ler_opcoes(quadro, campos):
+    """Abre cada lista de busca e anota as opções, para a pessoa escolher a mesma palavra no app."""
+    for campo in campos:
+        if campo["tipo"] != "busca":
+            continue
+        try:
+            alvo = quadro.locator(f'[data-filtrampo="{campo["n"]}"]')
+            alvo.click(timeout=2000)
+            quadro.wait_for_timeout(400)
+            campo["opcoes"] = [n.strip() for n in quadro.locator(_OPCOES).all_inner_texts() if n.strip()]
+            alvo.press("Escape")
+        except Exception:  # sem as opções, a pessoa responde escrevendo
+            continue
+
+
 def achar_formulario(contexto):
     """O quadro com um formulário de Greenhouse, Lever ou Ashby, em qualquer aba aberta, ou None."""
     for pagina in reversed(contexto.pages):
@@ -198,15 +215,19 @@ def esperar_formulario(contexto, segundos):
 
 
 def esperar_envio(quadro):
-    """Fica à espera da pessoa. True se o site confirmou o envio; False se ela fechou a janela."""
-    pagina = quadro.page
+    """Fica à espera da pessoa. (True se o site confirmou o envio ou False se ela fechou a janela, os campos como ela deixou)."""
+    pagina, campos = quadro.page, []
     while True:
         try:
             if _ENVIADA.search(quadro.url) or quadro.locator(".ashby-application-form-success-container").count():
-                return True
+                return True, campos
+            campos = ler_campos(quadro) or campos
+        except Exception:  # a página está trocando, ou a janela fechou
+            pass
+        try:
             pagina.wait_for_timeout(700)
         except Exception:
-            return False
+            return False, campos
 
 
 class Janela:

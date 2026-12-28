@@ -34,7 +34,7 @@ python -m robo testar
 ## 2. Banco (Supabase)
 
 1. Crie um projeto em supabase.com.
-2. No **SQL Editor**, rode, nesta ordem, `esquema.sql`, `cadastro.sql`, `excluir_conta.sql`, `aceites.sql`, `areas.sql` e `avaliacoes.sql`, da pasta `supabase`. Os arquivos `testar_*.sql` conferem a exclusão, o aceite e a avaliação com contas fictícias e desfazem tudo no fim.
+2. No **SQL Editor**, rode, nesta ordem, `esquema.sql`, `cadastro.sql`, `excluir_conta.sql`, `aceites.sql`, `areas.sql`, `avaliacoes.sql` e `respostas.sql`, da pasta `supabase`. Os arquivos `testar_*.sql` conferem a exclusão, o aceite, a avaliação e as respostas com contas fictícias e desfazem tudo no fim.
 3. Em **Authentication**, crie o seu usuário (e-mail e senha) e **desative novos cadastros**.
 4. Nas chaves de API do projeto, copie a URL e a chave **pública** (publishable ou anon). Nunca use a chave secreta.
 5. Preencha `docs/config.js` com a URL e a chave pública.
@@ -114,7 +114,8 @@ python -m robo candidatar --link https://...  uma vaga que não está no app
 ```
 
 - Preenche formulários do Greenhouse, do Lever e do Ashby. Em vaga da Himalayas ou do LinkedIn, a pessoa vai até o formulário na janela que abriu e o bot continua dali.
-- Nome, e-mail e LinkedIn vêm do currículo. Telefone, cidade e respostas para perguntas comuns ficam em `candidatura.json`, na pasta privada (modelo em `modelos-privados/`). A resposta só é usada quando a pergunta é a mesma e, em lista, quando a opção é igual.
+- Nome, e-mail e LinkedIn vêm do currículo. Telefone, cidade, pretensão e inglês vêm do app, em **Perfil > Respostas prontas**. Lá também aparecem as perguntas novas que o bot encontrar; o que a pessoa responder no site da vaga e enviar é guardado para as próximas. A resposta só é usada quando a pergunta é a mesma e, em lista, quando a opção é igual.
+- Pergunta sobre raça, gênero, saúde ou documentos, e a que só vale para uma empresa, não é guardada: a pessoa responde no site.
 - Pergunta sem resposta fica em branco e aparece no terminal. Aceite de termos nunca é marcado.
 - Ao anexar o currículo, alguns sites já o recebem, antes do envio da candidatura.
 - O que foi escrito em cada vaga fica em `candidaturas/`, na pasta privada. Quando o site confirma o envio, a vaga aprovada passa para "Enviada" no app.

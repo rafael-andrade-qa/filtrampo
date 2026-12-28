@@ -97,6 +97,21 @@ class Banco:
             self._pedir("POST", "/rest/v1/perguntas?on_conflict=user_id,habilidade",
                         [{"habilidade": h} for h in habilidades], "resolution=ignore-duplicates,return=minimal")
 
+    def respostas_prontas(self):
+        """{chave: resposta} do que a pessoa já respondeu para candidaturas."""
+        return {l["chave"]: l["resposta"] for l in self._pedir("GET", "/rest/v1/respostas?select=chave,resposta&resposta=not.is.null")}
+
+    def perguntar_no_app(self, linhas):
+        """Pergunta que já está lá, respondida ou não, fica como está."""
+        if linhas:
+            self._pedir("POST", "/rest/v1/respostas?on_conflict=user_id,chave", linhas, "resolution=ignore-duplicates,return=minimal")
+
+    def guardar_aprendidas(self, respostas):
+        """O que ela respondeu no site. Não troca resposta do app nem o que ela preferiu responder a cada vez."""
+        for chave, resposta in respostas.items():
+            self._pedir("PATCH", f"/rest/v1/respostas?chave=eq.{urllib.parse.quote(chave)}&resposta=is.null&dispensada=is.false",
+                        {"resposta": resposta}, "return=minimal")
+
     def registrar_rodada(self, resumo, quando):
         self._pedir("POST", "/rest/v1/robo?on_conflict=user_id", [{"ultima_rodada": quando, "resumo": resumo}],
                     "resolution=merge-duplicates,return=minimal")

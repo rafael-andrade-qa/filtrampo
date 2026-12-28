@@ -96,7 +96,7 @@ function ir(tela, vagaId = null) {
 const abrir = (v) => ir("vaga", v.id);
 const recuar = () => Object.assign(est, { tela: est.aba, vagaId: null });
 // O Perfil é outra página: o próprio link leva até lá.
-const barra = () => menu(est.aba, (aba) => aba !== "pessoa" && (ir(aba), true), est.semCurriculo || est.d.faltaNaNota || est.d.perguntas.length > 0);
+const barra = () => menu(est.aba, (aba) => aba !== "pessoa" && (ir(aba), true), est.semCurriculo || est.d.falta || est.d.perguntas.length > 0);
 
 const emPaginas = (lista, itens, porPagina) => paginar(lista, itens, est.paginas[lista] ?? 0, porPagina, (n, foco) => {
   est.paginas[lista] = n;

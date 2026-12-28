@@ -70,6 +70,8 @@ details>.corpo{padding-top:2px}
 .falar.ouvindo{background:var(--vermelho);border-color:var(--vermelho);color:#fff}
 @media(prefers-reduced-motion:no-preference){.falar.ouvindo .icone{animation:pulsar 1s ease-in-out infinite alternate}@keyframes pulsar{to{opacity:.35}}}
 .item>span:not(.sinal)>.duas{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.item:has(.apoio)>span{min-width:0}
+.item .apoio{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .feita .duas{color:var(--suave)}
 main progress{background:var(--linha)}
 main progress::-webkit-progress-bar{background:linear-gradient(90deg,var(--linha) 35%,var(--azul) 50%,var(--linha) 65%) 0 0/300% 100%;animation:andando 1.6s linear infinite}

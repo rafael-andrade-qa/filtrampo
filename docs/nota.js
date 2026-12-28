@@ -1,7 +1,7 @@
 // Nota do currículo, melhorias com IA e perguntas. O app só faz o pedido: a chave da IA fica no computador da busca, que analisa e grava o resultado.
 import { dados } from "./dados.js";
 import { ditado } from "./ditado.js";
-import { abrirFolha, avisar, fecharFolha, h, icone, redondo } from "./elemento.js";
+import { abrirFolha, avisar, fecharFolha, h, icone, linha, redondo, salvarSozinho } from "./elemento.js";
 
 const CRITERIOS = { aderencia: "Combina com o cargo", resultados: "Mostra resultados", clareza: "Clareza", trajetoria: "Trajetória" };
 const IMPACTO = { alto: "Muda muito", medio: "Muda um pouco", baixo: "Detalhe" };
@@ -80,16 +80,11 @@ async function pedir(e) {
 
 const guardar = () => { gravando = dados.guardarRespostas(a.respostas).then(() => true, (x) => { avisar(`Ainda não foi salvo. ${x.message}`, guardar, "Tentar"); return false; }); return gravando; };
 function abrirPergunta(p) {
-  const salvo = h("span", { class: "suave", role: "status" });
-  let relogio, mudou = false;
-  const gravar = async () => { clearTimeout(relogio); if (!mudou) return; mudou = false; salvo.textContent = await guardar() ? "Salvo" : "Não salvo"; };
+  const { salvo, mudou, gravar } = salvarSozinho(guardar);
   const mudar = () => {
     const outras = a.respostas.filter((x) => x.pergunta !== p.pergunta);
     a.respostas = campo.value.trim() ? [...outras, { onde: p.onde, pergunta: p.pergunta, resposta: campo.value.trim() }] : outras;
-    mudou = true;
-    salvo.textContent = "Salvando...";
-    clearTimeout(relogio);
-    relogio = setTimeout(gravar, 700);
+    mudou();
   };
   const campo = h("textarea", { class: "campo", maxlength: "1500", placeholder: "Fale ou digite. Se não fez, diga que não.", "aria-label": p.pergunta, oninput: mudar, onblur: gravar }, respostaDe(p));
   const [falar, recado, largar] = ditado(campo, mudar);
@@ -157,8 +152,6 @@ const abrirAts = () => abrirFolha("Leitura do sistema (ATS)", () => { const s = 
 
 const placar = (nome, nota, abrir) => h("button", { type: "button", class: "placar", "aria-label": `${nome}: ${nota} de 100. Ver o motivo`, onclick: abrir },
   h("span", { class: "nota maior" }, String(nota)), h("span", { class: "suave" }, nome));
-const linha = (titulo, apoio, feito, abrir) => h("button", { type: "button", class: `linha lado abre${feito ? " feita" : ""}`, onclick: abrir },
-  h("span", { class: "item" }, h("span", {}, h("span", { class: "duas" }, titulo), h("span", { class: "suave" }, apoio))), icone(feito ? "feito" : "editar"));
 
 function estado() {
   if (pendente() && haQuanto() < DESISTE) return h("div", { class: "papel corpo", role: "status" }, h("div", { class: "forte" }, "Analisando seu currículo..."), h("progress", { class: "andando" }),

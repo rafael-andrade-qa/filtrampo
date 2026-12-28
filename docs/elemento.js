@@ -40,6 +40,7 @@ const TRACOS = {
   pergunta: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.500 9.700a2.500 2.500 0 1 1 3.700 2.200c-.800.450-1.200.950-1.200 1.900M12 16.800v.1",
   brilho: "M11 4l1.900 5.100L18 11l-5.100 1.900L11 18l-1.900-5.100L4 11l5.100-1.900zM18.500 15.500l.900 2.100 2.100.900-2.100.900-.900 2.100-.900-2.100-2.100-.900 2.100-.900z",
   microfone: "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21",
+  conversa: "M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7l-5 4v-4H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 9h8M8 12h5",
   relogio:"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.500 2",
 };
 function svg(tag, props, ...filhos) {
@@ -147,6 +148,18 @@ if (tela) {
       acimaDoTeclado();
     }, 300);
   });
+}
+
+// Linha que abre um pop-up de resposta ou de melhoria; a que já foi feita fica apagada, com o sinal de feito.
+export const linha = (titulo, apoio, feito, abrir, props = {}) => h("button", { type: "button", class: `linha lado abre${feito ? " feita" : ""}`, onclick: abrir, ...props },
+  h("span", { class: "item" }, h("span", {}, h("span", { class: "duas" }, titulo), h("span", { class: "suave apoio" }, apoio))), icone(feito ? "feito" : "editar"));
+
+// Salva sozinho um pouco depois da última mudança. `guardar` devolve se deu certo; `gravar` salva já, se houver o quê.
+export function salvarSozinho(guardar) {
+  const salvo = h("span", { class: "suave", role: "status" });
+  let relogio, pendente = false;
+  const gravar = async () => { clearTimeout(relogio); if (!pendente) return; pendente = false; salvo.textContent = await guardar() ? "Salvo" : "Não salvo"; };
+  return { salvo, gravar, mudou: () => { pendente = true; salvo.textContent = "Salvando..."; clearTimeout(relogio); relogio = setTimeout(gravar, 700); } };
 }
 
 let relogio;

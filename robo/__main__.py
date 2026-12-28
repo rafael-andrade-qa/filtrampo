@@ -152,9 +152,8 @@ def candidatar(banco, original, perfil, bloqueio, a):
         vaga = aprovadas[a.vaga - 1]
     else:
         sys.exit(f"Escolha uma vaga de 1 a {len(aprovadas)}.")
-    guardadas, extras = a.privado / "candidaturas", a.privado / "candidatura.json"
-    extras = json.loads(extras.read_text(encoding="utf-8")) if extras.exists() else {}
-    dados, prontas = candidatura.dados_da_pessoa(original, extras), candidatura.respostas_prontas(extras)
+    guardadas, respostas = a.privado / "candidaturas", banco.respostas_prontas()
+    dados, prontas = candidatura.dados_da_pessoa(original, respostas, vaga, banco.respostas()), candidatura.respostas_prontas(respostas)
 
     def conferir():
         motivo = candidatura.impedimento(vaga, bloqueio, candidatura.registros(guardadas))
@@ -192,11 +191,19 @@ def candidatar(banco, original, perfil, bloqueio, a):
                 print(f"\nFaltam {len(obrigatorios)} obrigatórios, para você responder na janela:")
                 print("\n".join(f"  - {c['rotulo'][:110]}" + (" (o site já preencheu: confira)" if c["valor"] else "") for c in obrigatorios))
             print("\nConfira tudo e envie na própria janela. Eu não envio. Para desistir, feche a janela.")
-            if navegador.esperar_envio(quadro):
+            navegador.ler_opcoes(quadro, [c for c in obrigatorios if candidatura.chave_da_resposta(c, vaga, dados)])
+            perguntadas = candidatura.para_perguntar(faltam, vaga, dados)
+            banco.perguntar_no_app(perguntadas)
+            enviou, escritos = navegador.esperar_envio(quadro)
+            if enviou:
                 candidatura.registrar(guardadas, vaga, feitos, faltam, pdf, enviada=True)
                 if vaga.get("id"):
                     banco.marcar_enviada(vaga["id"], datetime.now(timezone.utc).isoformat())
                 print("Candidatura enviada. Já marquei no app." if vaga.get("id") else "Candidatura enviada.")
+                novas = candidatura.aprendidas(perguntadas, escritos, vaga, dados)
+                banco.guardar_aprendidas(novas)
+                if novas:
+                    print(f"Respostas guardadas para as próximas vagas: {len(novas)}. Confira no app, em Perfil > Respostas prontas.")
             else:
                 print("A janela foi fechada sem confirmação de envio. Se você enviou, marque no app.")
     except navegador.SemNavegador as erro:

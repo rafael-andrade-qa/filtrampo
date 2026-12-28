@@ -4,6 +4,7 @@ import { dados, PrecisaEntrar } from "./dados.js";
 import { abrirFolha, avisar, comBolinha, fecharFolha, h, icone, menu, paginar, porta, quantosCabem, redesenharFolha, redondo, simbolo } from "./elemento.js";
 import { atualizarHabilidades, lerPdf, vazio } from "./curriculo.js";
 import { carregarNota, escrever, perguntasDaNota, resumoDaNota, telaDaNota } from "./nota.js";
+import { carregarRespostas, resumoDasRespostas, semRespostaPronta, telaDasRespostas } from "./respostas.js";
 import base from "./areas.js";
 
 const app = document.getElementById("app");
@@ -319,7 +320,7 @@ const PASSOS = [
     campos: () => ({ grupos: emOrdem(GRUPOS, r.grupos) }),
     resumo: () => r.grupos.size ? `${r.grupos.size} ${r.grupos.size === 1 ? "grupo" : "grupos"}` : "Nenhuma" },
 ];
-const RESUMO = PASSOS.length, EXCLUIR = RESUMO + 1, RESPOSTAS = RESUMO + 2, NOTA = RESUMO + 3;
+const RESUMO = PASSOS.length, EXCLUIR = RESUMO + 1, RESPOSTAS = RESUMO + 2, NOTA = RESUMO + 3, PRONTAS = RESUMO + 4;
 const primeiro = real ? 1 : 0; // a conta já existe
 
 function preencher({ linha, grupos }) {
@@ -406,7 +407,7 @@ async function sair(href, antes) {
   antes?.();
   location.href = href;
 }
-const barra = () => menu("pessoa", (aba, href) => { if (aba !== "pessoa") sair(href); else if (passo !== RESUMO) ir(RESUMO); return true; }, semResposta() > 0 || perguntasDaNota() > 0 || !r.curriculo);
+const barra = () => menu("pessoa", (aba, href) => { if (aba !== "pessoa") sair(href); else if (passo !== RESUMO) ir(RESUMO); return true; }, semResposta() > 0 || perguntasDaNota() > 0 || semRespostaPronta() > 0 || !r.curriculo);
 
 // ---- Anos de experiência: o que as vagas pedem e o currículo só cita.
 let perguntas = [];          // as sem resposta primeiro; a ordem não muda enquanto a pessoa responde
@@ -443,6 +444,7 @@ function resumo() {
       real && redondo("sair", "Sair da conta", { onclick: () => sair("./", () => dados.sair()) }))),
     h("main", {}, h("div", { class: "papel" },
       real && r.curriculo ? item("Nota do currículo", "brilho", resumoDaNota(), NOTA, perguntasDaNota() > 0) : null,
+      real && !guiado ? item("Respostas prontas", "conversa", resumoDasRespostas(), PRONTAS, semRespostaPronta() > 0) : null,
       perguntas.length ? item("Anos de experiência", "pergunta", faltam(), RESPOSTAS, semResposta() > 0) : null,
       PASSOS.slice(primeiro).map((p, i) => item(p.nome, p.icone, p.resumo(), i + primeiro, real && p.nome === "Currículo" && !r.curriculo))), erro,
       real && h("div", { class: "suave" }, "As mudanças são salvas sozinhas e valem na próxima busca."),
@@ -536,7 +538,7 @@ function telaCriarConta() {
 
 function ir(n) { fecharPasso(); passo = n; pagina = 0; desenhar(); scrollTo(0, 0); app.querySelector("h1").focus({ preventScroll: true }); }
 
-const mostrar = () => app.replaceChildren(...[!real && h("div", { class: "demo" }, "Demonstração: nada é salvo. Não use sua senha real."), ...(passo < RESUMO ? etapa() : passo === EXCLUIR ? exclusao() : passo === RESPOSTAS ? experiencia() : passo === NOTA ? telaDaNota({ voltar: () => ir(RESUMO), indicador: indicador(), barra: barra() }) : resumo())].filter(Boolean));
+const mostrar = () => app.replaceChildren(...[!real && h("div", { class: "demo" }, "Demonstração: nada é salvo. Não use sua senha real."), ...(passo < RESUMO ? etapa() : passo === EXCLUIR ? exclusao() : passo === RESPOSTAS ? experiencia() : passo === PRONTAS ? telaDasRespostas({ voltar: () => ir(RESUMO), indicador: indicador(), barra: barra(), pagina, cabem, virar: (n, foco) => { pagina = n; desenhar(foco); } }) : passo === NOTA ? telaDaNota({ voltar: () => ir(RESUMO), indicador: indicador(), barra: barra() }) : resumo())].filter(Boolean));
 
 // `foco` devolve o cursor à opção ou ao campo que a pessoa acabou de usar.
 function desenhar(foco) {
@@ -569,6 +571,7 @@ async function iniciar() {
       preencher(cadastro);
       await carregarNota({ curriculo: () => r.curriculo, salvar: guardar, desenhar, aberta: () => passo === NOTA || passo === RESUMO,
         trocar: (onde, texto) => { escrever(r.curriculo, onde, texto); reavaliar(); mexeu = false; } });
+      await carregarRespostas({ desenhar, contratos: () => r.contratos });
       novo = guiado = !cadastro.linha;
       if (!novo) for (const p of PASSOS.slice(primeiro)) anotar(p.campos());
       passo = novo ? primeiro : RESUMO;
