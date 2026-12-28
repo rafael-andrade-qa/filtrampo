@@ -6,7 +6,7 @@ import json
 import os
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import avaliador, cadastro, ciclo, configurar, curriculo, empresas, ia
@@ -34,8 +34,7 @@ def rodar_no_servidor(ambiente=os.environ):
 
 def avaliar_curriculo(original, vagas, config, a):
     """Sem --vaga, mostra a nota ATS nas melhores vagas. Com --ia, faz também a leitura humana e guarda as sugestões."""
-    melhores = sorted((v for v in vagas if v["status"] in ("nova", "aprovada") and v.get("descricao")),
-                      key=lambda v: (v["status"] != "aprovada", -(v["nota"] or 0)))[:10]
+    melhores = avaliador.melhores(vagas)
     if not melhores:
         sys.exit("Nenhuma vaga com descrição para comparar.")
     if not a.vaga and not a.ia:
@@ -58,6 +57,44 @@ def avaliar_curriculo(original, vagas, config, a):
     avaliador.mostrar(avaliador.ats(original, vaga, config), leitura, uso)
     if leitura and leitura["melhorias"]:
         print("\nPara aceitar melhorias prontas: python -m robo aplicar --itens 1,2")
+
+
+def atender_app(banco, config, chave, avaliar=avaliador.para_o_app):
+    """Faz a avaliação pedida no app, se houver. Devolve True se havia pedido."""
+    pedido = banco.pegar_avaliacao()
+    if not pedido:
+        return False
+    agora = lambda: datetime.now(timezone.utc).isoformat()
+    try:
+        linha, grupos = banco.cadastro()
+        if not (linha and linha.get("curriculo")):
+            raise ia.ErroIA("Falta o currículo no Perfil.")
+        meu_config, _, original = cadastro.aplicar(linha, grupos, config, {})
+        resultado = avaliar(original, banco.vagas(), meu_config, pedido["respostas"], chave)
+    except Exception as erro:
+        print(f"  Avaliação do currículo falhou: {erro}")
+        # O detalhe técnico fica aqui; no app, só o que ajuda a pessoa.
+        banco.concluir_avaliacao(situacao="erro", erro=str(erro)[:300] if isinstance(erro, ia.ErroIA) else "A análise falhou. Tente de novo.", pronta_em=agora())
+        return True
+    banco.concluir_avaliacao(situacao="pronta", erro=None, curriculo=original, resultado=resultado, pronta_em=agora())
+    print("  Currículo avaliado a pedido do app.")
+    return True
+
+
+def esperar_atendendo(segundos, entrar, atender, relogio=time.monotonic, dormir=time.sleep):
+    """Entre uma busca e outra, olha a cada 10 segundos se o app pediu uma avaliação."""
+    fim, banco, entrou, falhou = relogio() + segundos, None, 0, False
+    while relogio() < fim:
+        try:
+            if not banco or relogio() - entrou > 3000:  # a entrada vence em uma hora
+                banco, entrou = entrar(), relogio()
+            atender(banco)
+            falhou = False
+        except Exception as erro:
+            if not falhou:
+                print(f"Sem falar com o app: {erro}")
+            banco, falhou = None, True
+        dormir(60 if falhou else 10)
 
 
 def usar_curriculo(pasta, antigo, novo, banco):
@@ -202,7 +239,7 @@ def main():
             uma_rodada()
         except Exception as erro:  # queda de internet não encerra o robô
             print(f"Rodada falhou: {erro}")
-        time.sleep(max(30, a.minutos) * 60)
+        esperar_atendendo(max(30, a.minutos) * 60, entrar, lambda banco: atender_app(banco, config, ia.ler_chave(a.privado)))
 
 
 if __name__ == "__main__":

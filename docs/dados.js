@@ -3,7 +3,7 @@ import { SUPABASE_URL, SUPABASE_CHAVE_PUBLICA } from "./config.js";
 
 const CHAVE_SESSAO = "vagas-qa-sessao";
 // A data de docs/privacidade.html. Ao mudar, o app pede o aceite de novo a todos.
-const POLITICA = "2026-12-28";
+const POLITICA = "2026-12-29";
 export class PrecisaEntrar extends Error {}
 const buscar = (endereco, opcoes) => fetch(endereco, opcoes).catch(() => { throw new Error("Sem conexão. Tente de novo."); });
 
@@ -105,18 +105,25 @@ class Supabase {
     return texto ? JSON.parse(texto) : null;
   }
   async carregar() {
-    const [vagas, perguntas, robo] = await Promise.all([
+    const [vagas, perguntas, robo, [nota]] = await Promise.all([
       this.#pedir("GET", "vagas?select=*&status=neq.pulada&order=criada_em.desc&limit=1000"),
       this.#pedir("GET", "perguntas?select=*&anos=is.null&order=habilidade"),
       this.#pedir("GET", "robo?select=*"),
+      this.#pedir("GET", "avaliacoes?select=perguntas:resultado-%3Eperguntas,respostas"),
     ]);
+    const faltaNaNota = (nota?.perguntas ?? []).some((p) => !nota.respostas.some((x) => x.pergunta === p.pergunta));
     // vaga encerrada e vaga afirmativa de grupo que a pessoa não marcou não aparecem em lugar nenhum
     const oculta = (v) => v.status === "descartada" && /^Vaga (exclusiva|afirmativa|encerrada)\b/.test(v.motivo ?? "");
-    return { vagas: vagas.filter((v) => !oculta(v)), perguntas, robo: robo[0] ?? { pausado: false } };
+    return { vagas: vagas.filter((v) => !oculta(v)), perguntas, faltaNaNota, robo: robo[0] ?? { pausado: false } };
   }
   mudar(ids, campos) { return this.#pedir("PATCH", `vagas?id=in.(${ids.map(encodeURIComponent).join(",")})`, campos); }
   perguntas() { return this.#pedir("GET", "perguntas?select=id,habilidade,anos&order=habilidade"); }
   responder(id, anos) { return this.#pedir("PATCH", `perguntas?id=eq.${encodeURIComponent(id)}`, { anos }); }
+  // A análise roda no computador da busca (robo/avaliador.py); aqui só entram o pedido e as respostas.
+  async avaliacao() { return (await this.#pedir("GET", "avaliacoes?select=*"))[0] ?? { situacao: "nenhuma", respostas: [] }; }
+  #avaliacao(campos) { return this.#pedir("POST", "avaliacoes?on_conflict=user_id", [campos], "resolution=merge-duplicates,return=minimal"); }
+  pedirAvaliacao(quando) { return this.#avaliacao({ situacao: "pedida", pedida_em: quando, erro: null }); }
+  guardarRespostas(respostas) { return this.#avaliacao({ respostas }); }
   pausar(pausado) { return this.#pedir("POST", "robo?on_conflict=user_id", [{ pausado }], "resolution=merge-duplicates,return=minimal"); }
 }
 

@@ -1,4 +1,6 @@
+import contextlib
 import copy
+import io
 import json
 import tempfile
 import unittest
@@ -6,7 +8,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 
 from robo import avaliador, configurar, ia
-from robo.__main__ import usar_curriculo
+from robo.__main__ import atender_app, esperar_atendendo, usar_curriculo
 from robo.banco import Banco
 
 CASOS = {c["nome"]: c for c in json.loads((Path(__file__).parent / "casos_ia.json").read_text(encoding="utf-8"))["casos"]}
@@ -127,6 +129,60 @@ class Troca(unittest.TestCase):
 
     def test_nao_troca_se_a_pessoa_mudou_o_curriculo_no_app(self):
         self.assertEqual(self.trocar({"titulo": "mudado"}), ([], None, 0))
+
+
+class PedidoDoApp(unittest.TestCase):
+    C = FRACO["curriculo"]
+    RESPOSTAS = [{"onde": "experiencias.0", "pergunta": "Usou Cypress?", "resposta": "Sim, automatizei 30 testes em Cypress"},
+                 {"onde": "resumo.0", "pergunta": "E Selenium?", "resposta": "Usei na Imaginária e na Empresa Imaginária"}, {"onde": "titulo", "pergunta": "x", "resposta": " "}]
+
+    def test_resposta_vale_como_fato_so_no_cargo_dela(self):
+        frase = "Automatizei 30 testes em Cypress"
+        self.assertEqual(avaliador.novidades(frase, self.C, "experiencias.0.texto.0", self.RESPOSTAS), [])
+        self.assertIn("Cypress", avaliador.novidades(frase, self.C, "experiencias.1.texto.0", self.RESPOSTAS))
+        self.assertIn("Selenium", avaliador.novidades("Usei Selenium", self.C, "experiencias.1.texto.0", self.RESPOSTAS))  # só a pergunta cita
+
+    def test_resultado_para_a_tela(self):
+        api = Api(resposta(6))
+        r = avaliador.para_o_app(self.C, [dict(FRACO["vaga"], status="nova", nota=4), {"status": "descartada", "nota": 5, "descricao": "x"}], {}, self.RESPOSTAS, "k", api)
+        self.assertEqual((r["nota"], r["ats"]["vagas"], r["ats"]["soltas"]), (60, 1, ["Cypress"]))
+        self.assertIn("Kubernetes", r["ats"]["faltam"])
+        enviado = api.pedidos[0][1]["messages"][0]["content"]
+        self.assertEqual(enviado.count("Resposta:"), 2)
+
+    class Banco:
+        def __init__(self, pedido, curriculo): self.pedido, self.linha, self.fim = pedido, {"curriculo": curriculo, "habilidades": []}, None
+        def pegar_avaliacao(self): return self.pedido
+        def cadastro(self): return self.linha, []
+        def vagas(self): return []
+        def concluir_avaliacao(self, **campos): self.fim = campos
+
+    def atender(self, banco, avaliar=lambda *_: {"nota": 1}):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return atender_app(banco, {}, "k", avaliar)
+
+    def test_atende_o_pedido_e_explica_a_falha(self):
+        self.assertFalse(self.atender(self.Banco(None, self.C)))
+        banco = self.Banco({"respostas": []}, self.C)
+        self.assertTrue(self.atender(banco))
+        self.assertEqual((banco.fim["situacao"], banco.fim["curriculo"], banco.fim["resultado"]), ("pronta", self.C, {"nota": 1}))
+        def quebra(*_): raise KeyError("segredo interno")
+        for curriculo, avaliar, texto in ((None, None, "Falta o currículo no Perfil."), (self.C, quebra, "A análise falhou. Tente de novo.")):
+            banco = self.Banco({"respostas": []}, curriculo)
+            self.atender(banco, avaliar)
+            self.assertEqual((banco.fim["situacao"], banco.fim["erro"]), ("erro", texto))
+
+    def test_espera_entre_buscas_renova_a_entrada_e_aguenta_queda(self):
+        hora, entradas, vistos = [0], [], []
+        def dormir(s): hora[0] += s
+        def entrar():
+            entradas.append(hora[0])
+            if len(entradas) == 1: raise OSError("sem rede")
+            return "banco"
+        with contextlib.redirect_stdout(io.StringIO()):
+            esperar_atendendo(7200, entrar, vistos.append, lambda: hora[0], dormir)
+        self.assertEqual(len(entradas), 4)  # a queda, a volta e duas renovações
+        self.assertGreater(len(vistos), 700)
 
 
 class Comparacao(unittest.TestCase):

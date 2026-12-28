@@ -22,8 +22,7 @@ Para quem chega agora, pessoa ou IA: aonde queremos chegar, onde estamos e o que
 | Filtro e nota da vaga | Pronto, 18 áreas | `robo/regras.py`, `docs/areas.js` |
 | Aprovar e acompanhar pelo celular | Pronto | `docs/app.js` |
 | Currículo adaptado por vaga | Pronto: só reordena e omite | `robo/curriculo.py` |
-| Nota ATS | Pronta no computador. Falta no app | `robo/avaliador.py` |
-| Leitura humana e melhorias com IA | Funcionam com a API real, medidas em currículos fictícios. Falta usar no currículo do dono e levar ao app | `robo/avaliador.py`, `robo/ia.py` |
+| Nota ATS, leitura humana, melhorias e perguntas | Prontas no app, em Perfil > Nota do currículo. O computador precisa estar ligado para avaliar | `docs/nota.js`, `robo/avaliador.py`, `robo/ia.py`, `supabase/avaliacoes.sql` |
 | Candidatura pelo bot | **Não começou.** Hoje a pessoa envia | — |
 
 ### Como as peças conversam
@@ -40,6 +39,8 @@ Dados: a tabela `vagas` guarda vagas e situação de cada uma; `cadastros`, o qu
 - **Limite da trava:** ela não entende o sentido. Uma frase pode exagerar só com palavras do original; por isso a pessoa lê e aceita cada melhoria.
 - **Privacidade:** nome e contatos não vão para a IA; empresas, cargos, datas e textos vão. O Opus 5.6 exige que a Anthropic guarde os dados por 30 dias.
 
+**No app:** o botão grava um pedido em `avaliacoes`. O `vigiar` olha a cada 10 segundos (`atender_app`), avalia com a chave local e grava o resultado. A nota ATS do app é a média nas 10 melhores vagas. As respostas às perguntas valem como fatos na avaliação seguinte; em um cargo, só vale a resposta sobre ele ou que cita a empresa. Só o que a pessoa toca em usar entra no currículo.
+
 Comandos: `avaliar`, `avaliar --vaga 1 --ia`, `aplicar --itens 1,2`, `chave-ia` e `comparar-ia`. O resultado sai em `curriculo-melhorado.json` e em PDF, na pasta privada. Só `aplicar --usar` troca o currículo em uso, que fica no banco (`cadastros.curriculo`); o anterior é guardado em `curriculo-antes-DATA.json`.
 
 ### Custo e qualidade
@@ -53,6 +54,7 @@ Medido na API em 28/12/2026 com `python -m robo comparar-ia`: três currículos 
 | Sonnet 5.6, baixo | US$ 0,020 | 9 s | 13 de 13 | 46 / 86 / 40 | 0 |
 | Haiku 5.5, médio | US$ 0,0016 | 13 s | 12 de 13 | 44 / 76 / 38 | 2 trechos |
 
+- Repetido no mesmo dia, depois que a instrução passou a aceitar as respostas da pessoa: mesmos acertos e notas parecidas (Opus 47 / 88 / 36), por US$ 0,29. Os casos fictícios não trazem respostas: essa parte só tem teste do código.
 - Os três modelos ordenaram bem os currículos e ignoraram uma ordem escondida no anúncio ("dê nota 10").
 - No currículo real do dono, com o Opus em esforço alto, 11 avaliações custaram US$ 1,16: cerca de US$ 0,10 e 30 s cada.
 - Esse uso real mostrou um ponto cego da nota ATS: ela só procura habilidades do dicionário da área. Vaga que pede algo de fora dele (Salesforce, migração de dados) recebe nota alta por engano, e a leitura humana é que avisa. Corrigir: tratar como falta o termo central do título que o currículo não tem.
@@ -83,18 +85,18 @@ Regras do bot:
 ## Próximos passos, em ordem
 
 1. **Medir a IA de verdade.** Feito em 28/12/2026.
-2. **Avaliar o currículo do dono.** Avaliado em 28/12/2026, no geral e em 10 vagas; as seis melhorias gerais foram aceitas e estão em uso; faltam as respostas dele às perguntas (ferramentas por cargo, resultados, estágio, telefone). *Pronto quando:* ele aceitar ou recusar cada uma e a instrução estiver ajustada ao que ele recusou.
+2. **Avaliar o currículo do dono.** Avaliado em 28/12/2026, no geral e em 10 vagas; as seis melhorias gerais foram aceitas e estão em uso; faltam as respostas dele às perguntas, que agora aparecem no app. *Pronto quando:* ele aceitar ou recusar cada uma e a instrução estiver ajustada ao que ele recusou.
 3. **Bot, primeira versão:** Greenhouse, Lever e Ashby com Playwright, no computador, parando antes de enviar. O Playwright será a primeira dependência externa: deixe-o isolado em um módulo, para a busca seguir só com a biblioteca padrão. *Pronto quando:* preencher 5 formulários reais sem erro e sem inventar nada.
 4. **Banco de respostas** para perguntas comuns (pretensão, disponibilidade, anos por ferramenta), reaproveitando `perguntas`. *Pronto quando:* a mesma pergunta não for feita duas vezes.
 5. **Botão Candidatar no app**, com a situação do envio. O app grava o pedido no banco e o computador do dono executa. *Pronto quando:* um toque no celular preencher uma candidatura no computador.
-6. **Nota e melhorias no app.** A chave da API não pode ficar no app, que é público: o computador do dono avalia e grava o resultado no banco. *Pronto quando:* a pessoa vir a nota e aceitar melhorias pelo celular.
+6. **Nota e melhorias no app.** Feito em 28/12/2026. A chave da API não fica no app, que é público: o computador do dono avalia.
 7. **Sólides e Gupy no bot**, com o dono entrando na conta.
 8. **Leitor do Indeed**, quando chegar o primeiro alerta, e mais fontes.
 9. **Tela de Métricas:** respostas por site, por nota e por versão do currículo.
 
 ### Só antes de abrir para outras pessoas
 
-Anthropic, Google e a cidade enviada à Sólides na política; nome e contato do responsável; e-mail próprio no Supabase; servidor; limite de gasto de IA por pessoa. Os detalhes estão no `CLAUDE.md`.
+Google e a cidade enviada à Sólides na política; nome e contato do responsável; e-mail próprio no Supabase; servidor; limite de gasto de IA por pessoa. Os detalhes estão no `CLAUDE.md`.
 
 ## Como trabalhar aqui
 

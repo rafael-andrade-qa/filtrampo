@@ -52,4 +52,16 @@ details>.corpo{padding-top:2px}
 .simples .icone{width:18px;height:18px}
 .simples.perigo{color:var(--vermelho)}
 .btn.perigo{background:var(--vermelho);border-color:var(--vermelho);color:#fff}
+.placares{display:grid;grid-template-columns:1fr 1fr}
+.placar{display:flex;flex-direction:column;align-items:center;min-height:64px;padding:10px 6px;border:0;background:none}
+.placar+.placar{border-left:1px solid var(--linha)}
+.placar .nota{padding:0}
+.trecho{white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 12px;border-radius:10px;background:var(--fundo)}
+.trecho b{display:block;font-size:13px;line-height:18px;color:var(--suave)}
+.trecho.novo{box-shadow:inset 4px 0 0 var(--lima)}
+.item .duas{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.feita .duas{color:var(--suave)}
+main progress{background:var(--linha)}
+main progress::-webkit-progress-bar{background:linear-gradient(90deg,var(--linha) 35%,var(--azul) 50%,var(--linha) 65%) 0 0/300% 100%;animation:andando 1.6s linear infinite}
+@keyframes andando{from{background-position:100% 0}to{background-position:0 0}}
 .dentro{border:1px solid var(--linha);border-radius:10px;overflow:hidden}

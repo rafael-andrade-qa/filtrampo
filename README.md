@@ -34,7 +34,7 @@ python -m robo testar
 ## 2. Banco (Supabase)
 
 1. Crie um projeto em supabase.com.
-2. No **SQL Editor**, rode, nesta ordem, `esquema.sql`, `cadastro.sql`, `excluir_conta.sql`, `aceites.sql` e `areas.sql`, da pasta `supabase`. Os arquivos `testar_*.sql` conferem a exclusão e o aceite com contas fictícias e desfazem tudo no fim.
+2. No **SQL Editor**, rode, nesta ordem, `esquema.sql`, `cadastro.sql`, `excluir_conta.sql`, `aceites.sql`, `areas.sql` e `avaliacoes.sql`, da pasta `supabase`. Os arquivos `testar_*.sql` conferem a exclusão, o aceite e a avaliação com contas fictícias e desfazem tudo no fim.
 3. Em **Authentication**, crie o seu usuário (e-mail e senha) e **desative novos cadastros**.
 4. Nas chaves de API do projeto, copie a URL e a chave **pública** (publishable ou anon). Nunca use a chave secreta.
 5. Preencha `docs/config.js` com a URL e a chave pública.
@@ -90,6 +90,8 @@ Com `curriculo.json` na pasta privada (modelo em `modelos-privados/`), cada vaga
 O que a vaga pede vem primeiro. O robô só reordena e omite trechos do original: um teste barra qualquer texto que não esteja lá, ou que mude de empresa.
 
 ## Nota e melhorias do currículo
+
+No app, em **Perfil > Nota do currículo**, com o `vigiar` aberto no computador e a chave da IA configurada (abaixo). Pelos comandos:
 
 ```
 python -m robo avaliar                  nota ATS nas 10 melhores vagas, de graça

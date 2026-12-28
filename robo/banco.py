@@ -63,6 +63,15 @@ class Banco:
             return False
         return bool(self._pedir("PATCH", f"/rest/v1/cadastros?user_id=eq.{urllib.parse.quote(linha['user_id'])}", {"curriculo": novo}, "return=representation"))
 
+    def pegar_avaliacao(self):
+        """O pedido feito no app, já marcado como em andamento, ou None."""
+        linhas = self._pedir("PATCH", "/rest/v1/avaliacoes?situacao=eq.pedida", {"situacao": "fazendo"}, "return=representation")
+        return linhas[0] if linhas else None
+
+    def concluir_avaliacao(self, **campos):
+        """Se a pessoa pediu outra vez enquanto isso, o pedido novo continua valendo."""
+        self._pedir("PATCH", "/rest/v1/avaliacoes?situacao=eq.fazendo", campos, "return=minimal")
+
     def respostas(self):
         linhas = self._pedir("GET", "/rest/v1/perguntas?select=habilidade,anos&anos=not.is.null")
         return {l["habilidade"]: l["anos"] for l in linhas}

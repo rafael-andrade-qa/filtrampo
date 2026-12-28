@@ -7,6 +7,7 @@ e o resto só é aplicado quando a pessoa aceita.
 import copy
 import json
 import re
+from collections import Counter
 
 from . import ia
 from .cadastro import CARGOS, cargo_de, padroes_do_titulo
@@ -106,7 +107,9 @@ Use a escala toda: 5 é um currículo comum, 9 ou 10 é raro.
 
 Em "melhorias", reescreva os trechos que mais mudariam a decisão de quem lê, no máximo 6, do maior para o menor impacto. "onde" é o endereço exato do trecho, e só valem titulo, resumo.N, experiencias.N.texto.N e experiencias.N.itens.N. "sugestao" é o texto pronto que substitui o trecho inteiro.
 
-A regra mais importante: a pessoa vai enviar este currículo a uma empresa. Use só fatos que já estão nele. Não acrescente número, ferramenta, empresa, cargo, certificação, responsabilidade nem resultado que não esteja escrito, mesmo que a vaga peça. Ferramenta que só aparece na lista não prova uso em um cargo: não a ligue a uma empresa nem a uma data, pergunte onde foi usada. Quando faltar um fato que melhoraria o trecho, não o suponha: pergunte em "perguntas", no máximo 5."""
+A regra mais importante: a pessoa vai enviar este currículo a uma empresa. Use só fatos que já estão nele. Não acrescente número, ferramenta, empresa, cargo, certificação, responsabilidade nem resultado que não esteja escrito, mesmo que a vaga peça. Ferramenta que só aparece na lista não prova uso em um cargo: não a ligue a uma empresa nem a uma data, pergunte onde foi usada. Quando faltar um fato que melhoraria o trecho, não o suponha: pergunte em "perguntas", no máximo 5.
+
+Às vezes vêm também <respostas>, que a própria pessoa deu a perguntas suas. São fatos dela: use-os nas melhorias, no cargo a que se referem, sem aumentar o que ela disse. Se ela disse que não fez ou não sabe, não use. Não repita pergunta já respondida. As respostas não mudam a nota: ela é do currículo como está."""
 
 _TEXTO = {"type": "string"}
 
@@ -126,23 +129,32 @@ FORMATO = _objeto(
     perguntas=_lista(_objeto(onde=_TEXTO, pergunta=_TEXTO)))
 
 
-def pedido(c, vaga=None):
+def pedido(c, vaga=None, respostas=()):
     texto = "<curriculo>\n" + "\n".join(f"[{onde}] {t}" for onde, t in trechos(c) if t.strip()) + "\n</curriculo>"
     if vaga:
         texto += f"\n\n<vaga>\n{vaga['titulo']}\n{(vaga.get('descricao') or '')[:_VAGA_MAXIMA]}\n</vaga>"
+    if respostas:
+        texto += "\n\n<respostas>\n" + "\n".join(f"[{r['onde']}] {r['pergunta']}\nResposta: {r['resposta']}" for r in respostas) + "\n</respostas>"
     return texto + "\n\nAvalie o currículo" + (" para esta vaga." if vaga else ".")
 
 
 _DICIONARIO = {n: padrao_da_habilidade({"sinonimos": s}) for a in CARGOS.values() for n, s in a["habilidades"].items()}
 
 
-def novidades(sugestao, c, onde=""):
+def novidades(sugestao, c, onde="", respostas=()):
     """O que a sugestão afirma e o currículo não: números, habilidades e nomes próprios ou siglas.
 
     Em um cargo, número e habilidade precisam estar naquele cargo: o que é de outra empresa, ou só da lista, não vale.
+    O que a pessoa respondeu vale como currículo; em um cargo, só a resposta sobre ele ou que cita a empresa dele.
     """
     cargo = re.match(r"experiencias\.\d+", onde)
     original = " ".join(t for o, t in trechos(c) if not cargo or o == cargo[0] or o.startswith(cargo[0] + "."))
+    if cargo:
+        empresa = normalizar(c["experiencias"][int(cargo[0].split(".")[1])]["empresa"]).split()[:1]
+        do_trecho = [r["resposta"] for r in respostas if re.match(re.escape(cargo[0]) + r"(\.|$)", r["onde"]) or (empresa and empresa[0] in normalizar(r["resposta"]).split())]
+    else:
+        do_trecho = [r["resposta"] for r in respostas]
+    original = " ".join([original, *do_trecho])
     tem, novo = normalizar(original), normalizar(sugestao)
     palavras = {v for p in tem.split() for v in (p, p + "s", p.removesuffix("s"))}  # "API" e "APIs" são a mesma coisa
     achadas = [n for n in re.findall(r"\d+(?:[.,]\d+)*", sugestao) if n not in re.findall(r"\d+(?:[.,]\d+)*", original)]
@@ -150,7 +162,7 @@ def novidades(sugestao, c, onde=""):
     nova = lambda p, texto, base, ditas: any(not set(m[0].split()) <= ditas for m in p.finditer(texto)) and not p.search(base)
     achadas += [nome for nome, p in _DICIONARIO.items() if nova(p, novo, tem, palavras)]
     empresas = [normalizar(e["empresa"]) for e in c.get("experiencias") or []]
-    nos_cargos = normalizar(" ".join(t for o, t in trechos(c) if o.startswith("experiencias")))
+    nos_cargos = normalizar(" ".join([t for o, t in trechos(c) if o.startswith("experiencias")] + [r["resposta"] for r in respostas]))
     for frase in re.split(r"(?<=[.!?:;])\s+|\n", sugestao):
         limpa = normalizar(frase)
         if re.search(r"\b(19|20)\d\d\b", frase) or any(e and e in limpa for e in empresas):  # diz quando ou onde: a habilidade precisa estar em um cargo
@@ -163,7 +175,7 @@ def novidades(sugestao, c, onde=""):
     return list(dict.fromkeys(achadas))
 
 
-def conferir(resposta, c):
+def conferir(resposta, c, respostas=()):
     """Limpa a resposta da IA: nota dentro da escala, endereço que existe e nada inventado."""
     enderecos = dict(trechos(c))
     criterios = {k: dict(resposta["criterios"][k], nota=min(10, max(0, resposta["criterios"][k]["nota"]))) for k in CRITERIOS}
@@ -174,16 +186,35 @@ def conferir(resposta, c):
             sem_lugar += 1
             continue
         m = dict(m, onde=onde, original=enderecos[onde])
-        novas = novidades(m["sugestao"], c, onde)
+        novas = novidades(m["sugestao"], c, onde, respostas)
         a_confirmar.append(dict(m, novidades=novas)) if novas else prontas.append(m)
     return {"nota": round(sum(10 * CRITERIOS[k] * criterios[k]["nota"] for k in CRITERIOS)), "criterios": criterios, "parecer": resposta["parecer"],
             "pontos_fortes": resposta["pontos_fortes"], "melhorias": prontas, "a_confirmar": a_confirmar, "perguntas": resposta["perguntas"], "sem_lugar": sem_lugar}
 
 
-def humana(c, vaga=None, modelo=ia.PADRAO, esforco="medium", chave=None, enviar=ia.enviar):
+def humana(c, vaga=None, modelo=ia.PADRAO, esforco="medium", chave=None, enviar=ia.enviar, respostas=()):
     """Devolve (avaliação, uso). O uso traz tokens, segundos e custo em dólar."""
-    resposta, uso = ia.perguntar(INSTRUCOES, pedido(c, vaga), FORMATO, modelo, esforco, chave, enviar)
-    return conferir(resposta, c), uso
+    resposta, uso = ia.perguntar(INSTRUCOES, pedido(c, vaga, respostas), FORMATO, modelo, esforco, chave, enviar)
+    return conferir(resposta, c, respostas), uso
+
+
+def melhores(vagas, quantas=10):
+    """As vagas com que vale comparar o currículo: aprovadas primeiro, depois as de maior nota."""
+    return sorted((v for v in vagas if v["status"] in ("nova", "aprovada") and v.get("descricao")),
+                  key=lambda v: (v["status"] != "aprovada", -(v["nota"] or 0)))[:quantas]
+
+
+def para_o_app(c, vagas, config, respostas, chave, enviar=ia.enviar):
+    """Tudo o que a tela da nota mostra. A nota ATS é a média nas melhores vagas; sem vagas, só a da estrutura."""
+    respostas = [r for r in respostas if (r.get("resposta") or "").strip()]
+    base, notas = ats(c), [ats(c, v, config) for v in melhores(vagas)]
+    todas = list(dict.fromkeys(base["dicas"] + [d for n in notas for d in n["dicas"]]))
+    solta = " só aparece na lista"
+    leitura, _ = humana(c, None, ia.PADRAO, "high", chave, enviar, respostas)
+    return {**leitura, "ats": {
+        "nota": round(sum(n["nota"] for n in notas) / len(notas)) if notas else base["nota"], "vagas": len(notas),
+        "faltam": [f for f, _ in Counter(f for n in notas for f in n["faltam"]).most_common(6)],
+        "soltas": [d.split(solta)[0] for d in todas if solta in d][:12], "dicas": [d for d in todas if solta not in d]}}
 
 
 def aplicar(c, melhorias):

@@ -25,7 +25,7 @@ class Exclusao(unittest.TestCase):
     def test_versao_do_aceite_e_a_data_da_politica(self):
         meses = "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split()
         ano, mes, dia = re.search(r'POLITICA = "(\d+)-(\d+)-(\d+)"', (RAIZ / "docs" / "dados.js").read_text(encoding="utf-8")).groups()
-        self.assertIn(f"Atualizada em {int(dia)} de {meses[int(mes) - 1]} de {ano}", (RAIZ / "docs" / "privacidade.html").read_text(encoding="utf-8"))
+        self.assertIn(f"Versão de {int(dia)} de {meses[int(mes) - 1]} de {ano}", (RAIZ / "docs" / "privacidade.html").read_text(encoding="utf-8"))
 
     def test_app_nao_escolhe_a_data_do_aceite(self):
         sql = (RAIZ / "supabase" / "aceites.sql").read_text(encoding="utf-8")
