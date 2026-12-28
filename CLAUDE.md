@@ -21,6 +21,13 @@ Leia o `README.md` para a arquitetura e a instalação.
 - Gupy: os termos não citam automação de candidaturas, mas regras gerais podem alcançá-la. Manter volume baixo.
 - As telas Hoje, Vaga e Pipeline já foram aprovadas por ele.
 
+## Visual do app (vale para toda tela)
+
+- PWA moderno e minimalista, pensado para o celular.
+- Economizar espaço vertical: títulos curtos, blocos compactos, pouco texto de apoio.
+- Ícones conhecidos, no traço e nas cores do produto (`icone` em `docs/elemento.js`). Botão só com ícone precisa de nome acessível.
+- Listas longas têm paginação, não rolagem sem fim.
+
 ## Estado atual
 
 Pronto e em uso: busca com vagas reais (Lever, Greenhouse, Ashby e Himalayas), regras, nota, banco no Supabase, app no GitHub Pages e leitura do e-mail (caixa de entrada e pasta `Vagas`). O leitor do LinkedIn foi conferido com alertas reais de 2024.
@@ -33,9 +40,10 @@ O Windows pode impedir programas de gravar em Documentos. Por isso a pasta priva
 
 1. Escrever o leitor de alertas do Indeed com o primeiro e-mail real.
 2. Ampliar as fontes em `robo/empresas.py`, sem pedir cadastro manual ao dono.
-3. Transformar em produto para várias pessoas: login, cadastro, cargo com sinônimos e currículo enviado pelo app. Decidido: o robô vai para um servidor; vagas afirmativas são opcionais e perguntadas por grupo de vaga, com consentimento. As telas estão em `docs/cadastro.html`, só com dados de exemplo e sem banco, à espera da aprovação do dono.
+3. Transformar em produto para várias pessoas: login, cadastro, cargo com sinônimos e currículo enviado pelo app. Decidido: o robô vai para um servidor; vagas afirmativas são opcionais e perguntadas por grupo de vaga, com consentimento. Feito: telas aprovadas (`docs/cadastro.html`; sem login, viram demonstração), tabelas `cadastros` e `vagas_afirmativas`, e o robô segue o cadastro do banco. Falta: envio do PDF pelo app, robô no servidor para várias pessoas, política de privacidade e exclusão de conta. Novos cadastros ficam desligados no Supabase até lá.
 4. Envio automático fora do LinkedIn, com Playwright.
-5. Telas de Métricas e Regras.
+5. Compactar Hoje, Vaga e Pipeline pelo padrão visual, com paginação e ícones.
+6. Tela de Métricas.
 
 Feito: currículo adaptado por vaga (`robo/curriculo.py`), que só reordena e omite trechos do original.
 

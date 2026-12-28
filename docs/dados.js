@@ -23,6 +23,18 @@ class Supabase {
   }
   entrar(email, senha) { return this.#autenticar("password", { email, password: senha }); }
   sair() { this.#guardar(null); }
+  get entrou() { return Boolean(this.sessao); }
+  async cadastro() {
+    const [linhas, grupos] = await Promise.all([this.#pedir("GET", "cadastros?select=*"), this.#pedir("GET", "vagas_afirmativas?select=grupos")]);
+    return { linha: linhas[0] ?? null, grupos: grupos[0]?.grupos ?? [] };
+  }
+  // Sem grupos, a resposta sensível é apagada do banco, não só esvaziada.
+  async salvarCadastro(linha, grupos) {
+    const agora = new Date().toISOString(), juntar = "resolution=merge-duplicates,return=minimal";
+    if (grupos.length) await this.#pedir("POST", "vagas_afirmativas?on_conflict=user_id", [{ grupos, autorizado_em: agora }], juntar);
+    else await this.#pedir("DELETE", "vagas_afirmativas?user_id=not.is.null");
+    await this.#pedir("POST", "cadastros?on_conflict=user_id", [{ ...linha, atualizado_em: agora }], juntar);
+  }
   async #token() {
     if (!this.sessao) throw new PrecisaEntrar();
     if (Date.now() > this.sessao.vence) {
@@ -57,6 +69,7 @@ class Supabase {
 
 class Exemplo {
   exemplo = true;
+  entrou = false;
   constructor() {
     const h = (n) => new Date(Date.now() + n * 3600e3).toISOString();
     const amanha = new Date(); amanha.setDate(amanha.getDate() + 1); amanha.setHours(14, 0, 0, 0);

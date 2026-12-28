@@ -7,13 +7,9 @@ import hashlib
 import re
 from datetime import datetime, timezone
 
+from .cadastro import padroes_do_titulo
 from .texto import (compactar, esta_em_ingles, frases, maior_salario, normalizar, semelhanca)
 
-_QA_CERTO = re.compile(
-    r"\b(qa|sdet|quality assurance|quality engineer|test engineer|tester|testador|"
-    r"testes? de software|testes automatizados|automacao de testes?|analista de testes?|"
-    r"engenheir[oa] de testes?|qualidade de software|engenheir[oa] de qualidade de software)\b")
-_QA_TALVEZ = re.compile(r"\b(analista|engenheir[oa]|especialista) (de |em |da )?(qualidade|testes?)\b")
 _CONTEXTO_SOFTWARE = re.compile(
     r"\b(software|selenium|cypress|playwright|postman|scrum|casos de teste|testes automatizados)\b")
 _ATENDIMENTO = re.compile(r"\b(support|suporte|atendimento|customer|call center|contact center|sac)\b")
@@ -21,12 +17,25 @@ _ATENDIMENTO = re.compile(r"\b(support|suporte|atendimento|customer|call center|
 # Textos da mesma empresa costumam repetir benefícios e apresentação; só quase idênticos são repetidos.
 _LIMITE_REPETIDA, _LIMITE_MESMA_EMPRESA = 0.85, 0.97
 
-_NIVEL_FORA =re.compile(
-    r"\b(jr|junior|estagi[a-z]*|trainee|aprendiz|gerente|coordenador[a]?|head|diretor[a]?)\b")
-_SENIOR = re.compile(r"\b(sr|senior|especialista|iii)\b")
-_PLENO = re.compile(r"\b(pl|pleno|ii|mid level)\b")
+_LIDERANCA = re.compile(r"\b(gerente|coordenador[a]?|head|diretor[a]?)\b")
+NIVEIS = {  # do mais baixo ao mais alto
+    "estagio": re.compile(r"\b(estagi[a-z]*|trainee|aprendiz)\b"),
+    "junior": re.compile(r"\b(jr|junior)\b"),
+    "pleno": re.compile(r"\b(pl|pleno|ii|mid level)\b"),
+    "senior": re.compile(r"\b(sr|senior|especialista|iii)\b"),
+}
+_NIVEIS_PADRAO = ("pleno", "senior")
 
-_SO_PCD = re.compile(r"\bexclusiv[oa]s?\b.*\b(pcds?|pessoas? com defici)")
+# Vaga reservada a um grupo, dita no título.
+_RESERVADA = re.compile(r"\b(exclusiv[oa]s?|afirmativ[oa]s?)\b")
+GRUPOS = {
+    "negras": ("pessoas negras", re.compile(r"\b(negr[oa]s?|pret[oa]s?|pard[oa]s?)\b")),
+    "indigenas": ("pessoas indígenas", re.compile(r"\bindigenas?\b")),
+    "pcd": ("pessoas com deficiência", re.compile(r"\b(pcds?\b|pessoas? com defici)")),
+    "mulheres": ("mulheres", re.compile(r"\bmulher(es)?\b")),
+    "lgbt": ("pessoas LGBTQIA+", re.compile(r"\blgbt[a-z]*")),
+    "50mais": ("pessoas 50+", re.compile(r"\b50( ?\+| anos)")),
+}
 
 _DESEJAVEL = re.compile(r"\b(desejave(l|is)|diferencia(l|is)|sera um plus|e um plus|nice to have)\b")
 _REMOTO = re.compile(r"\b(remot[oa]s?|remote|home office|anywhere)\b")
@@ -69,18 +78,30 @@ def cita_cidade(local):
     return bool(_LOCAL_AMPLO.sub(" ", normalizar(local)).strip())
 
 
-def nivel_da_vaga(titulo):
+def fora_da_cidade(local, cidade):
+    """O local cita uma cidade, e não é a da pessoa. 'Curitiba, PR' vira só 'Curitiba' na comparação."""
+    lugar = re.sub(r"\b(hibrid[oa]|presencial|remot[oa])\b", " ", normalizar(local))
+    minha = normalizar(re.split(r"\s+-\s+|[,/(]", cidade or "")[0])
+    return cita_cidade(lugar) and not re.search(rf"\b{re.escape(minha)}\b", lugar)
+
+
+def nivel_da_vaga(titulo, aceitos=_NIVEIS_PADRAO):
+    """O nível aceito que o título cita, 'fora' se só cita outros, ou None se não cita nenhum."""
     t = normalizar(titulo)
-    fora = {m.group() for m in _NIVEL_FORA.finditer(t)}
-    if fora and fora <= {"jr", "junior"} and _PLENO.search(t):
-        return "pleno"  # "QA Júnior/Pleno/Sênior" também aceita Pleno
-    if fora:
+    if _LIDERANCA.search(t):
         return "fora"
-    if _SENIOR.search(t):
-        return "senior"
-    if _PLENO.search(t):
-        return "pleno"
-    return None
+    citados = [n for n, padrao in NIVEIS.items() if padrao.search(t)]
+    servem = [n for n in citados if n in aceitos]
+    if not servem:
+        return "fora" if citados else None
+    # "Júnior/Pleno/Sênior" é vaga aberta a vários níveis: vale o menor aceito
+    return servem[0] if "junior" in citados else servem[-1]
+
+
+def grupos_da_vaga(titulo):
+    """Grupos a que o título reserva a vaga."""
+    t = normalizar(titulo)
+    return [g for g, (_, padrao) in GRUPOS.items() if padrao.search(t)] if _RESERVADA.search(t) else []
 
 
 def contratos_da_vaga(texto):
@@ -93,11 +114,11 @@ def contratos_da_vaga(texto):
     return achados
 
 
-def piso_salarial(pisos, nivel, contratos):
-    """Menor piso aplicável. Sem nível ou contrato definido, usa o mais baixo possível."""
-    niveis = [nivel] if nivel in pisos else list(pisos)
+def piso_salarial(pisos, nivel, contratos, aceitos=_NIVEIS_PADRAO):
+    """Menor piso aplicável. Sem nível ou contrato definido, usa o mais baixo possível. Piso vazio vale zero."""
+    niveis = [nivel] if nivel else aceitos
     tipos = contratos or ["PJ", "CLT"]
-    return min(pisos[n][c] for n in niveis for c in tipos)
+    return min((pisos.get(n) or {}).get(c) or 0 for n in niveis for c in tipos)
 
 
 def empresa_bloqueada(empresa, bloqueio):
@@ -192,7 +213,7 @@ def _requisitos(descricao, perfil, respostas):
             continue
         nome = hab["nome"]
         situacao, prova = hab["situacao"], hab.get("prova", "")
-        if respostas.get(nome) is not None and situacao != "atende":
+        if respostas.get(nome) is not None and situacao != "atende" and not hab.get("desligada"):
             anos = respostas[nome]
             situacao = "atende" if anos > 0 else "falta"
             prova = f"Você informou {anos} ano{'s' if anos != 1 else ''}" if anos > 0 else "Você informou que não tem experiência"
@@ -211,7 +232,14 @@ def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
     descricao = vaga.get("descricao") or ""
     tudo = f"{vaga['titulo']}\n{vaga.get('local') or ''}\n{descricao}"
     titulo = normalizar(vaga["titulo"])
-    nivel = nivel_da_vaga(vaga["titulo"])
+    # Sem cadastro, valem as preferências do dono do projeto: remoto, Pleno ou Sênior, PJ ou CLT, sem inglês.
+    aceitos = config.get("niveis") or _NIVEIS_PADRAO
+    modelos = config.get("modelos") or ["remoto"]
+    meus_contratos = config.get("contratos") or ["PJ", "CLT"]
+    meu_ingles = config.get("ingles") or "nao"
+    meus_grupos = config.get("grupos") or []
+    qa_certo, qa_talvez = padroes_do_titulo(config.get("termos"))
+    nivel = nivel_da_vaga(vaga["titulo"], aceitos)
     contratos = contratos_da_vaga(tudo)
     maximo = vaga.get("salario_max") or maior_salario(descricao)
     modalidade = modalidade_da_vaga(vaga)
@@ -225,8 +253,8 @@ def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
     def descartar(motivo):
         return dict(saida, status="descartada", motivo=motivo)
 
-    if not (_QA_CERTO.search(titulo) or
-            (_QA_TALVEZ.search(titulo) and _CONTEXTO_SOFTWARE.search(normalizar(descricao)))):
+    if not (qa_certo.search(titulo) or
+            (qa_talvez.search(titulo) and _CONTEXTO_SOFTWARE.search(normalizar(descricao)))):
         return descartar("Não é vaga de QA de software")
     # QA de atendimento avalia conversas com clientes. Sem descrição (alerta), fica para o dono decidir.
     if _ATENDIMENTO.search(titulo) and descricao and not _CONTEXTO_SOFTWARE.search(normalizar(descricao)):
@@ -235,19 +263,28 @@ def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
     if bloqueada:
         return descartar(f"Empresa bloqueada: {bloqueada}")
     if nivel == "fora":
-        return descartar("Nível fora de Pleno e Sênior")
+        return descartar("Nível fora do que você procura")
     if vaga.get("pais") and vaga["pais"].upper() not in ("BR", "BRA", "BRASIL", "BRAZIL"):
         return descartar("Vaga fora do Brasil")
     if not vaga.get("pais") and local_fora_do_brasil(vaga.get("local")):
         return descartar("Vaga fora do Brasil")
-    if modalidade in ("hibrido", "presencial"):
-        return descartar("Não é remota")
-    if esta_em_ingles(descricao):
+    if modalidade and modalidade not in modelos:
+        return descartar("Não é remota" if modelos == ["remoto"] else "Modelo de trabalho fora do que você procura")
+    if modalidade in ("hibrido", "presencial") and fora_da_cidade(vaga.get("local"), config.get("cidade")):
+        return descartar("Fora da sua cidade")
+    servem = [c for c in contratos if c in meus_contratos]
+    if contratos and not servem:
+        return descartar(f"Só contrata {'/'.join(contratos)}")
+    if meu_ingles == "nao" and esta_em_ingles(descricao):
         return descartar("Anúncio em inglês")
-    if ingles == "sim":
+    if meu_ingles != "conversa" and ingles == "sim":
         return descartar("Exige inglês")
+    grupos = grupos_da_vaga(vaga["titulo"])
+    reservada = "Vaga exclusiva para " + ", ".join(GRUPOS[g][0] for g in grupos)
+    if grupos and meus_grupos and not set(grupos) & set(meus_grupos):
+        return descartar(reservada)
     if maximo is not None:
-        piso = piso_salarial(config["pisos"], nivel, contratos)
+        piso = piso_salarial(config["pisos"], nivel, servem or meus_contratos, aceitos)
         if maximo < piso:
             return descartar(f"Salário abaixo do mínimo (R$ {maximo:,.0f})".replace(",", "."))
     for outra in conhecidas:
@@ -260,13 +297,15 @@ def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
     citada = bloqueada_citada(descricao, config["bloqueio"])
     if citada:
         avisos.append({"grave": True, "texto": f"O texto cita {citada}. Pode ser para essa empresa."})
-    if _SO_PCD.search(titulo):
-        avisos.append({"grave": True, "texto": "Vaga exclusiva para pessoas com deficiência."})
+    if grupos:
+        avisos.append({"grave": not meus_grupos, "texto": f"{reservada}."})
     if not normalizar(vaga.get("empresa")):
         avisos.append({"grave": True, "texto": "Empresa não informada. Confira o bloqueio antes de enviar."})
     # Alerta sem descrição não perde ponto: a falta de informação é do e-mail, não da vaga.
     desconto = 0
-    if modalidade is None:
+    if modalidade is None and modelos != ["remoto"]:
+        avisos.append({"grave": True, "texto": "Não diz se é remota, híbrida ou presencial."})
+    elif modalidade is None:
         texto = "Não diz se é remota."
         if descricao.strip() and cita_cidade(vaga.get("local")):
             desconto = DESCONTO_SEM_MODALIDADE

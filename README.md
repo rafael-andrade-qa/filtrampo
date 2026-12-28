@@ -32,13 +32,19 @@ python -m robo testar
 ## 2. Banco (Supabase)
 
 1. Crie um projeto em supabase.com.
-2. No **SQL Editor**, rode `supabase/esquema.sql`.
+2. No **SQL Editor**, rode `supabase/esquema.sql` e depois `supabase/cadastro.sql`.
 3. Em **Authentication**, crie o seu usuário (e-mail e senha) e **desative novos cadastros**.
 4. Nas chaves de API do projeto, copie a URL e a chave **pública** (publishable ou anon). Nunca use a chave secreta.
 5. Preencha `docs/config.js` com a URL e a chave pública.
 6. Rode `python -m robo banco` e digite o login criado. O comando testa a entrada e preenche o `config.json` privado.
 
 Depois: `python -m robo rodar`.
+
+### Cadastro
+
+`python -m robo cadastro` leva uma única vez as regras de `config.json`, `perfil.json` e `curriculo.json` para o banco. A partir daí vale o cadastro do banco, que se muda na tela **Cadastro** do app: nível, nomes de cargo, modelo, cidade, contrato, piso, inglês, empresas bloqueadas e vagas afirmativas. Mudar o bloqueio só no `config.json` deixa de ter efeito.
+
+A escolha de vagas afirmativas pode revelar um dado sensível. Ela fica em uma tabela separada, só com autorização, e apagar a resposta remove a linha.
 
 ## 3. App (GitHub Pages)
 
@@ -84,6 +90,6 @@ O robô já consulta as empresas de `robo/empresas.py`; o bloqueio do `config.js
 
 ## Regras de avaliação
 
-Descarta: empresa bloqueada, nível fora de Pleno/Sênior, não remota, fora do Brasil, inglês exigido, salário informado abaixo do piso e vaga repetida.
+Descarta: empresa bloqueada, vaga fora do Brasil, vaga repetida, salário informado abaixo do piso e o que não combina com o cadastro (nível, modelo, cidade, contrato, inglês e vaga exclusiva de outro grupo). Sem cadastro, vale: Pleno ou Sênior, remota, PJ ou CLT, sem inglês. Quando o cadastro muda, as descartadas são reavaliadas.
 
 Nota: `1 + 3 × cobertura dos requisitos`, mais 0,4 se for PJ, 0,3 se o nível estiver claro e 0,3 se tiver menos de 24 h. Requisito comprovado em um cargo vale 1; só citado na lista de ferramentas, 0,6; desejável pesa metade. Perde 1 ponto a vaga que cita uma cidade e não diz se é remota; alertas sem descrição ficam de fora desse desconto.

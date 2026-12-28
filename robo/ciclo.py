@@ -59,10 +59,15 @@ def separar(brutas, conhecidas, config, perfil, respostas, agora=None):
 
 
 def reavaliar(conhecidas, trocadas, config, perfil, respostas, agora=None):
-    """Refaz a nota do que ainda espera decisão, para aproveitar respostas e regras novas."""
+    """Refaz a nota do que ainda espera decisão, para aproveitar respostas e regras novas.
+
+    As descartadas também entram: quem muda o cadastro recupera o que passou a servir.
+    """
     mudancas = []
     for v in conhecidas:
-        if v["status"] != "nova" or v["id"] in trocadas:
+        if v["status"] not in ("nova", "descartada") or v["id"] in trocadas:
+            continue
+        if (v.get("motivo") or "").startswith("Parece a mesma vaga"):  # repetida continua repetida
             continue
         # o bônus de vaga recente vale pelo dia em que ela entrou; senão a nota cairia sozinha
         entrada = datetime.fromisoformat(v["criada_em"]) if v.get("criada_em") else agora

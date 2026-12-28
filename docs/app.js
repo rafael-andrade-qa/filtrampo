@@ -1,5 +1,5 @@
 import { dados, PrecisaEntrar } from "./dados.js";
-import { h } from "./elemento.js";
+import { h, icone } from "./elemento.js";
 
 const ETAPAS = { aprovada: "Para enviar", enviada: "Enviada", em_analise: "Em análise", entrevista: "Entrevista", proposta: "Proposta", encerrada: "Encerrada", descartada: "Descartada" };
 const app = document.getElementById("app");
@@ -212,7 +212,8 @@ function telaPipeline() {
 function menu() {
   const atual = est.tela === "vaga" ? est.volta : est.tela;
   return h("nav", { "aria-label": "Principal" }, [["hoje", "Hoje"], ["pipeline", "Pipeline"]].map(([t, n]) =>
-    h("button", { "aria-current": t === atual ? "page" : null, onclick: () => ir(t) }, n)));
+    h("button", { "aria-current": t === atual ? "page" : null, onclick: () => ir(t) }, icone(t), n)),
+    h("a", { href: "cadastro.html" }, icone("pessoa"), "Cadastro"));
 }
 
 function telaEntrar(mensagem) {

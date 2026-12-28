@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from email.message import EmailMessage
 from pathlib import Path
 
-from robo import ciclo, configurar, curriculo, empresas, fontes, regras
+from robo import cadastro, ciclo, configurar, curriculo, empresas, fontes, regras
 from robo.banco import ErroBanco
 from robo.texto import esta_em_ingles, limpar_html, maior_salario
 
@@ -483,6 +483,96 @@ class Rodada(unittest.TestCase):
         self.rodar(b2)
         self.assertEqual(b2.inseridas, [])
         self.assertGreater(b2.atualizadas[0][1]["nota"], b.inseridas[0]["nota"])
+
+
+class Cadastro(unittest.TestCase):
+    """Cada escolha do cadastro muda a regra; sem escolha, vale o padrão."""
+    def com(self, mudancas, **campos):
+        r = regras.avaliar(vaga(**campos), {**CONFIG, **mudancas}, PERFIL, agora=AGORA)
+        return r["motivo"] if r["status"] == "descartada" else "nova"
+
+    def test_nivel(self):
+        junior = {"niveis": ["junior"]}
+        self.assertEqual(self.com(junior, titulo="QA Júnior"), "nova")
+        self.assertEqual(self.com(junior, titulo="QA"), "nova")
+        for t in ("QA Sênior", "Coordenador de QA", "Estágio em QA"):
+            with self.subTest(t):
+                self.assertIn("Nível", self.com(junior, titulo=t))
+        self.assertEqual(regras.nivel_da_vaga("QA Jr/Pl/Sr", ["junior", "senior"]), "junior")
+
+    def test_nomes_da_vaga(self):
+        self.assertIn("Não é vaga", self.com({"termos": ["SDET"]}, titulo="Tester Pleno"))
+        self.assertEqual(self.com({"termos": ["QE (Quality)"]}, titulo="QE Quality Pleno"), "nova")
+        self.assertIn("Não é vaga", self.com({"termos": ["QE"]}, titulo="QEX Pleno"))
+        so_contexto = {"termos": ["Analista de qualidade"]}
+        self.assertEqual(self.com(so_contexto, titulo="Analista de Qualidade Pleno", descricao="Software. Testes de API."), "nova")
+        self.assertIn("Não é vaga", self.com(so_contexto, titulo="Analista de Qualidade Pleno", descricao="Alimentos."))
+
+    def test_nomes_do_app_sao_os_do_robo(self):
+        app = (Path(__file__).parents[1] / "docs" / "cadastro.js").read_text(encoding="utf-8")
+        for t in cadastro.TODOS_OS_TERMOS:
+            with self.subTest(t):
+                self.assertIn(json.dumps(t, ensure_ascii=False), app)
+
+    def test_modelo_e_cidade(self):
+        hibrido = {"modelos": ["remoto", "hibrido"], "cidade": "Curitiba, PR"}
+        for local, esperado in (("Curitiba (Híbrido)", "nova"), ("Híbrido", "nova"), ("Recife (Híbrido)", "Fora da sua cidade"),
+                                ("Remoto", "nova"), ("Curitiba (Presencial)", "Modelo de trabalho fora do que você procura")):
+            with self.subTest(local):
+                self.assertEqual(self.com(hibrido, local=local), esperado)
+        self.assertIn("Modelo", self.com({"modelos": ["presencial"], "cidade": "Curitiba"}, local="Remoto"))
+
+    def test_contrato(self):
+        self.assertEqual(self.com({"contratos": ["CLT"]}), "Só contrata PJ")
+        self.assertEqual(self.com({"contratos": ["CLT"]}, descricao="CLT ou PJ. Testes de API e E2E."), "nova")
+
+    def test_ingles(self):
+        exige, anuncio = vaga()["descricao"] + "\nInglês fluente.", "We are looking for you and your team with the best people " * 5
+        for nivel, esperados in (("nao", ("Exige inglês", "Anúncio em inglês")), ("le", ("Exige inglês", "nova")), ("conversa", ("nova", "nova"))):
+            with self.subTest(nivel):
+                self.assertEqual((self.com({"ingles": nivel}, descricao=exige), self.com({"ingles": nivel}, descricao=anuncio)), esperados)
+
+    def test_piso_vazio_nao_descarta(self):
+        texto = "Contrato PJ. Testes de API e E2E. Salário R$ 3.000."
+        self.assertEqual(self.com({"pisos": {}}, descricao=texto), "nova")
+        self.assertEqual(self.com({"pisos": {"senior": {"PJ": None}}}, descricao=texto), "nova")
+        self.assertIn("Salário", self.com({"pisos": {"senior": {"PJ": 5000}}}, descricao=texto))
+
+    def test_vaga_afirmativa(self):
+        titulos = {"negras": "QA Pleno - Vaga afirmativa para pessoas negras", "mulheres": "QA Pleno (exclusiva para mulheres)",
+                   "50mais": "QA Pleno - Exclusiva 50+", "lgbt": "QA Pleno afirmativa LGBTQIAPN+", "indigenas": "QA Pleno - afirmativa indígenas"}
+        for grupo, titulo in titulos.items():
+            with self.subTest(grupo):
+                self.assertEqual(regras.grupos_da_vaga(titulo), [grupo])
+                self.assertEqual(self.com({"grupos": [grupo]}, titulo=titulo), "nova")
+                self.assertIn("exclusiva", self.com({"grupos": ["pcd"]}, titulo=titulo))
+                self.assertEqual(self.com({"grupos": []}, titulo=titulo), "nova")
+        self.assertEqual(self.com({"grupos": ["pcd"]}), "nova")
+
+    def test_sem_cadastro_valem_os_arquivos(self):
+        self.assertEqual(cadastro.aplicar(None, [], CONFIG, PERFIL, {"nome": "x"}), (CONFIG, PERFIL, {"nome": "x"}))
+
+    def test_levar_os_arquivos_ao_banco_nao_muda_nenhuma_nota(self):
+        linha = json.loads(json.dumps(cadastro.dos_arquivos(CONFIG, PERFIL)))
+        config, perfil, _ = cadastro.aplicar(linha, [], CONFIG, PERFIL)
+        for campos in ({}, {"titulo": "QA Jr"}, {"local": "Recife"}, {"empresa": "Acme"}, {"titulo": "QA Pleno", "descricao": "PJ R$ 5.000. Cypress e E2E."}):
+            with self.subTest(campos):
+                self.assertEqual(regras.avaliar(vaga(**campos), config, perfil, agora=AGORA), avaliar(**campos))
+
+    def test_habilidade_desmarcada_vira_falta_mesmo_com_resposta_e_sai_do_curriculo(self):
+        habs = [dict(h, desligada=h["nome"] == "Cypress") for h in PERFIL["habilidades"]]
+        linha = dict(cadastro.dos_arquivos(CONFIG, PERFIL), habilidades=habs)
+        config, perfil, _ = cadastro.aplicar(linha, [], CONFIG, PERFIL)
+        r = regras.avaliar(vaga(descricao="Cypress e testes de API"), config, perfil, {"Cypress": 5}, agora=AGORA)
+        self.assertEqual({q["nome"]: q["situacao"] for q in r["requisitos"]}["Cypress"], "falta")
+        self.assertEqual(regras.perguntas_pendentes([r], perfil, {}), [])
+        self.assertNotIn("Cypress", curriculo.em_html(curriculo.adaptar(Curriculo.ORIGINAL, vaga(), perfil)))
+
+    def test_mudar_o_cadastro_recupera_descartada_mas_nao_repetida(self):
+        jr = dict(avaliar(titulo="QA Júnior"), id="1")
+        repetida = dict(jr, id="2", motivo="Parece a mesma vaga de Outra")
+        mudou = ciclo.reavaliar([jr, repetida], set(), dict(CONFIG, niveis=["junior"]), PERFIL, {}, AGORA)
+        self.assertEqual([(i, v["status"]) for i, v in mudou], [("1", "nova")])
 
 
 class Curriculo(unittest.TestCase):

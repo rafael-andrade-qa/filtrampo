@@ -1,4 +1,4 @@
-"""Uso: python -m robo testar | rodar | vigiar [--minutos 120] | curriculos | email | banco [--usuario voce@exemplo.com]"""
+"""Uso: python -m robo testar | rodar | vigiar [--minutos 120] | curriculos | cadastro | email | banco [--usuario voce@exemplo.com]"""
 import argparse
 import json
 import os
@@ -7,7 +7,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import ciclo, configurar, curriculo, empresas
+from . import cadastro, ciclo, configurar, curriculo, empresas
 from .banco import Banco
 
 PADRAO = Path(__file__).resolve().parents[2] / "vagas-qa-privado"
@@ -24,7 +24,7 @@ def main():
     if sys.version_info < (3, 11):
         sys.exit("O robô precisa do Python 3.11 ou mais novo.")
     p = argparse.ArgumentParser(prog="robo")
-    p.add_argument("acao", choices=["testar", "rodar", "vigiar", "curriculos", "email", "banco"])
+    p.add_argument("acao", choices=["testar", "rodar", "vigiar", "curriculos", "cadastro", "email", "banco"])
     p.add_argument("--usuario", help="e-mail do login (para as ações email e banco)")
     p.add_argument("--senha-em", type=Path, help="arquivo .txt com a senha de app (só para a ação email)")
     p.add_argument("--minutos", type=int, default=120, help="intervalo do modo vigiar (mínimo 30)")
@@ -59,20 +59,30 @@ def main():
     def entrar():
         return Banco(s["url"], s["chave_publica"], s["email"], s["senha"])
 
-    def gerar_curriculos(banco):
-        original = carregar("curriculo.json", a.privado)
-        return curriculo.gerar_aprovadas(banco.vagas(), original, perfil, a.privado / "curriculos")
+    do_arquivo = carregar("curriculo.json", a.privado) if (a.privado / "curriculo.json").exists() else None
+
+    def gerar_curriculos(banco, meu_perfil, original):
+        return curriculo.gerar_aprovadas(banco.vagas(), original, meu_perfil, a.privado / "curriculos")
 
     def uma_rodada():
         print(f"[{datetime.now():%d/%m %H:%M}]", end=" ", flush=True)
         banco = entrar()
-        rodou = ciclo.rodar(banco, config, perfil)
-        if rodou and (a.privado / "curriculo.json").exists():
-            gerar_curriculos(banco)
+        meu_config, meu_perfil, original = cadastro.aplicar(*banco.cadastro(), config, perfil, do_arquivo)
+        if ciclo.rodar(banco, meu_config, meu_perfil) and original:
+            gerar_curriculos(banco, meu_perfil, original)
 
     if a.acao == "curriculos":
-        if not gerar_curriculos(entrar()):
+        banco = entrar()
+        _, meu_perfil, original = cadastro.aplicar(*banco.cadastro(), config, perfil, do_arquivo)
+        if not original:
+            sys.exit("Falta o currículo: copie o modelo curriculo.json para a pasta privada.")
+        if not gerar_curriculos(banco, meu_perfil, original):
             print("Nenhum currículo novo: só vagas aprovadas e ainda sem PDF entram.")
+        return
+
+    if a.acao == "cadastro":
+        criou = entrar().criar_cadastro(cadastro.dos_arquivos(config, perfil, do_arquivo))
+        print("Cadastro criado no banco. Agora ele se muda pelo app." if criou else "Já existe um cadastro no banco. Nada mudou.")
         return
 
     if a.acao == "rodar":

@@ -45,6 +45,17 @@ class Banco:
             if len(pagina) < passo:
                 return todas
 
+    def cadastro(self):
+        """(cadastro ou None, grupos de vagas afirmativas)."""
+        linhas = self._pedir("GET", "/rest/v1/cadastros?select=*")
+        grupos = self._pedir("GET", "/rest/v1/vagas_afirmativas?select=grupos")
+        return (linhas[0] if linhas else None), (grupos[0]["grupos"] if grupos else [])
+
+    def criar_cadastro(self, linha):
+        """Nunca troca um cadastro que já existe. Devolve True se criou."""
+        return bool(self._pedir("POST", "/rest/v1/cadastros?on_conflict=user_id", [linha],
+                                "resolution=ignore-duplicates,return=representation"))
+
     def respostas(self):
         linhas = self._pedir("GET", "/rest/v1/perguntas?select=habilidade,anos&anos=not.is.null")
         return {l["habilidade"]: l["anos"] for l in linhas}
@@ -57,7 +68,7 @@ class Banco:
 
     def atualizar(self, id_, vaga):
         """Só altera se você ainda não decidiu sobre a vaga."""
-        self._pedir("PATCH", f"/rest/v1/vagas?id=eq.{urllib.parse.quote(id_)}&status=eq.nova",
+        self._pedir("PATCH", f"/rest/v1/vagas?id=eq.{urllib.parse.quote(id_)}&status=in.(nova,descartada)",
                     {c: vaga.get(c) for c in CAMPOS}, "return=minimal")
 
     def perguntar(self, habilidades):

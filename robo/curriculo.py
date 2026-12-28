@@ -34,7 +34,11 @@ def adaptar(original, vaga, perfil):
     def ordenar(trechos):
         return sorted(trechos, key=lambda t: -pontos(t))
 
-    grupos = [dict(g, itens=ordenar(g["itens"])) for g in original["ferramentas"]]
+    # Ferramenta que a pessoa desmarcou no cadastro sai do PDF.
+    fora = [padrao_da_habilidade(h) for h in perfil["habilidades"] if h.get("desligada")]
+    grupos = [dict(g, itens=ordenar(i for i in g["itens"] if not any(p.search(normalizar(i)) for p in fora)))
+              for g in original["ferramentas"]]
+    grupos = [g for g in grupos if g["itens"]]
     novo = dict(
         original,
         competencias=ordenar(original["competencias"])[:MAXIMO_DE_COMPETENCIAS],
