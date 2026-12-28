@@ -1,10 +1,10 @@
 import { dados, PrecisaEntrar } from "./dados.js";
-import { h, icone, paginar, redondo } from "./elemento.js";
+import { h, icone, paginar, quantosCabem, redondo } from "./elemento.js";
 
 const ETAPAS = { aprovada: "Para enviar", enviada: "Enviada", em_analise: "Em análise", entrevista: "Entrevista", proposta: "Proposta", encerrada: "Encerrada", descartada: "Descartada" };
 const SITUACOES = { atende: ["feito", "Atende"], parcial: ["parcial", "Parcial"], falta: ["tirar", "Falta"] };
 const app = document.getElementById("app");
-const est = { tela: "hoje", etapa: null, vagaId: null, volta: "hoje", paginas: {}, desmarcadas: new Set(), marcadas: new Set(), d: null, ocupado: false };
+const est = { tela: "hoje", etapa: null, vagaId: null, historico: [], paginas: {}, cabem: Infinity, medida: null, desmarcadas: new Set(), marcadas: new Set(), d: null, ocupado: false };
 
 const br = (iso, op) => new Intl.DateTimeFormat("pt-BR", op).format(new Date(iso));
 const diaHora = (iso) => br(iso, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -57,8 +57,20 @@ function alternar(v) {
   est.marcadas.delete(v.id); est.desmarcadas.delete(v.id);
   (estava ? est.desmarcadas : est.marcadas).add(v.id);
 }
-function abrir(v) { est.volta = est.tela; est.vagaId = v.id; est.tela = "vaga"; est.paginas.requisitos = 0; desenhar(); scrollTo(0, 0); }
-function ir(tela) { est.tela = tela; desenhar(); scrollTo(0, 0); }
+const NOMES = { hoje: "Hoje", pipeline: "Pipeline", vaga: "a vaga" };
+const CHAVE_VOLTA = "vagas-qa-volta"; // onde a pessoa estava ao abrir o Cadastro, que é outra página
+function ir(tela, vagaId = null) {
+  if (tela === est.tela && vagaId === est.vagaId) return;
+  est.historico = [...est.historico, { tela: est.tela, vagaId: est.vagaId }].slice(-20);
+  Object.assign(est, { tela, vagaId });
+  est.paginas.requisitos = 0;
+  desenhar(); scrollTo(0, 0);
+}
+const abrir = (v) => ir("vaga", v.id);
+const recuar = () => Object.assign(est, est.historico.pop() ?? { tela: "hoje", vagaId: null });
+function voltar() { recuar(); desenhar(); scrollTo(0, 0); }
+// Sem tela anterior, como ao abrir o app, não há para onde voltar.
+const seta = () => est.historico.length > 0 && redondo("voltar", `Voltar para ${NOMES[est.historico.at(-1).tela]}`, { onclick: voltar });
 
 const emPaginas = (lista, itens, porPagina) => paginar(lista, itens, est.paginas[lista] ?? 0, porPagina, (n, foco) => {
   est.paginas[lista] = n;
@@ -78,7 +90,7 @@ function telaHoje() {
   const proxima = vagas.filter((v) => v.status === "entrevista" && v.compromisso_em && new Date(v.compromisso_em) > Date.now() - 3600e3)
     .sort((a, b) => a.compromisso_em.localeCompare(b.compromisso_em))[0];
   const prontas = emPaginas("prontas", vagas.filter((v) => v.status === "aprovada"), 3);
-  const { fatia, botoes } = emPaginas("novas", novas, 5);
+  const { fatia, botoes } = emPaginas("novas", novas, est.cabem);
   // Só aprova o que está à vista: nada das outras páginas entra junto.
   const escolhidas = () => fatia.filter(selecionada);
   const rotulo = () => escolhidas().length ? `Aprovar ${plural(escolhidas().length, "vaga", "vagas")}` : "Nenhuma marcada";
@@ -88,7 +100,7 @@ function telaHoje() {
   } }, rotulo());
 
   return [
-    h("header", {},
+    h("header", {}, seta(),
       h("div", { class: "texto" }, h("h1", {}, "Hoje"), h("div", { class: "suave" },
         dados.exemplo ? "Dados de exemplo" : robo.pausado ? "Robô pausado" : robo.ultima_rodada ? `Última busca ${ha(robo.ultima_rodada)}` : "O robô ainda não rodou")),
       redondo(robo.pausado ? "retomar" : "pausar", robo.pausado ? "Retomar robô" : "Pausar robô",
@@ -104,7 +116,7 @@ function telaHoje() {
       h("section", {},
         h("h2", {}, novas.length ? `Para aprovar · ${novas.length}` : "Para aprovar"),
         h("div", { class: "papel" }, fatia.length ? fatia.map((v) => {
-          const linha = h("div", { class: `vaga${selecionada(v) ? "" : " fora"}` },
+          const linha = h("div", { "data-lista": "", class: `vaga${selecionada(v) ? "" : " fora"}` },
             h("label", { class: "marca" }, h("input", { type: "checkbox", checked: selecionada(v), "aria-label": `Incluir ${v.titulo}, ${nomeEmpresa(v)}`, onchange: () => {
               alternar(v);
               linha.classList.toggle("fora", !selecionada(v));
@@ -131,19 +143,18 @@ function pergunta(p, total) {
   };
   campo.addEventListener("keydown", (e) => e.key === "Enter" && salvar());
   return h("section", {}, h("h2", {}, total > 1 ? `Falta sua resposta · ${total}` : "Falta sua resposta"),
-    h("div", { class: "papel linha acao lado" }, h("label", { class: "texto", for: "anos" }, `Anos com ${p.habilidade} (ou 0)`),
+    h("div", { class: "papel linha acao lado" }, h("label", { class: "texto", for: "anos" }, h("span", {}, `Anos com ${p.habilidade} (ou 0)`), h("span", { class: "suave" }, "Vagas pedem; seu currículo só lista")),
       campo, redondo("feito", "Salvar resposta", { onclick: salvar })));
 }
 
 function telaVaga() {
   const v = est.d.vagas.find((x) => x.id === est.vagaId);
-  if (!v) { est.tela = "hoje"; return telaHoje(); }
   const nova = v.status === "nova";
   const detalhes = [nomeEmpresa(v), v.local, v.contrato, v.salario_max && `até ${reais(v.salario_max)}`, v.canal, v.publicada_em && ha(v.publicada_em)].filter(Boolean).join(" · ");
-  const requisitos = emPaginas("requisitos", v.requisitos, 7);
+  const requisitos = emPaginas("requisitos", v.requisitos, est.cabem);
   return [
     h("header", {},
-      redondo("voltar", `Voltar para ${est.volta === "hoje" ? "Hoje" : "Pipeline"}`, { onclick: () => ir(est.volta) }),
+      seta(),
       h("div", { class: "texto" }, h("h1", { class: "vaga-titulo" }, v.titulo), h("div", { class: "suave" }, detalhes)),
       v.nota != null && h("span", { class: "nota maior", "aria-label": `Nota ${numero(v.nota)} de 5${v.preliminar ? ", preliminar" : ""}` }, `${v.preliminar ? "~" : ""}${numero(v.nota)}`),
       botaoAbrir(v)),
@@ -155,7 +166,7 @@ function telaVaga() {
       v.requisitos.length ? h("section", {}, h("div", { class: "cabeca" }, h("h2", {}, "Requisitos e suas provas"), requisitos.botoes),
         h("div", { class: "papel" }, requisitos.fatia.map((r) => {
           const situacao = SITUACOES[r.situacao] ? r.situacao : "falta", [figura, nome] = SITUACOES[situacao];
-          return h("div", { class: "requisito" }, h("span", { class: situacao, role: "img", "aria-label": nome, title: nome }, icone(figura)),
+          return h("div", { "data-lista": "", class: "requisito" }, h("span", { class: situacao, role: "img", "aria-label": nome, title: nome }, icone(figura)),
             h("span", { class: "forte" }, r.nome, r.desejavel ? h("span", { class: "suave" }, " desejável") : null), h("span", { class: "suave" }, r.prova));
         }))) : null,
       !nova && v.status !== "descartada" ? andamento(v) : null),
@@ -164,7 +175,7 @@ function telaVaga() {
       h("button", { class: "btn cheio grande", onclick: () => decidir(v, "aprovada", "Vaga aprovada") }, icone("feito"), "Aprovar")) : menu(),
   ];
 }
-function decidir(v, status, texto) { est.tela = est.volta; mudar([v.id], { status }, texto, { status: "nova" }); }
+function decidir(v, status, texto) { recuar(); mudar([v.id], { status }, texto, { status: "nova" }); }
 
 function andamento(v) {
   const local = v.compromisso_em ? new Date(new Date(v.compromisso_em) - new Date(v.compromisso_em).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
@@ -186,7 +197,7 @@ function telaPipeline() {
   const { vagas } = est.d;
   const conta = (k) => vagas.filter((v) => v.status === k).length;
   est.etapa ??= ["entrevista", "em_analise", "enviada", "aprovada"].find(conta) ?? "enviada";
-  const { fatia, botoes } = emPaginas("etapa", vagas.filter((v) => v.status === est.etapa), 6);
+  const { fatia, botoes } = emPaginas("etapa", vagas.filter((v) => v.status === est.etapa), est.cabem);
   const canais = {};
   for (const v of vagas) if (v.enviada_em) {
     const c = canais[v.canal] ??= { envios: 0, entrevistas: 0 };
@@ -195,7 +206,7 @@ function telaPipeline() {
   const descartadas = est.etapa === "descartada";
   const detalhe = (v) => !descartadas && [v.proximo, v.compromisso_em && diaHora(v.compromisso_em)].filter(Boolean).join(" · ");
   return [
-    h("header", {}, h("div", { class: "texto" }, h("h1", {}, "Pipeline"), dados.exemplo ? h("div", { class: "suave" }, "Dados de exemplo") : null),
+    h("header", {}, seta(), h("div", { class: "texto" }, h("h1", {}, "Pipeline"), dados.exemplo ? h("div", { class: "suave" }, "Dados de exemplo") : null),
       dados.exemplo ? null : redondo("sair", "Sair da conta", { onclick: () => { dados.sair(); telaEntrar(); } })),
     h("main", {},
       h("div", { class: "etapas" }, Object.entries(ETAPAS).map(([k, nome]) =>
@@ -203,7 +214,7 @@ function telaPipeline() {
           est.etapa = k; est.paginas.etapa = 0; desenhar(); app.querySelector(`[data-foco="${k}"]`).focus({ preventScroll: true });
         } }, nome, h("b", {}, String(conta(k)))))),
       h("section", {},
-        h("div", { class: "papel" }, fatia.length ? fatia.map((v) => h("div", { class: "linha" }, h("button", { class: "texto", onclick: () => abrir(v) },
+        h("div", { class: "papel" }, fatia.length ? fatia.map((v) => h("div", { "data-lista": "", class: "linha" }, h("button", { class: "texto", onclick: () => abrir(v) },
           h("span", { class: "forte uma" }, v.titulo), h("span", { class: "suave uma" }, descartadas ? `${v.motivo} · ${nomeEmpresa(v)}` : linhaMeta(v)),
           detalhe(v) ? h("span", {}, detalhe(v)) : null))) : h("div", { class: "vazio" }, "Nenhuma vaga nesta etapa.")),
         botoes),
@@ -214,10 +225,12 @@ function telaPipeline() {
 }
 
 function menu() {
-  const atual = est.tela === "vaga" ? est.volta : est.tela;
+  const atual = est.tela !== "vaga" ? est.tela : est.historico.findLast((x) => x.tela !== "vaga")?.tela ?? "hoje";
   return h("nav", { "aria-label": "Principal" }, [["hoje", "Hoje"], ["pipeline", "Pipeline"]].map(([t, n]) =>
     h("button", { "aria-current": t === atual ? "page" : null, onclick: () => ir(t) }, icone(t), n)),
-    h("a", { href: "cadastro.html" }, icone("pessoa"), "Cadastro"));
+    h("a", { href: "cadastro.html", onclick: () => {
+      try { sessionStorage.setItem(CHAVE_VOLTA, JSON.stringify({ tela: est.tela, vagaId: est.vagaId, etapa: est.etapa, historico: est.historico })); } catch { /* sem armazenamento, volta para Hoje */ }
+    } }, icone("pessoa"), "Cadastro"));
 }
 
 function telaEntrar(mensagem) {
@@ -230,11 +243,33 @@ function telaEntrar(mensagem) {
   } }, h("h1", {}, "Candidaturas QA"), h("label", {}, "E-mail", email), h("label", {}, "Senha", senha), erro, h("button", { class: "btn cheio grande" }, "Entrar")));
 }
 
+const mostrar = () => app.replaceChildren(...{ hoje: telaHoje, vaga: telaVaga, pipeline: telaPipeline }[est.tela]().filter(Boolean));
+
+// Mínimo de linhas por página e altura dos botões de página, quando ocupam uma faixa só deles.
+const AJUSTE = { hoje: [3, 0], vaga: [4, 0], pipeline: [3, 50] };
 function desenhar() {
-  app.replaceChildren(...{ hoje: telaHoje, vaga: telaVaga, pipeline: telaPipeline }[est.tela]().filter(Boolean));
+  if (est.tela === "vaga" && !est.d.vagas.some((v) => v.id === est.vagaId)) recuar();
+  const { clientHeight, clientWidth } = document.documentElement;
+  const chave = [est.tela, est.vagaId, est.etapa, clientHeight, clientWidth].join();
+  if (est.medida?.chave !== chave || est.medida.d !== est.d) {
+    est.cabem = Infinity;
+    mostrar();
+    est.cabem = quantosCabem(app.querySelectorAll("[data-lista]"), ...AJUSTE[est.tela]);
+    est.medida = { chave, d: est.d };
+  }
+  mostrar();
 }
+let espera;
+addEventListener("resize", () => {
+  clearTimeout(espera);
+  espera = setTimeout(() => { if (app.querySelector("main") && !document.activeElement?.matches("input,select")) desenhar(); }, 150);
+});
 
 async function iniciar() {
+  try {
+    Object.assign(est, JSON.parse(sessionStorage.getItem(CHAVE_VOLTA)));
+    sessionStorage.removeItem(CHAVE_VOLTA);
+  } catch { /* começa em Hoje */ }
   try { est.d = await dados.carregar(); desenhar(); } catch (erro) {
     if (erro instanceof PrecisaEntrar) return telaEntrar();
     app.replaceChildren(h("div", { class: "entrar" }, h("h1", {}, "Não deu para carregar"), h("p", {}, navigator.onLine ? erro.message : "Você está sem internet."), h("button", { class: "btn cheio grande", onclick: iniciar }, "Tentar de novo")));

@@ -50,6 +50,21 @@ export function redondo(nome, rotulo, props = {}) {
   return h(props.href ? "a" : "button", { type: props.href ? null : "button", class: "redondo", "aria-label": rotulo, title: rotulo, ...props }, icone(nome));
 }
 
+// Com todas as linhas na tela, calcula quantas por página fazem qualquer página caber sem rolar.
+// `folga` é a altura dos botões de página, que ainda não estão desenhados.
+export function quantosCabem(linhas, minimo, folga = 0) {
+  const { scrollHeight, clientHeight } = document.documentElement;
+  if (scrollHeight <= clientHeight) return Infinity;
+  const alturas = [...linhas].map((l) => l.getBoundingClientRect().height);
+  const espaco = clientHeight - folga - (scrollHeight - alturas.reduce((a, b) => a + b, 0));
+  for (let n = alturas.length - 1; n > minimo; n--) {
+    let maior = 0;
+    for (let i = 0; i < alturas.length; i += n) maior = Math.max(maior, alturas.slice(i, i + n).reduce((a, b) => a + b, 0));
+    if (maior <= espaco) return n;
+  }
+  return minimo;
+}
+
 // Devolve a página pedida (ou a última que existe) e os botões, que só aparecem com mais de uma página.
 // aoVirar recebe o número novo e a chave data-foco do botão que deve receber o foco.
 export function paginar(lista, itens, pagina, porPagina, aoVirar) {

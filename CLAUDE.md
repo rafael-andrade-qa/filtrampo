@@ -26,7 +26,9 @@ Leia o `README.md` para a arquitetura e a instalação.
 - PWA moderno e minimalista, pensado para o celular.
 - Economizar espaço vertical: títulos curtos, blocos compactos, pouco texto de apoio.
 - Ícones conhecidos, no traço e nas cores do produto (`icone` em `docs/elemento.js`). Botão só com ícone precisa de nome acessível.
-- Listas longas têm paginação (`paginar` em `docs/elemento.js`), não rolagem sem fim. Ação em lote vale só para a página à vista.
+- Listas longas têm paginação (`paginar` em `docs/elemento.js`), não rolagem sem fim. Ação em lote vale só para a página à vista. A quantidade por página vem da altura do celular (`quantosCabem`), para a tela caber sem rolar.
+- Toda tela tem a seta de voltar no canto superior esquerdo, exceto a primeira ao abrir o app.
+- O cabeçalho é fixo e de cor diferente do fundo: no iOS 26, sem isso, o topo fica embaçado.
 
 ## Estado atual
 

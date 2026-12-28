@@ -7,14 +7,15 @@ button:disabled{opacity:.55;cursor:default}
 a{color:var(--verde)}
 :focus-visible{outline:3px solid #2f8f7a;outline-offset:2px}
 #app{max-width:640px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
-header{padding:calc(10px + env(safe-area-inset-top)) 16px 8px;display:flex;align-items:center;gap:4px}
+/* Fixo e com cor diferente do fundo: sem isso, o iOS 26 embaça o topo da página. */
+header{position:sticky;top:0;z-index:4;background:var(--papel);border-bottom:1px solid #d5dedc;padding:calc(6px + env(safe-area-inset-top)) 16px 6px;min-height:calc(57px + env(safe-area-inset-top));display:flex;align-items:center;gap:4px}
 header>.texto{flex:1;min-width:0}
 header>.redondo{margin:0 -6px 0 0}
 header>.redondo:first-child{margin:0 0 0 -12px}
 h1{margin:0;font-size:22px;line-height:28px;font-weight:800;letter-spacing:-.02em;overflow-wrap:anywhere}
 h1.vaga-titulo{font-size:18px;line-height:22px}
 h2{margin:0;font-size:15px;line-height:20px;font-weight:700}
-main{flex:1;padding:0 16px 16px;display:flex;flex-direction:column;gap:16px}
+main{flex:1;padding:12px 16px 16px;display:flex;flex-direction:column;gap:16px}
 section{display:flex;flex-direction:column;gap:6px}
 .suave{color:var(--suave);font-size:13px;line-height:18px}
 .papel{background:var(--papel);border-radius:14px;overflow:hidden}
@@ -49,6 +50,8 @@ section{display:flex;flex-direction:column;gap:6px}
 .vaga.fora .forte,.vaga.fora .nota{color:var(--suave)}
 button.texto{flex:1;min-width:0;min-height:44px;border:0;background:none;padding:0;text-align:left;display:flex;flex-direction:column;justify-content:center}
 button.texto>*{display:block;max-width:100%}
+label.texto{flex:1;min-width:0}
+label.texto>*{display:block}
 button.texto>.lado{display:flex;width:100%}
 button.texto>.com-icone{display:flex}
 button.texto .alerta{font-size:13px;line-height:18px}

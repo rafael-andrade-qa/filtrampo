@@ -1,5 +1,5 @@
 // Guarda só os arquivos do app, para abrir sem internet. Dados do banco nunca entram no cache.
-const CACHE = "vagas-qa-v5";
+const CACHE = "vagas-qa-v6";
 const ARQUIVOS = ["./", "index.html", "estilo.css", "app.js", "elemento.js", "dados.js", "cadastro.html", "cadastro.css", "cadastro.js","config.js", "manifest.webmanifest", "icone-192.png"];
 
 self.addEventListener("install", (e) => {

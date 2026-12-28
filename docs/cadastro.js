@@ -1,7 +1,7 @@
 // Cadastro. Quem já entrou no app edita o próprio, guardado no banco.
 // Quem não entrou vê uma demonstração: tudo fica na memória desta aba e nada é enviado.
 import { dados, PrecisaEntrar } from "./dados.js";
-import { h, icone, paginar, redondo } from "./elemento.js";
+import { h, icone, paginar, quantosCabem, redondo } from "./elemento.js";
 
 const app = document.getElementById("app");
 const real = dados.entrou;
@@ -27,7 +27,6 @@ const EXEMPLO = {
   curriculo: { nome: "Fulano de Tal", titulo: "Analista de QA Pleno", experiencias: [{ empresa: "Empresa Atual" }, { empresa: "Empresa Anterior" }] },
   habilidades: ["Testes de API", "Testes E2E", "Testes manuais", "CI/CD", "Cypress", "Postman", "SQL"].map((nome) => ({ nome, situacao: "atende" })),
 };
-const POR_PAGINA = 5;
 
 const r = {
   email: "fulano@example.com", senha: "senha-de-exemplo", termos: false,
@@ -38,6 +37,7 @@ const r = {
 };
 let passo = 0;
 let pagina = 0;
+let cabem = Infinity;
 let erro;
 
 const separar = (itens) => new Intl.ListFormat("pt-BR").format(itens);
@@ -92,9 +92,9 @@ function tabelaDePisos() {
 }
 
 function empresas() {
-  const { fatia, botoes } = paginar("bloqueio", r.bloqueio, pagina, POR_PAGINA, (n, foco) => { pagina = n; desenhar(foco); });
+  const { fatia, botoes } = paginar("bloqueio", r.bloqueio, pagina, cabem, (n, foco) => { pagina = n; desenhar(foco); });
   return [
-    h("div", { class: "papel" }, fatia.length ? fatia.map((b) => h("div", { class: "linha lado" },
+    h("div", { class: "papel" }, fatia.length ? fatia.map((b) => h("div", { "data-lista": "", class: "linha lado" },
       h("div", {}, b.nome), redondo("tirar", `Tirar ${b.nome}`, { onclick: () => { r.bloqueio = r.bloqueio.filter((x) => x !== b); desenhar("Nome da empresa"); } })))
       : h("div", { class: "vazio" }, "Nenhuma empresa bloqueada.")),
     botoes,
@@ -213,13 +213,12 @@ async function salvar(botao) {
 function resumo() {
   erro = h("div", { class: "alerta", role: "status" });
   return [
-    h("header", {}, h("div", { class: "titulo" }, real && redondo("voltar", "Voltar ao app", { href: "./" }),h("h1", { tabindex: "-1" }, real ? "Meu cadastro" : "Tudo certo?"))),
+    h("header", {}, h("div", { class: "titulo" }, real ? redondo("voltar", "Voltar ao app", { href: "./" }) : redondo("voltar", "Voltar", { onclick: () => ir(RESUMO - 1) }), h("h1", { tabindex: "-1" }, real ? "Meu cadastro" : "Tudo certo?"))),
     h("main", {}, h("div", { class: "papel" }, PASSOS.slice(primeiro).map((p, i) => h("div", { class: "linha lado" },
       h("div", { class: "item" }, icone(p.icone), h("div", {}, h("div", { class: "suave" }, p.nome), h("div", {}, p.resumo()))),
       redondo("editar", `Mudar ${p.nome}`, { onclick: () => ir(i + primeiro) })))), erro),
     real ? h("div", { class: "acoes unica" }, h("button", { type: "button", class: "btn cheio grande", onclick: (e) => salvar(e.target) }, "Salvar"))
-      : h("div", { class: "acoes" }, h("button", { type: "button", class: "btn neutro grande", onclick: () => ir(RESUMO - 1) }, "Voltar"),
-        h("button", { type: "button", class: "btn cheio grande", onclick: () => location.reload() }, "Recomeçar")),
+      : h("div", { class: "acoes unica" }, h("button", { type: "button", class: "btn cheio grande", onclick: () => location.reload() }, "Recomeçar")),
   ];
 }
 
@@ -234,19 +233,22 @@ function etapa() {
   } },
     h("header", {},
       !real && h("progress", { max: String(RESUMO), value: String(passo + 1), "aria-label": `Passo ${passo + 1} de ${RESUMO}` }),
-      h("div", { class: "titulo" }, icone(p.icone), h("h1", { tabindex: "-1" }, p.titulo), !real && h("span", { class: "suave" }, `${passo + 1}/${RESUMO}`)),
+      h("div", { class: "titulo" }, !real && passo === 0 ? redondo("voltar", "Voltar ao app", { href: "./" }) : redondo("voltar", "Voltar", { onclick: () => ir(real ? RESUMO : passo - 1) }), h("h1", { tabindex: "-1" }, p.titulo), !real && h("span", { class: "suave" }, `${passo + 1}/${RESUMO}`)),
       p.ajuda && h("p", { class: "suave" }, p.ajuda)),
     h("main", {}, p.corpo(), erro),
-    real ? h("div", { class: "acoes unica" }, h("button", { class: "btn cheio grande" }, "Pronto"))
-      : h("div", { class: "acoes" }, h("button", { type: "button", class: "btn neutro grande", disabled: passo === 0, onclick: () => ir(passo - 1) }, "Voltar"),
-        h("button", { class: "btn cheio grande" }, passo === RESUMO - 1 && !r.grupos.size ? "Pular" : "Continuar")))];
+    h("div", { class: "acoes unica" }, h("button", { class: "btn cheio grande" }, real ? "Pronto" : passo === RESUMO - 1 && !r.grupos.size ? "Pular" : "Continuar")))];
 }
 
 function ir(n) { passo = n; pagina = 0; desenhar(); scrollTo(0, 0); app.querySelector("h1").focus({ preventScroll: true }); }
 
+const mostrar = () => app.replaceChildren(...[!real && h("div", { class: "demo" }, "Demonstração: nada é salvo. Não use sua senha real."), ...(passo < RESUMO ? etapa() : resumo())].filter(Boolean));
+
 // `foco` devolve o cursor à opção ou ao campo que a pessoa acabou de usar.
 function desenhar(foco) {
-  app.replaceChildren(...[!real && h("div", { class: "demo" }, "Demonstração: nada é salvo. Não use sua senha real."), ...(passo < RESUMO ? etapa() : resumo())].filter(Boolean));
+  cabem = Infinity;
+  mostrar();
+  const linhas = app.querySelectorAll("[data-lista]");
+  if (linhas.length) { cabem = quantosCabem(linhas, 3, 60); mostrar(); }
   if (!foco) return;
   const alvo = [...app.querySelectorAll("[data-foco]")].find((e) => e.dataset.foco === foco)
     ?? [...app.querySelectorAll(".opcao")].find((e) => e.textContent === foco)?.querySelector("input");

@@ -1,13 +1,12 @@
 .demo{background:#fbe6c4;color:#6b3f00;font-size:13px;line-height:18px;font-weight:600;padding:calc(6px + env(safe-area-inset-top)) 16px 6px}
 form{flex:1;display:flex;flex-direction:column}
-header{display:block;padding-bottom:12px}
-.demo~* header,.demo+header{padding-top:10px}
-.titulo{display:flex;align-items:center;gap:10px}
-.titulo>.icone{color:var(--verde)}
+header{display:block}
+.demo~* header,.demo+header{padding-top:6px}
+.titulo{display:flex;align-items:center;gap:4px;min-height:44px}
 h1{flex:1}
 h1:focus{outline:0}
-header p{margin:4px 0 0}
-progress{appearance:none;display:block;width:100%;height:4px;margin:0 0 10px;border:0;border-radius:2px;overflow:hidden;background:#cfdad7}
+header p.suave{margin:-8px 0 4px 36px}
+progress{appearance:none;display:block;width:100%;height:4px;margin:0 0 4px;border:0;border-radius:2px;overflow:hidden;background:#cfdad7}
 progress::-webkit-progress-bar{background:#cfdad7}
 progress::-webkit-progress-value{background:var(--verde)}
 progress::-moz-progress-bar{background:var(--verde)}
@@ -29,4 +28,4 @@ legend{padding:0;margin-bottom:6px;font-size:15px;line-height:20px;font-weight:7
 .linha>div{padding:6px 0;min-width:0;overflow-wrap:anywhere}
 .item{display:flex;align-items:center;gap:12px;flex:1}
 .item>.icone{color:var(--verde)}
-.titulo .redondo{margin:-8px 0 -8px -10px}
+.titulo .redondo{margin-left:-12px}
