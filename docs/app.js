@@ -1,22 +1,10 @@
 import { dados, PrecisaEntrar } from "./dados.js";
+import { h } from "./elemento.js";
 
 const ETAPAS = { aprovada: "Para enviar", enviada: "Enviada", em_analise: "Em análise", entrevista: "Entrevista", proposta: "Proposta", encerrada: "Encerrada", descartada: "Descartada" };
 const app = document.getElementById("app");
 const est = { tela: "hoje", etapa: null, vagaId: null, volta: "hoje", desmarcadas: new Set(), marcadas: new Set(), d: null, ocupado: false };
 
-// Todo texto entra como nó de texto, nunca como HTML: títulos e descrições vêm da internet.
-function h(tag, props = {}, ...filhos) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v == null || v === false) continue;
-    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
-    else if (k === "class") el.className = v;
-    else if (k in el && typeof v !== "string") el[k] = v;
-    else el.setAttribute(k, v === true ? "" : v);
-  }
-  el.append(...filhos.flat().filter((f) => f != null && f !== false));
-  return el;
-}
 const br = (iso, op) => new Intl.DateTimeFormat("pt-BR", op).format(new Date(iso));
 const diaHora = (iso) => br(iso, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
 const numero = (n) => Number(n).toLocaleString("pt-BR", { minimumFractionDigits: 1 });

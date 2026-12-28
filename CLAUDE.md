@@ -33,7 +33,7 @@ O Windows pode impedir programas de gravar em Documentos. Por isso a pasta priva
 
 1. Escrever o leitor de alertas do Indeed com o primeiro e-mail real.
 2. Ampliar as fontes em `robo/empresas.py`, sem pedir cadastro manual ao dono.
-3. Transformar em produto para várias pessoas: login, cadastro, cargo com sinônimos e currículo enviado pelo app. Em desenho com o dono.
+3. Transformar em produto para várias pessoas: login, cadastro, cargo com sinônimos e currículo enviado pelo app. Decidido: o robô vai para um servidor; vagas afirmativas são opcionais e perguntadas por grupo de vaga, com consentimento. As telas estão em `docs/cadastro.html`, só com dados de exemplo e sem banco, à espera da aprovação do dono.
 4. Envio automático fora do LinkedIn, com Playwright.
 5. Telas de Métricas e Regras.
 
