@@ -240,7 +240,7 @@ function telaEntrar(mensagem) {
   app.replaceChildren(h("form", { class: "entrar", onsubmit: async (e) => {
     e.preventDefault(); erro.textContent = "";
     try { await dados.entrar(email.value.trim(), senha.value); iniciar(); } catch (x) { erro.textContent = x.message; }
-  } }, h("h1", {}, "Candidaturas QA"), h("label", {}, "E-mail", email), h("label", {}, "Senha", senha), erro, h("button", { class: "btn cheio grande" }, "Entrar")));
+  } }, h("h1", {}, "Candidaturas QA"), h("label", {}, "E-mail", email), h("label", {}, "Senha", senha), erro, h("button", { class: "btn cheio grande" }, "Entrar"), h("a", { href: "privacidade.html" }, "Privacidade")));
 }
 
 const mostrar = () => app.replaceChildren(...{ hoje: telaHoje, vaga: telaVaga, pipeline: telaPipeline }[est.tela]().filter(Boolean));

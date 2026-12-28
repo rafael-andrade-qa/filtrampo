@@ -42,4 +42,10 @@ summary::after{content:"";flex:none;width:7px;height:7px;margin-top:-4px;border:
 details[open]>summary::after{margin-top:4px;transform:rotate(225deg)}
 details>.corpo{padding-top:2px}
 .rotulo{font-size:13px;line-height:18px}
+.pontos{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.rodape-conta{display:flex;justify-content:space-between;gap:8px}
+.simples{min-height:44px;padding:0 4px;border:0;background:none;color:var(--verde);font-size:14px;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.simples .icone{width:18px;height:18px}
+.simples.perigo{color:var(--vermelho)}
+.btn.perigo{background:var(--vermelho);border-color:var(--vermelho);color:#fff}
 .dentro{border:1px solid var(--linha);border-radius:10px;overflow:hidden}

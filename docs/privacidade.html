@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#eef2f4">
+<title>Privacidade</title>
+<link rel="icon" href="icone-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="estilo.css">
+<link rel="stylesheet" href="cadastro.css">
+</head>
+<body>
+<div id="app">
+<header>
+  <div class="titulo">
+    <a class="redondo" id="voltar" href="./" aria-label="Voltar" title="Voltar"><svg class="icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <h1>Privacidade</h1>
+  </div>
+  <p class="suave">Atualizada em 28 de dezembro de 2026</p>
+</header>
+<main>
+  <div class="papel corpo">
+    <ul class="pontos">
+      <li>Seus dados servem para achar vagas para você. Não são vendidos nem usados em anúncios.</li>
+      <li>O PDF do currículo não sai do seu aparelho. Só o texto que você confere é salvo.</li>
+      <li>Você pode apagar a conta e tudo o que há nela, pelo app, na hora.</li>
+    </ul>
+  </div>
+  <div class="papel partes">
+    <details><summary><span class="uma">O que guardamos</span></summary><div class="corpo"><ul class="pontos">
+      <li><b>Conta:</b> e-mail e senha. A senha é guardada codificada; ninguém consegue lê-la.</li>
+      <li><b>Currículo:</b> nome, contatos, experiências, formação e habilidades, como você conferiu.</li>
+      <li><b>Preferências:</b> cargo, nível, modelo, cidade, contrato, salário mínimo, inglês e empresas bloqueadas.</li>
+      <li><b>Vagas:</b> as encontradas, a nota, suas decisões, as datas e suas respostas sobre anos de experiência.</li>
+      <li><b>Vagas afirmativas:</b> só se você quiser. Veja o item próprio.</li>
+    </ul></div></details>
+    <details><summary><span class="uma">Para que usamos</span></summary><div class="corpo">
+      <div>Para buscar vagas, descartar as que não servem, dar uma nota e montar o currículo de cada candidatura. Usamos esses dados porque sem eles o serviço que você pediu não funciona.</div>
+      <div>A nota e o descarte são automáticos. O motivo sempre aparece, e você pode recuperar uma vaga descartada.</div>
+    </div></details>
+    <details><summary><span class="uma">Vagas afirmativas</span></summary><div class="corpo">
+      <div>Essa resposta pode revelar raça, deficiência ou orientação sexual, que a lei trata como dado sensível. Ela é opcional e só é guardada se você autorizar.</div>
+      <div>Serve apenas para filtrar vagas. Não entra no currículo nem vai para empresas. Para retirar a autorização, apague a resposta no Cadastro e salve: ela sai do banco.</div>
+    </div></details>
+    <details><summary><span class="uma">Quem tem acesso</span></summary><div class="corpo"><ul class="pontos">
+      <li><b>Você:</b> cada conta só lê e altera os próprios dados.</li>
+      <li><b>Responsável pelo app:</b> administra o banco e pode ter acesso técnico aos dados, menos à senha.</li>
+      <li><b>Supabase:</b> hospeda o banco, em São Paulo. É uma empresa estrangeira.</li>
+      <li><b>GitHub e Google:</b> entregam as páginas e a letra usada no app. Recebem dados técnicos, como o endereço de internet (IP), fora do Brasil. Não recebem seu cadastro.</li>
+    </ul>
+      <div>O app não envia candidaturas nem passa seus dados a empresas. Quem envia é você.</div>
+    </div></details>
+    <details><summary><span class="uma">No seu aparelho</span></summary><div class="corpo">
+      <div>O app guarda no aparelho os próprios arquivos, para abrir mais rápido, e a sua entrada, para não pedir a senha toda vez. Sair da conta apaga essa entrada. Não usamos cookies nem ferramentas que acompanham sua navegação.</div>
+    </div></details>
+    <details><summary><span class="uma">Por quanto tempo</span></summary><div class="corpo">
+      <div>Enquanto a conta existir. Ao excluir, tudo sai do banco na hora e não há cópia de segurança para recuperar.</div>
+      <div>Registros técnicos de acesso podem ficar com os fornecedores acima pelo prazo deles. Se você usa o robô no seu computador, ele também lê os alertas de vaga do seu e-mail e só guarda as vagas; os arquivos e currículos gerados lá continuam lá até você apagar.</div>
+    </div></details>
+    <details><summary><span class="uma">Seus direitos</span></summary><div class="corpo">
+      <div>Pela Lei Geral de Proteção de Dados (LGPD), você pode ver, corrigir, copiar e apagar seus dados, retirar autorizações e pedir revisão de decisões automáticas.</div>
+      <div>Corrija em <b>Cadastro</b>. Apague tudo em <b>Cadastro &gt; Excluir conta</b>. Você também pode reclamar à Autoridade Nacional de Proteção de Dados (ANPD).</div>
+    </div></details>
+    <details><summary><span class="uma">Contato e mudanças</span></summary><div class="corpo">
+      <div>O app está em teste, com cadastro fechado. O nome do responsável e o canal de contato entram aqui antes de o cadastro abrir.</div>
+      <div>O app é para maiores de 18 anos. Se esta política mudar de forma importante, o app avisa antes.</div>
+    </div></details>
+  </div>
+</main>
+</div>
+<script type="module" src="privacidade.js"></script>
+</body>
+</html>

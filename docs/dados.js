@@ -17,13 +17,29 @@ class Supabase {
     const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=${tipo}`, {
       method: "POST", headers: { apikey: SUPABASE_CHAVE_PUBLICA, "Content-Type": "application/json" }, body: JSON.stringify(corpo),
     });
-    if (r.status >= 400 && r.status < 500) { this.#guardar(null); throw new PrecisaEntrar("E-mail ou senha não conferem."); }
+    if (r.status === 429) throw new Error("Muitas tentativas. Espere alguns minutos.");
+    if (r.status >= 400 && r.status < 500) {
+      if (tipo === "refresh_token") this.#guardar(null); // senha errada não encerra uma sessão aberta
+      throw new PrecisaEntrar("E-mail ou senha não conferem.");
+    }
     if (!r.ok) throw new Error("O banco não respondeu. Tente de novo.");
     this.#guardar(await r.json());
   }
   entrar(email, senha) { return this.#autenticar("password", { email, password: senha }); }
   sair() { this.#guardar(null); }
   get entrou() { return Boolean(this.sessao); }
+  get email() {
+    try { return JSON.parse(atob(this.sessao.token.split(".")[1].replaceAll("-", "+").replaceAll("_", "/"))).email ?? ""; } catch { return ""; }
+  }
+  // O banco só aceita se a senha foi digitada há pouco (supabase/excluir_conta.sql).
+  async excluirConta(senha) {
+    await this.#token();
+    try { await this.#autenticar("password", { email: this.email, password: senha }); } catch (e) {
+      throw e instanceof PrecisaEntrar ? new Error("A senha não confere. Nada foi apagado.") : e;
+    }
+    await this.#pedir("POST", "rpc/excluir_conta", {});
+    this.#guardar(null);
+  }
   async cadastro() {
     const [linhas, grupos] = await Promise.all([this.#pedir("GET", "cadastros?select=*"), this.#pedir("GET", "vagas_afirmativas?select=grupos")]);
     return { linha: linhas[0] ?? null, grupos: grupos[0]?.grupos ?? [] };

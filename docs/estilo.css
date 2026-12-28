@@ -1,4 +1,4 @@
-:root{--fundo:#eef2f4;--papel:#fff;--tinta:#12211d;--suave:#4c5d58;--verde:#0a5c4c;--verde-claro:#d5ebe4;--escuro:#0b3b32;--linha:#e3e9e8;--borda:#83938f;--ambar:#7a3f00}
+:root{--fundo:#eef2f4;--papel:#fff;--tinta:#12211d;--suave:#4c5d58;--verde:#0a5c4c;--verde-claro:#d5ebe4;--escuro:#0b3b32;--linha:#e3e9e8;--borda:#83938f;--ambar:#7a3f00;--vermelho:#a3261b}
 *{box-sizing:border-box}
 body{margin:0;background:var(--fundo);color:var(--tinta);font:400 15px/20px "Hanken Grotesk",system-ui,sans-serif;-webkit-text-size-adjust:100%}
 button,input,select,textarea{font:inherit;color:inherit}

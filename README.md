@@ -32,7 +32,7 @@ python -m robo testar
 ## 2. Banco (Supabase)
 
 1. Crie um projeto em supabase.com.
-2. No **SQL Editor**, rode `supabase/esquema.sql` e depois `supabase/cadastro.sql`.
+2. No **SQL Editor**, rode, nesta ordem, `esquema.sql`, `cadastro.sql` e `excluir_conta.sql`, da pasta `supabase`. `testar_excluir_conta.sql` confere a exclusão com contas fictícias e desfaz tudo no fim.
 3. Em **Authentication**, crie o seu usuário (e-mail e senha) e **desative novos cadastros**.
 4. Nas chaves de API do projeto, copie a URL e a chave **pública** (publishable ou anon). Nunca use a chave secreta.
 5. Preencha `docs/config.js` com a URL e a chave pública.

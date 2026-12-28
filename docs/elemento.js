@@ -34,7 +34,9 @@ const TRACOS = {
   pausar: "M9 5v14M15 5v14",
   retomar: "M8 5l11 7-11 7z",
   sair: "M10 4H5v16h5M15 8l4 4-4 4M19 12H9",
-  relogio: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.500 2",
+  cadeado: "M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3",
+  lixeira: "M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13M10.500 11v5M13.500 11v5",
+  relogio:"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.500 2",
 };
 export function icone(nome) {
   const ns = "http://www.w3.org/2000/svg";

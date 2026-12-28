@@ -217,15 +217,18 @@ function conferirCurriculo() {
   return false;
 }
 
+const linkPrivacidade = () => h("a", { class: "simples", href: "privacidade.html" }, icone("cadeado"), "Privacidade");
+
 const PASSOS = [
   { nome: "Conta", icone: "pessoa", titulo: "Crie sua conta",
     corpo: () => [
       campo("E-mail", { type: "email", autocomplete: "off", value: r.email }, (v) => { r.email = v; }),
       campo("Senha", { type: "password", autocomplete: "off", value: r.senha }, (v) => { r.senha = v; }),
-      aceite("Aceito os termos de uso e a política de privacidade.", r.termos, (v) => { r.termos = v; }),
+      aceite("Tenho 18 anos ou mais e li a política de privacidade.", r.termos, (v) => { r.termos = v; }),
+      linkPrivacidade(),
     ],
     conferir: () => !/^\S+@\S+\.\S+$/.test(r.email.trim()) ? "Digite um e-mail válido." : r.senha.length < 8 ? "A senha precisa de pelo menos 8 caracteres."
-      : !r.termos && "Aceite os termos para continuar.",
+      : !r.termos && "Marque que leu a política para continuar.",
     resumo: () => r.email.trim() },
 
   { nome: "Currículo", icone: "curriculo", titulo: "Seu currículo", ajuda: "Define a nota das vagas e o PDF de cada candidatura.",
@@ -274,7 +277,7 @@ const PASSOS = [
     conferir: () => r.grupos.size && !r.consentimento && "Autorize o uso ou apague a resposta.",
     resumo: () => r.grupos.size ? `${r.grupos.size} ${r.grupos.size === 1 ? "grupo" : "grupos"}` : "Todas, com aviso" },
 ];
-const RESUMO = PASSOS.length;
+const RESUMO = PASSOS.length, EXCLUIR = RESUMO + 1;
 const primeiro = real ? 1 : 0; // a conta já existe
 
 function preencher({ linha, grupos }) {
@@ -313,10 +316,39 @@ function resumo() {
     h("header", {}, h("div", { class: "titulo" }, real ? redondo("voltar", "Voltar ao app", { href: "./" }) : redondo("voltar", "Voltar", { onclick: () => ir(RESUMO - 1) }), h("h1", { tabindex: "-1" }, real ? "Meu cadastro" : "Tudo certo?"))),
     h("main", {}, h("div", { class: "papel" }, PASSOS.slice(primeiro).map((p, i) => h("div", { class: "linha lado" },
       h("div", { class: "item" }, icone(p.icone), h("div", {}, h("div", { class: "suave" }, p.nome), h("div", {}, p.resumo()))),
-      redondo("editar", `Mudar ${p.nome}`, { onclick: () => ir(i + primeiro) })))), erro),
+      redondo("editar", `Mudar ${p.nome}`, { onclick: () => ir(i + primeiro) })))), erro,
+      h("div", { class: "rodape-conta" }, linkPrivacidade(), real && h("button", { type: "button", class: "simples perigo", onclick: () => ir(EXCLUIR) }, icone("lixeira"), "Excluir conta"))),
     real ? h("div", { class: "acoes unica" }, h("button", { type: "button", class: "btn cheio grande", onclick: (e) => salvar(e.target) }, "Salvar"))
       : h("div", { class: "acoes unica" }, h("button", { type: "button", class: "btn cheio grande", onclick: () => location.reload() }, "Recomeçar")),
   ];
+}
+
+function exclusao() {
+  erro = h("div", { class: "alerta", role: "alert" });
+  const senha = h("input", { class: "campo", type: "password", autocomplete: "current-password" });
+  const botao = h("button", { class: "btn perigo grande" }, icone("lixeira"), "Excluir para sempre");
+  return [h("form", { novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    if (!senha.value) { erro.textContent = "Digite sua senha."; senha.focus(); return; }
+    botao.disabled = true;
+    erro.textContent = "";
+    try {
+      await dados.excluirConta(senha.value);
+      app.replaceChildren(h("div", { class: "entrar" }, h("h1", {}, "Conta excluída"), h("div", {}, "Seus dados foram apagados do banco."), h("a", { class: "btn", href: "./" }, "Ir para o início")));
+    } catch (x) {
+      if (x instanceof PrecisaEntrar) { location.href = "./"; return; }
+      erro.textContent = navigator.onLine ? x.message : "Sem internet. Nada foi apagado.";
+      botao.disabled = false;
+    }
+  } },
+    h("header", {}, h("div", { class: "titulo" }, redondo("voltar", "Voltar", { onclick: () => ir(RESUMO) }), h("h1", { tabindex: "-1" }, "Excluir conta"))),
+    h("main", {},
+      h("div", { class: "papel corpo" },
+        h("div", { class: "forte" }, "Não dá para desfazer."),
+        h("div", {}, "Apaga do banco sua conta, currículo, preferências, vagas e o andamento das candidaturas."),
+        h("div", { class: "suave" }, "Arquivos do robô no seu computador não são apagados.")),
+      h("label", { class: "rotulo" }, `Senha de ${dados.email || "sua conta"}`, senha), erro),
+    h("div", { class: "acoes unica" }, botao))];
 }
 
 function etapa() {
@@ -338,7 +370,7 @@ function etapa() {
 
 function ir(n) { passo = n; pagina = 0; desenhar(); scrollTo(0, 0); app.querySelector("h1").focus({ preventScroll: true }); }
 
-const mostrar = () => app.replaceChildren(...[!real && h("div", { class: "demo" }, "Demonstração: nada é salvo. Não use sua senha real."), ...(passo < RESUMO ? etapa() : resumo())].filter(Boolean));
+const mostrar = () => app.replaceChildren(...[!real && h("div", { class: "demo" }, "Demonstração: nada é salvo. Não use sua senha real."), ...(passo < RESUMO ? etapa() : passo === EXCLUIR ? exclusao() : resumo())].filter(Boolean));
 
 // `foco` devolve o cursor à opção ou ao campo que a pessoa acabou de usar.
 function desenhar(foco) {
