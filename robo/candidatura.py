@@ -17,7 +17,7 @@ _CAMPOS = {
     "sobrenome": r"sobrenome|ultimo nome|last name|surname|family name|apellidos?",
     "primeiro_nome": r"primeiro nome|first name|given name",
     "nome": r"nome|nome completo|full name|name|your name|seu nome|seu nome completo|nombre|nombre completo",
-    "email": r"(seu )?e ?mail|email address|endereco de e ?mail|correo( electronico)?",
+    "email": r"(seu )?(melhor )?e ?mail|email address|endereco de e ?mail|correo( electronico)?",
     "telefone": r"(numero de )?(telefone|celular)( celular)?( com ddd)?|(mobile )?phone( number)?|telefono",
     "linkedin": r"(seu |your )?linkedin( url| profile| profile url)?|(qual e o )?(seu )?(url|link|perfil)( do| no)? linkedin",
     "github": r"(seu |your )?github( url| profile)?|(url|link|perfil)( do| no)? github",

@@ -202,7 +202,8 @@ function aprovarVarias(escolhidas) {
 function telaHoje() {
   const { vagas, robo } = est.d;
   const listaveis = vagas.filter(listavel);
-  const novas = listaveis.filter(passa).sort((a, b) => (b.nota ?? -1) - (a.nota ?? -1));
+  // Com a mesma nota, vem antes a vaga que já abre no formulário da empresa.
+  const novas = listaveis.filter(passa).sort((a, b) => (b.nota ?? -1) - (a.nota ?? -1) || (b.canal === "Site da empresa") - (a.canal === "Site da empresa"));
   const fora = foraDoFiltro(listaveis).length;
   const proxima = vagas.filter((v) => v.status === "entrevista" && v.compromisso_em && new Date(v.compromisso_em) > Date.now() - 3600e3)
     .sort((a, b) => a.compromisso_em.localeCompare(b.compromisso_em))[0];

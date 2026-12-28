@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Candidatura fictícia, no formato da InHire</title>
+<form>
+  <label for="name">Nome completo *</label><input id="name" name="name" placeholder="Seu nome completo">
+  <label for="email">Seu melhor email *</label><input id="email" name="email" type="email">
+  <label for="phone">Celular com DDD *</label><input id="phone" name="phone" type="tel" value="+55">
+  <input name="resume" type="file" accept=".pdf,.docx" style="display:none">
+  <label for="salaryExpectation">Pretensão salarial como CLT *</label><input id="salaryExpectation" name="salaryExpectation" placeholder="R$ 0.000,00">
+  <button>Continuar inscrição</button>
+</form>
+<script>
+  // A máscara lê os dois últimos números como centavos.
+  const salario = document.getElementById("salaryExpectation");
+  salario.addEventListener("input", () => {
+    const n = salario.value.replace(/\D/g, "");
+    salario.value = n ? "R$ " + (Number(n) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2 }) : "";
+  });
+</script>
+</html>

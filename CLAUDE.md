@@ -42,7 +42,7 @@ Leia o `ROTEIRO.md` para saber aonde o projeto quer chegar, onde está e o próx
 
 ## Estado atual
 
-Pronto e em uso: busca com vagas reais (Sólides, Lever, Greenhouse, Ashby, Himalayas, Jobicy e comunidades no GitHub), regras, nota, banco no Supabase, app no GitHub Pages e leitura do e-mail (caixa de entrada e pasta `Vagas`). O leitor do LinkedIn foi conferido com alertas reais de 2024.
+Pronto e em uso: busca com vagas reais (Sólides, Lever, Greenhouse, Ashby, InHire, Himalayas, Jobicy e comunidades no GitHub), regras, nota, banco no Supabase, app no GitHub Pages e leitura do e-mail (caixa de entrada e pasta `Vagas`). O leitor do LinkedIn foi conferido com alertas reais de 2024.
 
 Ainda não testado: leitor de alerta da Gupy (formato presumido). Falta escrever o leitor do Indeed, quando chegar o primeiro alerta com vagas.
 

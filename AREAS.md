@@ -23,6 +23,7 @@ As áreas saíram do cruzamento disso com o que as fontes abertas têm em portug
 | Himalayas | todas | link original, crédito, retirar encerradas |
 | Sólides | todas; cerca de 70 mil vagas, 1.400 remotas (dez. de 2026) | [conector oficial](https://solides.com.br/lp/mcp-solides-vagas/), aberto e sem login; candidatura no portal deles |
 | Greenhouse, Lever e Ashby | todas, pelas empresas de `robo/empresas.py` | API pública |
+| InHire | todas, pelas empresas de `INHIRE` em `robo/empresas.py` | página pública de cada empresa; candidatura sem conta |
 | Jobicy | as que têm `jobicy` em `areas.js` | link original, crédito, retirar encerradas, no máximo uma leitura por hora |
 | Comunidades no GitHub | TI, dados e design (`github` em `areas.js`) | API oficial, até 60 consultas por hora sem login |
 | Alertas por e-mail | o que a pessoa configurar | só no computador do dono |

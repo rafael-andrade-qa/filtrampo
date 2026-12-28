@@ -14,7 +14,7 @@ from html.parser import HTMLParser
 
 from .cadastro import CARGO_PADRAO, CARGOS
 from .regras import modalidade_da_vaga
-from .texto import idioma, limpar_html
+from .texto import idioma, limpar_html, normalizar
 
 # As vagas do LinkedIn vêm dos alertas por e-mail: a busca não abre o site.
 DOMINIOS_PROIBIDOS = ("linkedin.com", "lnkd.in")
@@ -108,6 +108,51 @@ def buscar_portais(portais, avisar=print, obter=baixar, pausa=1.5):
         except Exception as erro:  # uma fonte fora do ar não derruba a rodada
             avisar(f"  {p.get('empresa')}: não deu para ler ({erro})")
         time.sleep(pausa)
+    return vagas
+
+
+# ---------- InHire: páginas públicas de vagas de empresas brasileiras ----------
+# A lista traz só o título: o anúncio é pedido à parte, e a candidatura é na página da empresa, sem conta.
+
+_INHIRE = "https://api.inhire.app/job-posts/public/pages"
+
+
+def _link_inhire(codigo, v):
+    """Sem um nome no fim, a página diz que a vaga não existe."""
+    nome = re.sub(r"[^a-z0-9]+", "-", normalizar(v["displayName"])).strip("-")
+    return f"https://{codigo}.inhire.app/vagas/{v['jobId']}/{nome or 'vaga'}"
+
+
+def ler_inhire(codigo, empresa, v):
+    modalidade = {"Remote": "remoto", "Hybrid": "hibrido", "On-site": "presencial"}.get(v.get("workplaceType"))
+    local = v.get("location") or ""
+    cidade = re.sub(r",?\s*BR$", "", local) or "Brasil"
+    contratos = "/".join(v.get("contractType") or [])
+    return {
+        "titulo": v["displayName"].strip(), "empresa": empresa, "link": _link_inhire(codigo, v), "canal": "Site da empresa",
+        "local": f"Remoto, {cidade}" if modalidade == "remoto" else cidade, "pais": "BR" if local.endswith("BR") else None, "modalidade": modalidade,
+        "descricao": "\n".join(filter(None, [limpar_html(v.get("description")), contratos and f"Contrato: {contratos}."])),
+        "publicada_em": v.get("lastPublishedAt") or v.get("publishedAt"),
+    }
+
+
+def buscar_inhire(avisar=print, obter=baixar, pausa=1.5, empresas=(), interessa=lambda titulo: True, conhecidos=()):
+    """Só abre o anúncio de vaga nova com título que serve a alguém."""
+    vagas, falhas = [], []
+    for codigo in empresas:
+        try:
+            pedir = lambda caminho="": json.loads(obter(_INHIRE + caminho, None, {"X-Tenant": codigo})[1])
+            pagina = pedir()
+            time.sleep(pausa)
+            for v in pagina.get("jobsPage") or []:
+                if not interessa(v["displayName"]) or _link_inhire(codigo, v) in conhecidos:
+                    continue
+                vagas.append(ler_inhire(codigo, pagina["tenantName"].strip(), {**v, **pedir(f"/{v['jobId']}")}))
+                time.sleep(pausa)
+        except Exception as erro:  # uma empresa fora do ar não derruba as outras
+            falhas.append(f"{codigo} ({erro})")
+    if falhas:
+        avisar(f"  InHire: não deu para ler {len(falhas)} de {len(empresas)}: {', '.join(falhas[:3])}")
     return vagas
 
 

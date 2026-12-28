@@ -404,7 +404,7 @@ class ComConta(unittest.TestCase):
             if pedido.method == "POST":
                 mandado.append(json.loads(pedido.post_data))
                 return rota.fulfill(status=201, body="{}")
-            pagina = "gupy.html" if "gupy.io" in pedido.url else "outro_site.html" if "example.com" in pedido.url else "solides.html"
+            pagina = "inhire.html" if "inhire.app" in pedido.url else "gupy.html" if "gupy.io" in pedido.url else "outro_site.html" if "example.com" in pedido.url else "solides.html"
             rota.fulfill(content_type="text/html; charset=utf-8", body=Path(__file__).with_name(pagina).read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as pasta:
             try:
@@ -486,6 +486,18 @@ class ComConta(unittest.TestCase):
             ("geral", {"Currículo": "curriculo-exemplo.pdf", "Nome completo": "Pessoa Exemplo da Silva", "E-mail": "pessoa@exemplo.com", "Telefone": "+55 81 90000-0000"}, ["CPF"]),
             ("seguinte", {"LinkedIn": "https://linkedin.com/in/pessoa-exemplo"}, ["Nome"]),
             [{"nome": "Pessoa Exemplo da Silva", "email": "pessoa@exemplo.com", "telefone": "+55 81 90000-0000", "cpf": "", "arquivo": "curriculo-exemplo.pdf"}, 0]])
+
+    def test_inhire_telefone_curriculo_e_salario_com_centavos(self):
+        with self.janela() as (janela, pasta, _):
+            pdf = pasta / "curriculo-exemplo.pdf"
+            pdf.write_bytes(b"%PDF-1.4\n%%EOF")
+            pagina = janela.abrir("https://boa.inhire.app/vagas/1")
+            quadro = navegador.achar_formulario(janela.contexto, geral=True)
+            dados = dict(c.dados_da_pessoa(CURRICULO, RESPOSTAS), pretensao_clt="9000")
+            _, faltam = navegador.preencher(quadro, dados, {}, pdf, leitura=0, so_vazios=True)
+            self.assertEqual(faltam, [])
+            self.assertEqual(pagina.evaluate("[...document.querySelectorAll('input')].map((e) => e.files?.[0]?.name ?? e.value)"),
+                             ["Pessoa Exemplo da Silva", "pessoa@exemplo.com", "+55 81 90000-0000", "curriculo-exemplo.pdf", "R$ 9.000,00"])
 
     def test_pagina_com_senha_nao_e_candidatura(self):
         with self.janela() as (janela, *_):

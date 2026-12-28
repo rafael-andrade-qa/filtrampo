@@ -134,6 +134,7 @@ python -m robo candidatar --link https://...  uma vaga que não está no app
 | Jobicy (vagas remotas) | API pública, no máximo uma leitura por hora |
 | Comunidades brasileiras no GitHub (TI, dados e design) | API oficial, anúncios de até 60 dias |
 | Sites de carreira em Lever, Greenhouse e Ashby | API pública |
+| Páginas de vagas na InHire (empresas brasileiras) | Lista pública de cada empresa; candidatura sem conta |
 | LinkedIn | Alerta por e-mail |
 
 Vaga encerrada na Himalayas, na Sólides, na Jobicy ou no GitHub sai do app na busca seguinte.

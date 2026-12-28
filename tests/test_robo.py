@@ -294,6 +294,26 @@ class Fontes(unittest.TestCase):
         self.assertEqual(empresas.juntar(None), empresas.PADRAO)
         self.assertTrue(all(p["tipo"] in fontes.PORTAIS for p in empresas.PADRAO))
 
+    def test_inhire_abre_so_o_que_interessa_e_e_novo(self):
+        vaga = lambda i, titulo: {"jobId": i, "displayName": titulo, "workplaceType": "Remote", "location": "BR"}
+        pedidos, avisos = [], []
+
+        def obter(url, corpo, cabecalhos):
+            pedidos.append((cabecalhos["X-Tenant"], url.removeprefix(fontes._INHIRE)))
+            if cabecalhos["X-Tenant"] == "ruim":
+                raise OSError("fora do ar")
+            if url == fontes._INHIRE:
+                return url, json.dumps({"tenantName": "Boa ", "jobsPage": [vaga("1", " QA Pleno"), vaga("2", "Vendedor"), vaga("3", "QA Sênior")]})
+            return url, json.dumps({"contractType": ["PJ"], "description": "<p>Testes de API</p>", "publishedAt": "2026-12-20T10:00:00Z"})
+        v, = fontes.buscar_inhire(avisos.append, obter, 0, ["ruim", "boa"], lambda t: "QA" in t, {"https://boa.inhire.app/vagas/3/qa-senior"})
+        self.assertEqual((v["titulo"], v["empresa"], v["link"], v["modalidade"], v["pais"], v["local"]), ("QA Pleno", "Boa", "https://boa.inhire.app/vagas/1/qa-pleno", "remoto", "BR", "Remoto, Brasil"))
+        self.assertEqual(avaliar(**v)["contrato"], "PJ")
+        self.assertEqual(pedidos, [("ruim", ""), ("boa", ""), ("boa", "/1")])
+        self.assertEqual(len(avisos), 1)
+        hibrida = fontes.ler_inhire("boa", "Boa", {**vaga("4", "QA"), "workplaceType": "Hybrid", "location": "São Paulo, SP, BR"})
+        self.assertEqual((hibrida["modalidade"], hibrida["local"]), ("hibrido", "São Paulo, SP"))
+        self.assertEqual(len(empresas.INHIRE), len(set(empresas.INHIRE)))
+
     HIMALAYAS = {"title": "QA Pleno", "companyName": "Boa", "applicationLink": "https://himalayas.app/x?utm_source=api",
                  "locationRestrictions": ["Brazil"], "description": "<p>Testes de API</p>", "pubDate": 1798400000,
                  "expiryDate": 1801000000, "currency": "BRL", "salaryPeriod": "monthly", "maxSalary": 9000}

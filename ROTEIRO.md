@@ -17,7 +17,7 @@ Para quem chega agora, pessoa ou IA: aonde queremos chegar, onde estamos e o que
 |---|---|---|
 | Conta e cadastro | Pronto. Novos cadastros desligados de propósito | `docs/cadastro.*`, `supabase/cadastro.sql` |
 | Leitura do currículo em PDF | Pronto, no próprio aparelho | `docs/curriculo.js` |
-| Busca de vagas | Pronto: Sólides, Lever, Greenhouse, Ashby, Himalayas, Jobicy e GitHub | `robo/fontes.py`, `robo/empresas.py` |
+| Busca de vagas | Pronto: Sólides, Lever, Greenhouse, Ashby, InHire, Himalayas, Jobicy e GitHub | `robo/fontes.py`, `robo/empresas.py` |
 | Alertas por e-mail | LinkedIn pronto. Gupy escrito sem e-mail real. Indeed espera o primeiro alerta | `robo/fontes.py` |
 | Filtro e nota da vaga | Pronto, 18 áreas | `robo/regras.py`, `docs/areas.js` |
 | Aprovar e acompanhar pelo celular | Pronto | `docs/app.js` |
@@ -70,6 +70,7 @@ O que muda é onde a candidatura acontece, não onde a vaga foi achada.
 | Site da empresa em Greenhouse, Lever ou Ashby | Feito: formulário público e sem conta |
 | Vaga da Himalayas | Feito em parte: o site recusa navegador automático (a verificação fica em loop), e a API não diz o endereço do formulário. O anúncio abre no navegador da pessoa (`ANUNCIO_FORA`), ela cola o endereço do formulário na janela do bot e ele continua dali. LinkedIn e Indeed seguem o mesmo caminho |
 | Qualquer outro site | Feito: o bot reconhece um formulário de candidatura (pede e-mail e o currículo ou mais dados), completa o vazio e segue nas páginas do mesmo site. Não mexe em página com senha. Conferido em formulários reais da Recruitee e do Workable, com pessoa fictícia e sem enviar (no Workable, currículo e campos em rodadas separadas, porque a página quebra com o envio do arquivo cortado) |
+| InHire | Feito: formulário público e sem conta. Em um formulário real, com pessoa fictícia e sem enviar, o bot preencheu tudo menos país e cidade. Falta ver em um envio real: o site faz uma verificação da Cloudflare ao anexar o currículo e pode recusar a janela do bot |
 | Sólides e Gupy | Escrito: as duas pedem conta. A pessoa entra e avança; o bot completa cada página. Falta conferir com uma conta real |
 | Vaga do LinkedIn que leva ao site da empresa | A pessoa abre a vaga e passa o endereço final; o bot preenche lá |
 | Candidatura simplificada do LinkedIn | Hoje: currículo e respostas ficam prontos e a pessoa envia |

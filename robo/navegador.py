@@ -47,7 +47,7 @@ _LER = r"""() => {
     }
     const n = saida.length;
     const rotulo = (grupo || tipoHtml === 'file' ? limpo(titulo) || limpo(rotuloDoCampo) : limpo(titulo && titulo.closest('label') === rotuloDoCampo ? titulo : rotuloDoCampo) || limpo(titulo))
-      || e.getAttribute('aria-label') || e.placeholder || '';
+      || e.getAttribute('aria-label') || e.placeholder || (tipoHtml === 'file' && /resume|curr[ií]cul|\bcv\b/i.test(e.name + ' ' + e.id) ? 'Currículo' : '');
     const marca = [titulo, rotuloDoCampo, caixa].some((x) => x && /(^|[\s_])_?required/i.test(x.className || ''));
     const campo = {
       n, rotulo: rotulo.replace(/[*✱]/g, '').trim(), opcoes: [], valor: '',
@@ -66,7 +66,7 @@ _LER = r"""() => {
       if (tipoHtml === 'select') { campo.opcoes = [...e.options].filter((o) => o.value).map((o) => limpo(o)); campo.valor = e.value ? limpo(e.selectedOptions[0]) : ''; }
       else if (e.getAttribute('role') === 'combobox' || /^location$/.test(e.name)) { campo.tipo = 'busca'; campo.valor = e.value || limpo(e.closest('.select__control')?.querySelector('.select__single-value')); }
       else if (tipoHtml === 'file') campo.valor = e.files.length ? e.files[0].name : '';
-      else campo.valor = e.value;
+      else campo.valor = /^\+\d{1,3}$/.test(e.value.trim()) ? '' : e.value;  // só o código do país: ainda falta o telefone
     }
     vistos.set(chave, campo);
     saida.push(campo);
@@ -174,9 +174,23 @@ def _escrever(quadro, campo, valor, dado, espera):
         return _escolher_na_busca(quadro, alvo, campo, valor, dado, espera)
     if dado == "telefone":
         return _escrever_telefone(alvo, valor)
+    if (dado or "").startswith("pretensao"):
+        return _escrever_dinheiro(alvo, valor)
     alvo.fill(valor)
     alvo.blur()
     return alvo.input_value() == valor
+
+
+def _escrever_dinheiro(alvo, valor):
+    """Há máscara que lê os dois últimos números como centavos: "R$ 9.000" viraria R$ 90,00."""
+    reais = lambda texto: re.sub(r"\D", "", re.sub(r"[.,]\d{2}$", "", texto.strip()))
+    for tentativa in (valor, f"{valor},00"):
+        alvo.fill(tentativa)
+        alvo.blur()
+        if reais(alvo.input_value()) == reais(valor):
+            return True
+    alvo.fill("")  # valor errado é pior que campo vazio
+    return False
 
 
 def _escrever_telefone(alvo, valor):
@@ -332,7 +346,7 @@ def acompanhar(contexto, link, dados, prontas, pdf, conferir, contar, espera=6):
                     confirmadas.append(endereco)
             except Exception:  # a página está trocando
                 continue
-            empresa = candidatura.empresa_do_link(endereco)
+            empresa = urlsplit(endereco).hostname if geral else candidatura.empresa_do_link(endereco)
             if empresa not in conferidos:
                 conferir(endereco)
                 conferidos.add(empresa)

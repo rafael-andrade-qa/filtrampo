@@ -10,8 +10,14 @@ _GREENHOUSE = {
     "rdstation": "RD Station", "stone": "Stone", "stonepatrocina": "Stone", "sumup": "SumUp", "twilio": "Twilio", "vtex": "VTEX",
     "wildlifestudios": "Wildlife Studios", "xpinc": "XP Inc.",
 }
-_LEVER = {"bv": "Banco BV", "ciandt": "CI&T", "lalamove": "Lalamove", "loadsmart": "Loadsmart", "neon": "Neon", "starkbank": "Stark Bank"}
-_ASHBY = {"nubank": "Nubank", "oyster": "Oyster", "Skydropx": "Skydropx"}
+_LEVER = {"bv": "Banco BV", "ciandt": "CI&T", "lalamove": "Lalamove", "loadsmart": "Loadsmart", "neon": "Neon", "starkbank": "Stark Bank", "swile": "Swile"}
+_ASHBY = {"belvo": "Belvo", "nubank": "Nubank", "oyster": "Oyster", "Skydropx": "Skydropx", "truelogic": "Truelogic"}
+
+# Página de vagas em https://<código>.inhire.app/vagas. O nome da empresa vem do próprio site.
+INHIRE = """alelo alice amaro avenue brq celcoin cielo cobli contaazul contabilizei cora crmbonus cubos dafiti daki db1 deal digix dock dtidigital ecore enjoei esportesdasorte estrelabet
+fintalk frameworkdigital frete growdev grupoboticario hotmart involves iteris jump kobe kpmg livelo loggi luby lwsa matera mazzatech mb mjv monest mottu mundiale nava neogrid neoway nexaas nstech
+objective olist paipe paytrack pier pitang pravaler premiersoft programmers qitech qive radix rarolabs sanar semantix sicredi skyone solfacil solutis stoque superlogica sympla sysmap truechange
+v4company venturus vericode vr warren yandeh zallpy zig zup""".split()
 
 PADRAO = [{"tipo": tipo, "codigo": codigo, "empresa": empresa}
           for tipo, lista in (("greenhouse", _GREENHOUSE), ("lever", _LEVER), ("ashby", _ASHBY))

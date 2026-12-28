@@ -3,7 +3,7 @@ import time
 from collections import Counter
 from datetime import datetime, timezone
 
-from . import cadastro, fontes, regras
+from . import cadastro, empresas, fontes, regras
 
 # Se a mesma vaga vier de mais de um lugar, vale o canal mais direto (número menor).
 _ORDEM = {"GitHub": 1, "Himalayas": 2, "Jobicy": 2, "LinkedIn": 3}
@@ -41,6 +41,7 @@ def coletar(config, conhecidas=(), avisar=print, obter=fontes.baixar, pausa=1.5,
     links = {v["link"].split("?")[0] for v in conhecidas}
     fechadas = {v["link"].split("?")[0] for v in conhecidas if v.get("motivo") == ENCERRADA}  # se reabriu, precisa do anúncio inteiro
     interessa = lambda titulo: any(p.search(regras.titulo_limpo(titulo)) for p in onde["titulos"])
+    brutas.extend(fontes.buscar_inhire(avisar, obter, pausa, empresas.INHIRE, interessa, links - fechadas))
     brutas.extend(fontes.buscar_solides(avisar, obter, pausa, onde["buscas"], onde["solides"], interessa, links - fechadas))
     try:
         alertas = fontes.buscar_emails(config.get("email"), avisar)
