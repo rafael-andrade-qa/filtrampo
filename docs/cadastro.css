@@ -59,6 +59,11 @@ details>.corpo{padding-top:2px}
 .trecho{white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 12px;border-radius:10px;background:var(--fundo)}
 .trecho b{display:block;font-size:13px;line-height:18px;color:var(--suave)}
 .trecho.novo{box-shadow:inset 4px 0 0 var(--lima)}
+.parte{display:flex;flex-direction:column;gap:6px;overflow-wrap:anywhere}
+.parte .parte+.parte{margin-top:8px}
+.topico{display:list-item;margin-left:18px}
+.rodape-folha{position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));margin:0 -18px calc(-16px - env(safe-area-inset-bottom));padding:10px 18px calc(10px + env(safe-area-inset-bottom));background:var(--papel);border-top:1px solid var(--linha)}
+.rodape-folha .btn{width:100%}
 .item .duas{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .feita .duas{color:var(--suave)}
 main progress{background:var(--linha)}

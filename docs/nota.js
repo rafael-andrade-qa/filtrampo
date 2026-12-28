@@ -112,6 +112,36 @@ function abrirMelhoria(m) {
   ]);
 }
 
+// As que dá para aceitar de uma vez. As que pedem conferência ficam de fora: cada uma afirma algo que só a pessoa confirma.
+const prontas = () => resultado().melhorias.filter((m, i, todas) => situacaoDe(m) === "aberta" && todas.findIndex((x) => x.onde === m.onde) === i);
+function abrirPrevia() {
+  const lote = prontas(), novo = structuredClone(tela.curriculo()), mudou = new Set(lote.map((m) => m.onde));
+  for (const m of lote) escrever(novo, m.onde, m.sugestao);
+  const conferir = resultado().a_confirmar.filter((m) => situacaoDe(m) === "aberta").length;
+  const texto = (onde, topico) => { const t = ler(novo, onde); return t && h("div", { class: mudou.has(onde) ? "trecho novo" : topico ? "topico" : "" }, t); };
+  const parte = (titulo, ...corpo) => corpo.flat(Infinity).some(Boolean) && h("section", { class: "parte" }, h("h2", {}, titulo), corpo);
+  const usar = () => {
+    for (const m of lote) tela.trocar(m.onde, m.sugestao);
+    fecharFolha();
+    tela.desenhar();
+    // Desfaz só o que continua como a sugestão: o que a pessoa editou depois fica.
+    avisar(`${lote.length} trechos atualizados`, () => { for (const m of lote) if (situacaoDe(m) === "usada") tela.trocar(m.onde, m.original); tela.desenhar(); });
+  };
+  abrirFolha("Como ficaria", () => [
+    h("div", { class: "suave" }, `Os ${lote.length} trechos marcados mudam. O resto fica igual.`,
+      conferir > 0 && ` ${conferir === 1 ? "Outra sugestão pede" : `Outras ${conferir} sugestões pedem`} sua conferência e não ${conferir === 1 ? "entra" : "entram"} aqui.`),
+    parte("Título", texto("titulo")),
+    parte("Resumo", (novo.resumo ?? []).map((_, i) => texto(`resumo.${i}`))),
+    parte("Experiência", (novo.experiencias ?? []).map((e, i) => h("div", { class: "parte" },
+      h("div", {}, h("b", {}, [e.cargo, e.empresa].filter(Boolean).join(" · ")), h("div", { class: "suave" }, e.periodo)),
+      (e.texto ?? []).map((_, j) => texto(`experiencias.${i}.texto.${j}`)), (e.itens ?? []).map((_, j) => texto(`experiencias.${i}.itens.${j}`, true))))),
+    parte("Competências", (novo.competencias ?? []).join(", ")),
+    parte("Ferramentas", (novo.ferramentas ?? []).map((g) => h("div", {}, `${g.grupo}: ${g.itens.join(", ")}`))),
+    parte("Formação", (novo.formacao ?? []).map((f) => h("div", {}, f))),
+    h("div", { class: "rodape-folha" }, h("button", { type: "button", class: "btn cheio grande", onclick: usar }, `Usar as ${lote.length} melhorias`)),
+  ]);
+}
+
 const itens = (titulo, lista_) => lista_.length ? h("div", {}, h("h2", {}, titulo), h("ul", { class: "pontos" }, lista_.map((t) => h("li", {}, t)))) : null;
 const abrirIa = () => abrirFolha("Leitura da IA", () => { const r = resultado(); return [h("div", {}, r.parecer),
   Object.entries(CRITERIOS).map(([k, nome]) => h("div", {}, h("div", { class: "lado" }, h("b", {}, nome), h("span", { class: "nota" }, `${r.criterios[k].nota}/10`)), h("div", { class: "suave" }, r.criterios[k].motivo))),
@@ -145,6 +175,8 @@ export function telaDaNota({ voltar, indicador, barra }) {
     const linhas = lista === "melhorias"
       ? sugestoes.map((m) => { const s = situacaoDe(m); return linha(nomeDoTrecho(m.onde), s === "usada" ? "No seu currículo" : s === "mudou" ? "Você mudou este trecho" : `${IMPACTO[m.impacto]}${m.novidades?.length ? " · confira antes" : ""}`, s === "usada", () => abrirMelhoria(m)); })
       : r.perguntas.map((p) => linha(p.pergunta, respostaDe(p) ? "Respondida" : nomeDoTrecho(p.onde), Boolean(respostaDe(p)), () => abrirPergunta(p)));
+    if (lista === "melhorias" && prontas().length > 1) linhas.unshift(h("button", { type: "button", class: "linha lado abre", "data-foco": "previa", onclick: abrirPrevia },
+      h("b", {}, "Ver como ficaria com todas"), icone("curriculo")));
     corpo = [h("div", { class: "papel placares" }, placar("Leitura da IA", r.nota, abrirIa), placar("Sistema (ATS)", r.ats.nota, abrirAts)), estado(),
       h("div", { class: "etapas" }, aba("melhorias", "Melhorias", sugestoes.filter((m) => situacaoDe(m) === "aberta").length), aba("perguntas", "Perguntas", semResposta())),
       h("div", { class: "papel" }, linhas.length ? linhas : h("div", { class: "vazio" }, lista === "melhorias" ? "Nenhuma sugestão desta vez." : "Nenhuma pergunta desta vez."))];
