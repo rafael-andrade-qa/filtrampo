@@ -108,19 +108,26 @@ class Supabase {
     return texto ? JSON.parse(texto) : null;
   }
   async carregar() {
-    const [vagas, perguntas, robo, [nota], prontas] = await Promise.all([
+    const [vagas, perguntas, robo, [nota], prontas, candidaturas] = await Promise.all([
       this.#pedir("GET", "vagas?select=*&status=neq.pulada&order=criada_em.desc&limit=1000"),
       this.#pedir("GET", "perguntas?select=*&anos=is.null&order=habilidade"),
       this.#pedir("GET", "robo?select=*"),
       this.#pedir("GET", "avaliacoes?select=perguntas:resultado-%3Eperguntas,respostas"),
       this.respostasProntas(),
+      this.candidaturas(),
     ]);
     const faltaNaNota = (nota?.perguntas ?? []).some((p) => !nota.respostas.some((x) => x.pergunta === p.pergunta));
     // vaga encerrada e vaga afirmativa de grupo que a pessoa não marcou não aparecem em lugar nenhum
     const oculta = (v) => v.status === "descartada" && /^Vaga (exclusiva|afirmativa|encerrada)\b/.test(v.motivo ?? "");
-    return { vagas: vagas.filter((v) => !oculta(v)), perguntas, falta: faltaNaNota || faltamRespostas(prontas) > 0, robo: robo[0] ?? { pausado: false } };
+    return { vagas: vagas.filter((v) => !oculta(v)), perguntas, falta: faltaNaNota || faltamRespostas(prontas) > 0, candidaturas, robo: robo[0] ?? { pausado: false } };
   }
   mudar(ids, campos) { return this.#pedir("PATCH", `vagas?id=in.(${ids.map(encodeURIComponent).join(",")})`, campos); }
+  // O computador da busca atende o pedido, preenche e conta em que ponto está (robo/__main__.py, atender_candidatura).
+  candidaturas() { return this.#pedir("GET", "candidaturas?select=vaga_id,situacao,faltam,recado,pedida_em"); }
+  pedirCandidatura(id) {
+    return this.#pedir("POST", "candidaturas?on_conflict=vaga_id", [{ vaga_id: id, situacao: "pedida", faltam: 0, recado: null, pedida_em: new Date().toISOString() }], "resolution=merge-duplicates,return=minimal");
+  }
+  cancelarCandidatura(id) { return this.#pedir("DELETE", `candidaturas?vaga_id=eq.${encodeURIComponent(id)}&situacao=eq.pedida`); }
   perguntas() { return this.#pedir("GET", "perguntas?select=id,habilidade,anos&order=habilidade"); }
   responder(id, anos) { return this.#pedir("PATCH", `perguntas?id=eq.${encodeURIComponent(id)}`, { anos }); }
   respostasProntas() { return this.#pedir("GET", "respostas?select=chave,pergunta,tipo,opcoes,resposta,dispensada&order=criada_em"); }
@@ -144,6 +151,7 @@ class Exemplo {
       id: String(id), titulo, empresa, contrato, canal, status, link: "https://example.com/vaga", nota: 4.2, motivo: "", local: "Remoto",
       requisitos: [], avisos: [], publicada_em: h(-5), criada_em: h(-2), ...resto });
     this.d = {
+      candidaturas: [],
       robo: { pausado: false, ultima_rodada: h(-0.6), resumo: { lidas: 64, novas: 5, descartadas: 11 } },
       perguntas: [{ id: "p1", habilidade: "Cypress" }, { id: "p2", habilidade: "K6" }],
       vagas: [
@@ -168,6 +176,9 @@ class Exemplo {
   async situacao() { return { aceitou: true, temCadastro: true, temCurriculo: true }; }
   async carregar() { const d = structuredClone(this.d); return { ...d, perguntas: d.perguntas.filter((p) => p.anos == null) }; }
   async mudar(ids, campos) { this.d.vagas.forEach((v) => ids.includes(v.id) && Object.assign(v, campos)); }
+  async candidaturas() { return structuredClone(this.d.candidaturas); }
+  async pedirCandidatura(id) { await this.cancelarCandidatura(id); this.d.candidaturas.push({ vaga_id: id, situacao: "pedida", faltam: 0, recado: null, pedida_em: new Date().toISOString() }); }
+  async cancelarCandidatura(id) { this.d.candidaturas = this.d.candidaturas.filter((c) => c.vaga_id !== id); }
   async responder(id, anos) { this.d.perguntas.find((p) => p.id === id).anos = anos; }
   async pausar(pausado) { this.d.robo.pausado = pausado; }
 }

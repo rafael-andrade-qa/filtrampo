@@ -107,6 +107,61 @@ const emPaginas = (lista, itens, porPagina) => paginar(lista, itens, est.paginas
 function enviei(v) {
   mudar([v.id], { status: "enviada", enviada_em: new Date().toISOString() }, "Marcada como enviada", { status: v.status, enviada_em: v.enviada_em ?? null });
 }
+// O pedido de candidatura: o app só pede; quem abre a vaga e preenche é o computador da busca, e quem envia é a pessoa.
+const NA_JANELA = ["preenchendo", "abrir", "conferir"];
+const andando = (c) => c?.situacao === "pedida" || NA_JANELA.includes(c?.situacao);
+const pedidoDe = (v) => v.status === "aprovada" ? est.d.candidaturas.find((c) => c.vaga_id === v.id) : null;
+const RESUMO = { pedida: "Esperando o computador", preenchendo: "Preenchendo", abrir: "Aberta no computador", conferir: "Falta enviar no computador" };
+const resumoDoPedido = (c) => c && (RESUMO[c.situacao] ?? "Não foi enviada");
+function textoDoPedido(c) {
+  if (c.situacao === "pedida") return est.d.candidaturas.some((x) => NA_JANELA.includes(x.situacao)) ? "Na fila. Há outra vaga aberta no computador."
+    : Date.now() - Date.parse(c.pedida_em) > 60e3 ? "Esperando o computador. Confira se ele está ligado, com a busca aberta." : "Abrindo no computador...";
+  if (c.situacao === "preenchendo") return "Preenchendo no computador...";
+  if (c.situacao === "abrir") return "Aberta no computador. Vá até o formulário, que eu preencho.";
+  if (c.situacao === "conferir") return c.faltam ? `Preenchida. ${c.faltam === 1 ? "Falta 1 resposta" : `Faltam ${c.faltam} respostas`}: complete e envie no computador.` : "Preenchida. Confira e envie no computador.";
+  return c.recado || "Não deu certo. Tente de novo.";
+}
+function candidatar(v) {
+  agir(async () => {
+    if (v.status !== "aprovada") await dados.mudar([v.id], { status: "aprovada" });
+    await dados.pedirCandidatura(v.id);
+  }, "Pedido enviado ao computador");
+}
+function blocoCandidatar(v) {
+  const c = pedidoDe(v), segue = andando(c);
+  return h("div", { class: "papel corpo" },
+    c ? h("div", { role: "status" }, comIcone(segue ? c.situacao === "conferir" ? "editar" : "relogio" : "alerta", textoDoPedido(c), segue ? "" : "alerta")) : null,
+    h("div", { class: "par" },
+      h("button", { type: "button", class: "btn neutro grande", onclick: () => enviei(v) }, icone("feito"), "Já enviei"),
+      !segue ? h("button", { type: "button", class: "btn cheio grande", onclick: () => candidatar(v) }, icone("enviar"), c ? "Tentar de novo" : "Candidatar")
+        : c.situacao === "pedida" ? h("button", { type: "button", class: "btn neutro grande", onclick: () => agir(() => dados.cancelarCandidatura(v.id), "Pedido cancelado") }, icone("tirar"), "Cancelar") : null));
+}
+// Enquanto há pedido em andamento, a tela segue a situação sozinha, menos no meio de uma edição.
+const editando = () => Boolean(pendente || document.querySelector("dialog[open]") || document.activeElement?.matches("input:not([type=checkbox]),select"));
+let vigia;
+function acompanhar() {
+  clearTimeout(vigia);
+  const pedidos = () => est.d.vagas.map(pedidoDe).filter(Boolean);
+  const vivos = pedidos().filter(andando);
+  if (!vivos.length) return;
+  const mostrado = () => JSON.stringify(pedidos().map(textoDoPedido));
+  const antes = mostrado(), d = est.d;
+  vigia = setTimeout(async () => {
+    try {
+      if (!document.hidden && !est.ocupado && !editando()) {
+        const agora = await dados.candidaturas();
+        const enviada = agora.some((c) => c.situacao === "enviada" && vivos.some((x) => x.vaga_id === c.vaga_id));
+        const novo = enviada ? await dados.carregar() : { ...d, candidaturas: agora };
+        if (est.d === d && !est.ocupado && !editando()) { // nada mudou por aqui enquanto a resposta vinha
+          est.d = novo;
+          if (enviada) avisar("Candidatura enviada");
+          if (enviada || mostrado() !== antes) { desenhar(); return; }
+        }
+      }
+    } catch (e) { if (e instanceof PrecisaEntrar) { telaEntrar(); return; } /* sem conexão: tenta na próxima */ }
+    acompanhar();
+  }, vivos.some((c) => c.situacao !== "conferir" && c.situacao !== "abrir") ? 4000 : 10000);
+}
 const botaoAbrir = (v) => { const url = linkSeguro(v.link); return url && redondo("abrir", `Abrir anúncio: ${v.titulo}`, { href: url, target: "_blank", rel: "noopener noreferrer" }); };
 const comIcone = (nome, texto, classe = "") => h("span", { class: `com-icone ${classe}` }, icone(nome), h("span", {}, texto));
 
@@ -170,7 +225,7 @@ function telaHoje() {
       prontas.fatia.length ? h("section", {},
         h("div", { class: "cabeca" }, h("h2", {}, "Para você enviar"), prontas.botoes),
         h("div", { class: "papel" }, prontas.fatia.map((v) => h("div", { class: "linha acao lado" },
-          h("button", { class: "texto", onclick: () => abrir(v) }, h("span", { class: "forte uma" }, v.titulo), h("span", { class: "suave uma" }, linhaMeta(v))),
+          h("button", { class: "texto", onclick: () => abrir(v) }, h("span", { class: "forte uma" }, v.titulo), h("span", { class: "suave uma" }, [resumoDoPedido(pedidoDe(v)), linhaMeta(v)].filter(Boolean).join(" · "))),
           botaoAbrir(v), redondo("feito", `Já enviei: ${v.titulo}`, { onclick: () => enviei(v) }))))) : null,
       h("section", {},
         h("div", { class: "cabeca lado" }, h("h2", {}, novas.length ? `Para aprovar · ${novas.length}` : "Para aprovar"), redondo("filtro", noPadrao() ? "Filtrar vagas" : "Filtrar vagas, filtro alterado",
@@ -207,7 +262,7 @@ function telaVaga() {
     h("main", {},
       v.status === "descartada" ? h("div", { class: "papel corpo" }, comIcone("bloqueio", v.motivo),
         h("button", { class: "btn", onclick: () => mudar([v.id], { status: "aprovada" }, "Vaga recuperada", { status: "descartada" }) }, "Recuperar mesmo assim")) : null,
-      v.status === "aprovada" ? h("button", { class: "btn cheio grande", onclick: () => enviei(v) }, icone("feito"), "Já enviei") : null,
+      v.status === "aprovada" ? blocoCandidatar(v) : null,
       v.avisos.length ? h("div", { class: "papel corpo" }, [...v.avisos].sort((a, b) => Number(b.grave) - Number(a.grave)).map((a) => comIcone(a.grave ? "alerta" : "info", a.texto, a.grave ? "alerta" : ""))) : null,
       v.requisitos.length ? h("section", {}, h("div", { class: "cabeca" }, h("h2", {}, "O que a vaga pede"), requisitos.botoes),
         h("div", { class: "papel" }, requisitos.fatia.map((r) => {
@@ -216,9 +271,10 @@ function telaVaga() {
             h("span", { class: "forte" }, r.nome, r.desejavel ? h("span", { class: "suave" }, " desejável") : null), h("span", { class: "suave" }, r.prova));
         }))) : null,
       !nova && v.status !== "descartada" ? andamento(v) : null),
-    nova ? h("div", { class: "acoes" },
+    nova ? h("div", { class: "acoes tres" },
       h("button", { class: "btn neutro grande", onclick: () => decidir(v, "pulada", "Vaga pulada") }, icone("tirar"), "Pular"),
-      h("button", { class: "btn cheio grande", onclick: () => decidir(v, "aprovada", "Vaga aprovada") }, icone("feito"), "Aprovar")) : barra(),
+      h("button", { class: "btn neutro grande", onclick: () => decidir(v, "aprovada", "Vaga aprovada") }, icone("feito"), "Aprovar"),
+      h("button", { class: "btn cheio grande", onclick: () => candidatar(v) }, icone("enviar"), "Candidatar")) : barra(),
   ];
 }
 function decidir(v, status, texto) { recuar(); mudar([v.id], { status }, texto, { status: "nova" }); }
@@ -273,7 +329,7 @@ function telaPipeline() {
     c.envios++; if (v.entrevista_em) c.entrevistas++;
   }
   const descartadas = est.etapa === "descartada";
-  const detalhe = (v) => !descartadas && [v.proximo, v.compromisso_em && diaHora(v.compromisso_em)].filter(Boolean).join(" · ");
+  const detalhe = (v) => !descartadas && [resumoDoPedido(pedidoDe(v)), v.proximo, v.compromisso_em && diaHora(v.compromisso_em)].filter(Boolean).join(" · ");
   return [
     h("header", {}, simbolo(), h("div", { class: "texto" }, h("h1", {}, "Candidaturas"), dados.exemplo ? h("div", { class: "suave" }, "Dados de exemplo") : null)),
     h("main", {},
@@ -338,6 +394,7 @@ function desenhar() {
   }
   mostrar();
   centrarEtapa(rolagem);
+  acompanhar();
 }
 // As etapas rolam para o lado: a escolhida fica no meio, para as vizinhas aparecerem.
 function centrarEtapa(antes) {

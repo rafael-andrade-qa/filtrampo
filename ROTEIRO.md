@@ -23,13 +23,13 @@ Para quem chega agora, pessoa ou IA: aonde queremos chegar, onde estamos e o que
 | Aprovar e acompanhar pelo celular | Pronto | `docs/app.js` |
 | Currículo adaptado por vaga | Pronto: só reordena e omite | `robo/curriculo.py` |
 | Nota ATS, leitura humana, melhorias e perguntas | Prontas no app, em Perfil > Nota do currículo. O computador precisa estar ligado para avaliar | `docs/nota.js`, `robo/avaliador.py`, `robo/ia.py`, `supabase/avaliacoes.sql` |
-| Candidatura pelo bot | Primeira versão, por comando no computador: preenche Greenhouse, Lever e Ashby e para antes de enviar | `robo/candidatura.py`, `robo/navegador.py` |
+| Candidatura pelo bot | Pedida pelo botão Candidatar no app, com a situação à vista; o computador, ligado, preenche Greenhouse, Lever e Ashby e para antes de enviar | `docs/app.js`, `robo/candidatura.py`, `robo/navegador.py`, `supabase/candidaturas.sql` |
 
 ### Como as peças conversam
 
 `robo/ciclo.py` faz uma rodada: `fontes` coleta, `cadastro` traduz as escolhas da pessoa, `regras` filtra e dá nota, `banco` grava no Supabase. O app em `docs/` lê o mesmo banco. A pessoa aprova no celular e, na rodada seguinte, `curriculo` gera o PDF da vaga aprovada. Tudo roda no computador do dono com `python -m robo vigiar`.
 
-Dados: a tabela `vagas` guarda vagas e situação de cada uma; `cadastros`, o que a pessoa quer e o currículo; `perguntas`, os anos por ferramenta; `respostas`, as respostas prontas para candidaturas; `aceites`, a versão da política aceita. Cada pessoa só enxerga as próprias linhas (RLS). Senhas, chave da API e PDFs ficam na pasta privada, fora do repositório.
+Dados: a tabela `vagas` guarda vagas e situação de cada uma; `cadastros`, o que a pessoa quer e o currículo; `perguntas`, os anos por ferramenta; `respostas`, as respostas prontas para candidaturas; `candidaturas`, os pedidos do botão Candidatar e a situação de cada um; `aceites`, a versão da política aceita. Cada pessoa só enxerga as próprias linhas (RLS). Senhas, chave da API e PDFs ficam na pasta privada, fora do repositório.
 
 ## Avaliador de currículo
 
@@ -85,6 +85,8 @@ Regras do bot:
 
 Como funciona (`python -m robo candidatar`): `candidatura.py` decide o que vai em cada campo, sem navegador e com testes; `navegador.py` lê a página, escreve e confere se o valor ficou. Um campo só é preenchido quando o nome dele é exatamente o esperado ("Nome completo da mãe" não é "Nome completo"). Durante o preenchimento, uma trava na página barra qualquer envio. 
 
+**Pelo app:** Candidatar aprova a vaga, se preciso, e grava o pedido em `candidaturas`. O `vigiar` olha a cada 10 segundos, em uma espera separada da avaliação e da busca, abre a janela e conta a situação: `preenchendo`, `abrir` (a pessoa precisa chegar ao formulário), `conferir` (com quantas respostas faltam), `enviada`, `parou` ou `erro`. A janela fica aberta até a pessoa enviar ou fechar, e a próxima vaga espera. Ao reiniciar, o que estava em andamento vira `parou`.
+
 **Respostas prontas** (tabela `respostas`, `docs/respostas.js`): telefone, cidade, pretensão em PJ e em CLT, inglês, início, links e as perguntas que os formulários fizeram. A pretensão segue o contrato da vaga; se ele não é conhecido, o campo fica para a pessoa. O nível de inglês é reconhecido em português e em inglês. Anos por ferramenta vêm de `perguntas`, e "onde soube da vaga", do canal em que ela foi achada. Depois do envio confirmado, o que a pessoa respondeu no site é guardado para as próximas. Não vira pergunta: a opcional, a de marcar várias, a sensível (raça, gênero, saúde, documentos) e a que só vale para uma empresa ou depende da pergunta de cima. A mesma ideia escrita de outro jeito ainda conta como pergunta nova, fora dos dados fixos.
 
 Conferido em 28/12/2026 em dez formulários reais (quatro no Greenhouse, três no Lever, três no Ashby), com pessoa fictícia e a saída de dados cortada: todos os campos escritos estavam certos e nada foi inventado. O que ainda não foi visto: uma candidatura de verdade até o fim, com CAPTCHA e a confirmação do site.
@@ -97,7 +99,7 @@ O que os formulários mostraram: quase todos pedem telefone e LinkedIn; muitos p
 2. **Avaliar o currículo do dono.** Avaliado em 28/12/2026, no geral e em 10 vagas; as seis melhorias gerais foram aceitas e estão em uso; faltam as respostas dele às perguntas, que agora aparecem no app. *Pronto quando:* ele aceitar ou recusar cada uma e a instrução estiver ajustada ao que ele recusou.
 3. **Bot, primeira versão.** Feito em 28/12/2026, com dados fictícios em dez formulários reais. O Playwright fica só em `robo/navegador.py`; a busca segue com a biblioteca padrão. Falta o dono fazer a primeira candidatura de verdade.
 4. **Banco de respostas.** Feito em 28/12/2026 e conferido nos mesmos dez formulários, com pessoa fictícia. Falta o dono responder as dele no app.
-5. **Botão Candidatar no app**, com a situação do envio. O app grava o pedido no banco e o computador do dono executa. *Pronto quando:* um toque no celular preencher uma candidatura no computador.
+5. **Botão Candidatar no app.** Feito em 28/12/2026 e conferido em formulários reais com pessoa fictícia. Falta o dono fazer a primeira pelo celular.
 6. **Nota e melhorias no app.** Feito em 28/12/2026. A chave da API não fica no app, que é público: o computador do dono avalia.
 7. **Sólides e Gupy no bot**, com o dono entrando na conta.
 8. **Leitor do Indeed**, quando chegar o primeiro alerta, e mais fontes.

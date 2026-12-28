@@ -271,6 +271,10 @@ def empresa_do_link(link):
     return codigo or next((p for p in partes.path.split("/") if p and p != "embed"), "")
 
 
+class Parou(Exception):
+    """A candidatura não seguiu. O texto é para a pessoa ler, na janela do comando ou no app."""
+
+
 def impedimento(vaga, bloqueio, ja_feitas):
     """O motivo para não candidatar, ou None. Bloqueio e repetição valem sempre."""
     if regras.empresa_bloqueada(vaga.get("empresa"), bloqueio) or regras.empresa_bloqueada(empresa_do_link(vaga["link"]), bloqueio):

@@ -247,7 +247,8 @@ class Janela:
             except Exception as erro:
                 ultimo = erro
         self._motor.stop()
-        raise SemNavegador(f"Não consegui abrir o Edge nem o Chrome: {str(ultimo).splitlines()[0]}")
+        # O motivo mais comum é outra candidatura aberta, que usa o mesmo perfil.
+        raise SemNavegador("Não consegui abrir o navegador. Se há outra candidatura aberta no computador, feche-a.") from ultimo
 
     def abrir(self, endereco):
         pagina = self.contexto.pages[0] if self.contexto.pages else self.contexto.new_page()

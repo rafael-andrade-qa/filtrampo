@@ -15,10 +15,14 @@ class ErroBanco(Exception):
 class Banco:
     def __init__(self, url, chave_publica, email, senha):
         self.url, self.chave, self.token = url.rstrip("/"), chave_publica, None
-        self.token = self._pedir("POST", "/auth/v1/token?grant_type=password",
-                                 {"email": email, "password": senha})["access_token"]
+        self._login = {"email": email, "password": senha}
+        self._entrar()
 
-    def _pedir(self, metodo, caminho, corpo=None, prefer=None):
+    def _entrar(self):
+        self.token = None
+        self.token = self._pedir("POST", "/auth/v1/token?grant_type=password", self._login)["access_token"]
+
+    def _pedir(self, metodo, caminho, corpo=None, prefer=None, de_novo=True):
         cab = {"apikey": self.chave, "Content-Type": "application/json"}
         if self.token:
             cab["Authorization"] = f"Bearer {self.token}"
@@ -30,6 +34,9 @@ class Banco:
             with urllib.request.urlopen(pedido, timeout=30) as r:
                 texto = r.read().decode()
         except urllib.error.HTTPError as erro:
+            if erro.code == 401 and self.token and de_novo:  # a entrada vence em uma hora, e a janela da vaga pode ficar aberta por mais
+                self._entrar()
+                return self._pedir(metodo, caminho, corpo, prefer, de_novo=False)
             raise ErroBanco(f"{metodo} {caminho.split('?')[0]}: {erro.code} {erro.read().decode()[:300]}") from None
         return json.loads(texto) if texto else None
 
@@ -71,6 +78,25 @@ class Banco:
     def concluir_avaliacao(self, **campos):
         """Se a pessoa pediu outra vez enquanto isso, o pedido novo continua valendo."""
         self._pedir("PATCH", "/rest/v1/avaliacoes?situacao=eq.fazendo", campos, "return=minimal")
+
+    def pegar_candidatura(self):
+        """A vaga do pedido mais antigo feito no app, já marcado como em andamento, ou None."""
+        linhas = self._pedir("GET", "/rest/v1/candidaturas?select=vaga_id&situacao=eq.pedida&order=pedida_em&limit=1")
+        if not linhas:
+            return None
+        id_ = linhas[0]["vaga_id"]
+        # Se a pessoa cancelou nesse meio-tempo, nada volta daqui.
+        return id_ if self._pedir("PATCH", f"/rest/v1/candidaturas?vaga_id=eq.{urllib.parse.quote(id_)}&situacao=eq.pedida",
+                                  {"situacao": "preenchendo"}, "return=representation") else None
+
+    def situar_candidatura(self, id_, **campos):
+        """Só enquanto está em andamento: pedido refeito ou cancelado no app não é alterado."""
+        self._pedir("PATCH", f"/rest/v1/candidaturas?vaga_id=eq.{urllib.parse.quote(id_)}&situacao=in.(preenchendo,abrir,conferir)", campos, "return=minimal")
+
+    def soltar_candidaturas(self):
+        """Ao começar, nenhuma janela está aberta: o que ficou pela metade não segue em andamento."""
+        self._pedir("PATCH", "/rest/v1/candidaturas?situacao=in.(preenchendo,abrir,conferir)",
+                    {"situacao": "parou", "recado": "A busca foi reiniciada no computador antes do envio."}, "return=minimal")
 
     def respostas(self):
         linhas = self._pedir("GET", "/rest/v1/perguntas?select=habilidade,anos&anos=not.is.null")

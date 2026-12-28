@@ -85,7 +85,7 @@ def atender_app(banco, config, ler_chave, avaliar=avaliador.para_o_app):
 
 
 def esperar_atendendo(segundos, entrar, atender, relogio=time.monotonic, dormir=time.sleep):
-    """Olha a cada 10 segundos se o app pediu uma avaliação."""
+    """Olha a cada 10 segundos se há um pedido do app."""
     fim, banco, entrou, falhou = relogio() + segundos, None, 0, False
     while relogio() < fim:
         try:
@@ -133,8 +133,8 @@ def aplicar_melhorias(a):
     print(f"Este é agora o currículo em uso. O anterior está em {copia.name}.")
 
 
-def candidatar(banco, original, perfil, bloqueio, a):
-    """Abre a vaga em uma janela, preenche o que sabe e espera. Quem confere e envia é a pessoa."""
+def escolher_vaga(banco, a):
+    """A vaga pedida no comando, ou None depois de mostrar a lista."""
     aprovadas = [v for v in banco.vagas() if v["status"] == "aprovada"]
     if not a.link and not a.vaga:
         if not aprovadas:
@@ -142,51 +142,58 @@ def candidatar(banco, original, perfil, bloqueio, a):
         for n, v in enumerate(aprovadas, 1):
             print(f"  {n:2d}. {v['titulo']} · {v['empresa']}  ({candidatura.site_do_formulario(v['link']) or 'você abre o formulário'})")
         print("Para começar: python -m robo candidatar --vaga 1")
-        return
+        return None
     if a.link:
         if not a.link.startswith("https://"):
             sys.exit("O endereço da vaga precisa começar com https://")
         vaga = next((v for v in aprovadas if v["link"] == a.link), None) or {"titulo": "", "empresa": candidatura.empresa_do_link(a.link), "link": a.link}
         vaga.setdefault("chave", regras.chave({"link": a.link}))
-    elif 1 <= a.vaga <= len(aprovadas):
-        vaga = aprovadas[a.vaga - 1]
-    else:
+        return vaga
+    if not 1 <= a.vaga <= len(aprovadas):
         sys.exit(f"Escolha uma vaga de 1 a {len(aprovadas)}.")
-    guardadas, respostas = a.privado / "candidaturas", banco.respostas_prontas()
+    return aprovadas[a.vaga - 1]
+
+
+def candidatar(banco, original, perfil, bloqueio, vaga, privado, contar=lambda situacao, faltam=0: None, espera=600):
+    """Abre a vaga em uma janela, preenche o que sabe e espera. Quem confere e envia é a pessoa.
+
+    contar recebe cada situação, para o app mostrar. Só termina sem erro se o site confirmar o envio."""
+    guardadas, respostas = privado / "candidaturas", banco.respostas_prontas()
     dados, prontas = candidatura.dados_da_pessoa(original, respostas, vaga, banco.respostas()), candidatura.respostas_prontas(respostas)
 
-    def conferir():
+    def conferir(vaga):
         motivo = candidatura.impedimento(vaga, bloqueio, candidatura.registros(guardadas))
         if motivo:
-            sys.exit(f"Parei: {motivo}.")
+            raise candidatura.Parou(f"Parei: {motivo}.")
 
-    conferir()
+    conferir(vaga)
     try:
-        with navegador.Janela(a.privado / "navegador") as janela:
+        with navegador.Janela(privado / "navegador") as janela:
             pagina = janela.abrir(vaga["link"])
             if not vaga.get("descricao"):
                 vaga.update(titulo=vaga["titulo"] or pagina.title(), descricao=pagina.locator("body").inner_text())
-                conferir()
-            pdf = curriculo.caminho_do_pdf(a.privado / "curriculos", original, vaga)
+                conferir(vaga)
+            pdf = curriculo.caminho_do_pdf(privado / "curriculos", original, vaga)
             if not pdf.exists():
                 curriculo.imprimir_pdf(curriculo.em_html(curriculo.adaptar(original, vaga, perfil)), pdf)
             conhecido = candidatura.site_do_formulario(vaga["link"])
             if conhecido:
                 pagina.goto(candidatura.endereco_do_formulario(vaga["link"]), wait_until="domcontentloaded")
             else:
+                contar("abrir")
                 print("Na janela que abriu, vá até o formulário de candidatura. Eu preencho se for do Greenhouse, do Lever ou do Ashby.")
-            quadro = navegador.esperar_formulario(janela.contexto, 20 if conhecido else 600)
+            quadro = navegador.esperar_formulario(janela.contexto, 20 if conhecido else espera)
             if not quadro:
-                sys.exit("Não achei um formulário que eu saiba preencher. A vaga pode ter encerrado.")
+                raise candidatura.Parou("Não achei o formulário. A vaga pode ter encerrado." if conhecido else "Não cheguei a um formulário que eu saiba preencher.")
             if not conhecido:  # só agora dá para ver de quem é o formulário
-                motivo = candidatura.impedimento(dict(vaga, link=quadro.url), bloqueio, candidatura.registros(guardadas))
-                if motivo:
-                    sys.exit(f"Parei: {motivo}.")
+                conferir(dict(vaga, link=quadro.url))
+            contar("preenchendo")
             print("Preenchendo...")
             feitos, faltam = navegador.preencher(quadro, dados, prontas, pdf)
             candidatura.registrar(guardadas, vaga, feitos, faltam, pdf)
             print(f"\nPreenchi {len(feitos)}: {', '.join(c['rotulo'] for c, _ in feitos)}")
             obrigatorios = [c for c in faltam if c["obrigatorio"]]
+            contar("conferir", sum(not c["valor"] for c in obrigatorios))
             if obrigatorios:
                 print(f"\nFaltam {len(obrigatorios)} obrigatórios, para você responder na janela:")
                 print("\n".join(f"  - {c['rotulo'][:110]}" + (" (o site já preencheu: confira)" if c["valor"] else "") for c in obrigatorios))
@@ -195,19 +202,45 @@ def candidatar(banco, original, perfil, bloqueio, a):
             perguntadas = candidatura.para_perguntar(faltam, vaga, dados)
             banco.perguntar_no_app(perguntadas)
             enviou, escritos = navegador.esperar_envio(quadro)
-            if enviou:
-                candidatura.registrar(guardadas, vaga, feitos, faltam, pdf, enviada=True)
-                if vaga.get("id"):
-                    banco.marcar_enviada(vaga["id"], datetime.now(timezone.utc).isoformat())
-                print("Candidatura enviada. Já marquei no app." if vaga.get("id") else "Candidatura enviada.")
-                novas = candidatura.aprendidas(perguntadas, escritos, vaga, dados)
-                banco.guardar_aprendidas(novas)
-                if novas:
-                    print(f"Respostas guardadas para as próximas vagas: {len(novas)}. Confira no app, em Perfil > Respostas prontas.")
-            else:
-                print("A janela foi fechada sem confirmação de envio. Se você enviou, marque no app.")
+            if not enviou:
+                raise candidatura.Parou("A janela foi fechada sem confirmação de envio. Se você enviou, marque no app.")
+            candidatura.registrar(guardadas, vaga, feitos, faltam, pdf, enviada=True)
+            if vaga.get("id"):
+                banco.marcar_enviada(vaga["id"], datetime.now(timezone.utc).isoformat())
+            contar("enviada")
+            print("Candidatura enviada. Já marquei no app." if vaga.get("id") else "Candidatura enviada.")
+            novas = candidatura.aprendidas(perguntadas, escritos, vaga, dados)
+            banco.guardar_aprendidas(novas)
+            if novas:
+                print(f"Respostas guardadas para as próximas vagas: {len(novas)}. Confira no app, em Perfil > Respostas prontas.")
     except navegador.SemNavegador as erro:
-        sys.exit(str(erro))
+        raise candidatura.Parou(str(erro)) from None
+
+
+def atender_candidatura(banco, config, perfil, do_arquivo, privado, fazer=candidatar):
+    """Preenche a vaga pedida no app, se houver. Uma por vez: a próxima espera a janela fechar."""
+    id_ = banco.pegar_candidatura()
+    if not id_:
+        return False
+    contar = lambda situacao, faltam=0, recado=None: banco.situar_candidatura(id_, situacao=situacao, faltam=faltam, recado=recado)
+    try:
+        meu_config, meu_perfil, original = cadastro.aplicar(*banco.cadastro(), config, perfil, do_arquivo)
+        vaga = next((v for v in banco.vagas() if v["id"] == id_ and v["status"] == "aprovada"), None)
+        if not original:
+            raise candidatura.Parou("Falta o currículo no Perfil.")
+        if not vaga:
+            raise candidatura.Parou("A vaga não está mais em Para enviar.")
+        print(f"\nCandidatura pedida no app: {vaga['titulo']} · {vaga['empresa']}")
+        # Quem pediu pode estar longe do computador: a janela espera até ser fechada.
+        fazer(banco, original, meu_perfil, meu_config["bloqueio"], vaga, privado, contar, float("inf"))
+    except candidatura.Parou as motivo:
+        print(f"  {motivo}")
+        contar("parou", recado=str(motivo)[:300])
+    except Exception as erro:
+        # O detalhe técnico fica aqui; no app, só o que ajuda a pessoa.
+        print(f"  Candidatura falhou: {erro}")
+        contar("erro", recado="A janela fechou ou a página falhou.")
+    return True
 
 
 def gravar(arquivo, dados):
@@ -304,7 +337,12 @@ def main():
             avaliar_curriculo(original, banco.vagas(), meu_config, a)
             return
         if a.acao == "candidatar":
-            candidatar(banco, original, meu_perfil, meu_config["bloqueio"], a)
+            vaga = escolher_vaga(banco, a)
+            try:
+                if vaga:
+                    candidatar(banco, original, meu_perfil, meu_config["bloqueio"], vaga, a.privado)
+            except candidatura.Parou as motivo:
+                sys.exit(str(motivo))
             return
         if not gerar_curriculos(banco, meu_perfil, original):
             print("Nenhum currículo novo: só vagas aprovadas e ainda sem PDF entram.")
@@ -320,7 +358,17 @@ def main():
         return
     # Em paralelo: uma busca leva minutos, e quem pediu a nota no app está esperando.
     atender = lambda banco: atender_app(banco, config, lambda: ia.ler_chave(a.privado))
-    threading.Thread(target=esperar_atendendo, args=(float("inf"), entrar, atender), daemon=True).start()
+    soltou = []
+
+    def candidatar_pelo_app(banco):
+        if not soltou:
+            banco.soltar_candidaturas()
+            soltou.append(True)
+        atender_candidatura(banco, config, perfil, do_arquivo, a.privado)
+
+    # A candidatura tem a sua própria espera, porque a janela fica aberta até a pessoa enviar.
+    for atendente in (atender, candidatar_pelo_app):
+        threading.Thread(target=esperar_atendendo, args=(float("inf"), entrar, atendente), daemon=True).start()
     while True:
         try:
             uma_rodada()

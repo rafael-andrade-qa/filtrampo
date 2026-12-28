@@ -1,10 +1,17 @@
 """O bot de candidatura: o que ele escreve, o que deixa para a pessoa e o que nunca faz. Sem rede."""
+import contextlib
+import io
+import json
 import re
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest import mock
 
 from robo import candidatura as c, navegador
+from robo.__main__ import atender_candidatura, candidatar
+from robo.banco import Banco, ErroBanco
 
 CURRICULO = {"nome": "Pessoa Exemplo da Silva", "contato": ["Brasil", "pessoa@exemplo.com", "linkedin.com/in/pessoa-exemplo"],
              "experiencias": [{"empresa": "Empresa Um", "periodo": "2022 - Atual"}, {"empresa": "Empresa Dois", "periodo": "2019 - 2022"}]}
@@ -178,6 +185,91 @@ class Travas(unittest.TestCase):
         fonte = Path(navegador.__file__).read_text(encoding="utf-8")
         self.assertNotRegex(fonte, r"press\(\s*[\"']Enter|requestSubmit|\.submit\(")
         self.assertEqual(set(re.findall(r"\.press\(\"(\w+)\"\)", fonte)), {"Escape"})
+
+
+class PedidoDoApp(unittest.TestCase):
+    """O botão Candidatar: o app pede, o computador atende e conta em que ponto está."""
+    class Banco:
+        def __init__(self, id_="v1", status="aprovada", curriculo=CURRICULO):
+            self.id, self.status, self.curriculo, self.ditas = id_, status, curriculo, []
+        def pegar_candidatura(self): return self.id
+        def cadastro(self): return {"curriculo": self.curriculo, "habilidades": [], "bloqueio": BLOQUEIO}, []
+        def vagas(self): return [{"id": "v1", "status": self.status, "titulo": "QA", "empresa": "Empresa Boa", "link": "https://example.com/v", "chave": "abc", "descricao": "Testes"}]
+        def situar_candidatura(self, id_, **campos): self.ditas.append((id_, campos["situacao"], campos["faltam"], campos["recado"]))
+        def respostas(self): return {}
+        def respostas_prontas(self): return {}
+
+    def atender(self, banco, fazer, pasta="."):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return atender_candidatura(banco, {}, {}, None, Path(pasta), fazer)
+
+    def test_conta_cada_passo_e_espera_a_pessoa_chegar(self):
+        visto = {}
+        def fazer(banco, original, perfil, bloqueio, vaga, privado, contar, espera):
+            visto.update(vaga=vaga["id"], espera=espera, bloqueio=bloqueio)
+            contar("conferir", 2)
+            contar("enviada")
+        banco = self.Banco()
+        self.assertTrue(self.atender(banco, fazer))
+        self.assertEqual(banco.ditas, [("v1", "conferir", 2, None), ("v1", "enviada", 0, None)])
+        self.assertEqual((visto["vaga"], visto["espera"], bool(visto["bloqueio"])), ("v1", float("inf"), True))
+
+    def test_sem_pedido_nao_abre_nada(self):
+        self.assertFalse(self.atender(self.Banco(None), self.fail))
+
+    def test_o_que_impede_aparece_no_app(self):
+        def falha(*_): raise OSError("segredo interno")
+        def fechou(*_): raise c.Parou("A janela foi fechada.")
+        for banco, fazer, dito in ((self.Banco(status="enviada"), self.fail, ("parou", "A vaga não está mais em Para enviar.")),
+                                   (self.Banco(curriculo=None), self.fail, ("parou", "Falta o currículo no Perfil.")),
+                                   (self.Banco(), fechou, ("parou", "A janela foi fechada.")),
+                                   (self.Banco(), falha, ("erro", "A janela fechou ou a página falhou."))):
+            self.assertTrue(self.atender(banco, fazer))
+            self.assertEqual([(s, r) for _, s, _, r in banco.ditas], [dito])
+
+    def test_bloqueio_e_repetida_param_antes_de_abrir_o_navegador(self):
+        abrir, navegador.Janela = navegador.Janela, self.fail
+        try:
+            with tempfile.TemporaryDirectory() as pasta:
+                banco = self.Banco()
+                vaga = dict(banco.vagas()[0], empresa="Acme")
+                banco.vagas = lambda: [vaga]
+                self.atender(banco, candidatar, pasta)
+                vaga["empresa"] = "Empresa Boa"
+                c.registrar(Path(pasta) / "candidaturas", vaga, [], [], "x.pdf", enviada=True)
+                self.atender(banco, candidatar, pasta)
+        finally:
+            navegador.Janela = abrir
+        self.assertEqual([(s, r) for _, s, _, r in banco.ditas], [("parou", "Parei: empresa bloqueada no seu cadastro."), ("parou", "Parei: você já se candidatou a esta vaga.")])
+
+    def test_situacoes_iguais_no_banco_no_robo_e_no_app(self):
+        raiz = Path(__file__).resolve().parents[1]
+        ler = lambda *p: raiz.joinpath(*p).read_text(encoding="utf-8")
+        aceitas = set(re.findall(r"'(\w+)'", re.search(r"situacao in \(([^)]*)\)", ler("supabase", "candidaturas.sql"))[1]))
+        contadas = set(re.findall(r'contar\("(\w+)"', ler("robo", "__main__.py")))
+        self.assertLessEqual(contadas, aceitas)
+        no_app = set(re.findall(r"(\w+): ", re.search(r"const RESUMO = \{(.*)\};", ler("docs", "app.js"))[1]))
+        self.assertEqual(no_app, aceitas - {"enviada", "parou", "erro"})
+
+
+class EntradaVencida(unittest.TestCase):
+    def test_entra_de_novo_uma_vez_e_repete_o_pedido(self):
+        pedidos, vencida = [], [True]
+        def responder_(pedido, timeout):
+            pedidos.append((pedido.get_method(), pedido.full_url.split("/v1/")[1].split("?")[0], pedido.get_header("Authorization")))
+            if "token" in pedido.full_url:
+                return io.BytesIO(json.dumps({"access_token": f"t{len(pedidos)}"}).encode())
+            if vencida[0]:
+                vencida[0] = vencida[0] == "sempre" and "sempre"
+                raise urllib.error.HTTPError(pedido.full_url, 401, "", {}, io.BytesIO(b"venceu"))
+            return io.BytesIO(b"[]")
+        with mock.patch("urllib.request.urlopen", responder_):
+            banco = Banco("https://x.example", "publica", "pessoa@exemplo.com", "senha")
+            self.assertIsNone(banco.pegar_candidatura())
+            self.assertEqual([p[1:] for p in pedidos], [("token", None), ("candidaturas", "Bearer t1"), ("token", None), ("candidaturas", "Bearer t3")])
+            vencida[0] = "sempre"
+            with self.assertRaises(ErroBanco):
+                banco.pegar_candidatura()
 
 
 class NoNavegador(unittest.TestCase):

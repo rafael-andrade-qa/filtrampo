@@ -116,6 +116,10 @@ html:has(.folha[open]){overflow:hidden}
 @media(min-width:680px){.folha{margin:auto;border-radius:22px;max-width:520px}}
 .acoes{position:sticky;bottom:0;display:grid;grid-template-columns:1fr 2fr;gap:10px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--papel);border-top:1px solid #d9dcea}
 .acoes.unica{grid-template-columns:1fr}
+.acoes.tres{grid-template-columns:1fr 1.15fr 1.4fr;gap:8px}
+.acoes.tres .btn{padding:0 8px;gap:6px}
+@media(max-width:350px){.acoes.tres .icone{display:none}}
+.par{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}
 #aviso{position:fixed;left:50%;bottom:calc(66px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(600px,calc(100% - 32px));z-index:5}
 #aviso>div{background:var(--tinta);color:#fff;border-radius:14px;padding:4px 8px 4px 16px;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600}
 #aviso button{border:0;background:none;color:var(--lima);font-weight:700;min-height:44px;padding:0 12px}

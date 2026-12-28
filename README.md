@@ -34,7 +34,7 @@ python -m robo testar
 ## 2. Banco (Supabase)
 
 1. Crie um projeto em supabase.com.
-2. No **SQL Editor**, rode, nesta ordem, `esquema.sql`, `cadastro.sql`, `excluir_conta.sql`, `aceites.sql`, `areas.sql`, `avaliacoes.sql` e `respostas.sql`, da pasta `supabase`. Os arquivos `testar_*.sql` conferem a exclusão, o aceite, a avaliação e as respostas com contas fictícias e desfazem tudo no fim.
+2. No **SQL Editor**, rode, nesta ordem, `esquema.sql`, `cadastro.sql`, `excluir_conta.sql`, `aceites.sql`, `areas.sql`, `avaliacoes.sql`, `respostas.sql` e `candidaturas.sql`, da pasta `supabase`. Os arquivos `testar_*.sql` conferem a exclusão, o aceite, a avaliação, as respostas e os pedidos de candidatura com contas fictícias e desfazem tudo no fim.
 3. Em **Authentication**, crie o seu usuário (e-mail e senha) e **desative novos cadastros**.
 4. Nas chaves de API do projeto, copie a URL e a chave **pública** (publishable ou anon). Nunca use a chave secreta.
 5. Preencha `docs/config.js` com a URL e a chave pública.
@@ -106,6 +106,10 @@ A parte com IA usa a API da Anthropic, cobrada à parte do plano do Claude. Crie
 ## Candidatura pelo bot
 
 O bot abre a vaga em uma janela do Edge ou do Chrome, anexa o currículo, preenche o que sabe e para. Quem confere e envia é a pessoa. Precisa do Playwright, a única dependência externa: `python -m pip install playwright`.
+
+Pelo app, toque em **Candidatar** na vaga, com o `vigiar` aberto no computador. Em até 10 segundos a janela abre lá, e a vaga mostra no celular em que ponto está: esperando, preenchendo, quantas respostas faltam, enviada ou por que parou. Vai uma vaga por vez; a próxima espera a janela fechar. Fechar o `vigiar` fecha a janela.
+
+Pelos comandos:
 
 ```
 python -m robo candidatar                    lista as vagas aprovadas no app
