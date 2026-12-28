@@ -154,15 +154,15 @@ def escolher_vaga(banco, a):
     return aprovadas[a.vaga - 1]
 
 
-def candidatar(banco, original, perfil, bloqueio, vaga, privado, contar=lambda situacao, faltam=0, recado=None: None, espera=600):
+def candidatar(banco, original, perfil, config, vaga, privado, contar=lambda situacao, faltam=0, recado=None: None, espera=600):
     """Abre a vaga em uma janela, preenche o que sabe e espera. Quem confere e envia é a pessoa.
 
     contar recebe cada situação, para o app mostrar. Só termina sem erro se o site confirmar o envio."""
     guardadas, respostas = privado / "candidaturas", banco.respostas_prontas()
-    dados, prontas = candidatura.dados_da_pessoa(original, respostas, vaga, banco.respostas()), candidatura.respostas_prontas(respostas)
+    dados, prontas = candidatura.dados_da_pessoa(original, respostas, vaga, banco.respostas(), config),candidatura.respostas_prontas(respostas)
 
     def conferir(vaga):
-        motivo = candidatura.impedimento(vaga, bloqueio, candidatura.registros(guardadas))
+        motivo = candidatura.impedimento(vaga, config["bloqueio"],candidatura.registros(guardadas))
         if motivo:
             raise candidatura.Parou(f"Parei: {motivo}.")
 
@@ -269,7 +269,7 @@ def atender_candidatura(banco, config, perfil, do_arquivo, privado, fazer=candid
             raise candidatura.Parou("A vaga não está mais em Para enviar.")
         print(f"\nCandidatura pedida no app: {vaga['titulo']} · {vaga['empresa']}")
         # Quem pediu pode estar longe do computador: a janela espera até ser fechada.
-        fazer(banco, original, meu_perfil, meu_config["bloqueio"], vaga, privado, contar, float("inf"))
+        fazer(banco, original, meu_perfil, meu_config, vaga, privado, contar, float("inf"))
     except candidatura.Parou as motivo:
         print(f"  {motivo}")
         contar("parou", recado=str(motivo)[:300])
@@ -377,7 +377,7 @@ def main():
             vaga = escolher_vaga(banco, a)
             try:
                 if vaga:
-                    candidatar(banco, original, meu_perfil, meu_config["bloqueio"], vaga, a.privado)
+                    candidatar(banco, original, meu_perfil, meu_config, vaga, a.privado)
             except candidatura.Parou as motivo:
                 sys.exit(str(motivo))
             return

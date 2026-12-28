@@ -3,10 +3,29 @@ import { SUPABASE_URL, SUPABASE_CHAVE_PUBLICA } from "./config.js";
 
 const CHAVE_SESSAO = "vagas-qa-sessao";
 // A data de docs/privacidade.html. Ao mudar, o app pede o aceite de novo a todos.
-const POLITICA = "2026-12-31";
+const POLITICA = "2027-01-01";
+// O que o cadastro e o currículo já respondem, para não perguntar de novo. As regras são as de ja_informado, em robo/candidatura.py.
+const INGLES_DO_CADASTRO = { nao: "Não falo", le: "Intermediário", conversa: "Intermediário" };
+export function jaInformado({ pisos, ingles, cidade, niveis, contato, formacao, competencias } = {}) {
+  const contatos = (contato ?? []).map((c) => c.trim()), sabido = {};
+  const anotar = (chave, valor) => { if (valor) sabido[`dado:${chave}`] = valor; };
+  anotar("telefone", contatos.find((c) => /^\+?[\d\s().-]{10,20}$/.test(c)));
+  anotar("cidade", [cidade?.trim() ?? "", ...contatos].find((c) => /^[^\d,/]{3,40}[,/-]\s*[A-Z]{2}$/.test(c)));
+  const github = contatos.find((c) => /github\.com\//i.test(c));
+  anotar("github", github && (/^http/i.test(github) ? github : `https://${github}`));
+  const texto = [...(formacao ?? []), ...(competencias ?? [])].join("\n").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const nivel = texto.match(/\bingles[^a-z0-9\n]{1,4}(?:nivel )?(basico|intermediario|avancado|fluente)\b/)?.[1];
+  anotar("ingles", { basico: "Básico", intermediario: "Intermediário", avancado: "Avançado", fluente: "Fluente" }[nivel] ?? INGLES_DO_CADASTRO[ingles]);
+  for (const contrato of ["PJ", "CLT"]) {
+    const valores = Object.fromEntries((niveis ?? []).map((n) => [n, pisos?.[n]?.[contrato]]).filter(([, v]) => v >= 1000 && v <= 99999));
+    if (Object.keys(valores).length) anotar(`pretensao_${contrato.toLowerCase()}`, valores);
+  }
+  return sabido;
+}
 // Respostas prontas que todo formulário pede. As outras só viram pendência quando uma vaga pergunta.
 export const ESSENCIAIS = ["dado:telefone", "dado:cidade"];
-export const faltamRespostas = (linhas) => linhas.filter((l) => !l.resposta && !l.dispensada).length + ESSENCIAIS.filter((c) => !linhas.some((l) => l.chave === c)).length;
+export const faltamRespostas = (linhas, sabido) => linhas.filter((l) => !l.resposta && !l.dispensada && !sabido[l.chave]).length
+  + ESSENCIAIS.filter((c) => !sabido[c] && !linhas.some((l) => l.chave === c)).length;
 export class PrecisaEntrar extends Error {}
 const buscar = (endereco, opcoes) => fetch(endereco, opcoes).catch(() => { throw new Error("Sem conexão. Tente de novo."); });
 
@@ -108,18 +127,19 @@ class Supabase {
     return texto ? JSON.parse(texto) : null;
   }
   async carregar() {
-    const [vagas, perguntas, robo, [nota], prontas, candidaturas] = await Promise.all([
+    const [vagas, perguntas, robo, [nota], prontas, candidaturas, [cadastro]] = await Promise.all([
       this.#pedir("GET", "vagas?select=*&status=neq.pulada&order=criada_em.desc&limit=1000"),
       this.#pedir("GET", "perguntas?select=*&anos=is.null&order=habilidade"),
       this.#pedir("GET", "robo?select=*"),
       this.#pedir("GET", "avaliacoes?select=perguntas:resultado-%3Eperguntas,respostas"),
       this.respostasProntas(),
       this.candidaturas(),
+      this.#pedir("GET", "cadastros?select=pisos,ingles,cidade,niveis,contato:curriculo-%3Econtato,formacao:curriculo-%3Eformacao,competencias:curriculo-%3Ecompetencias"),
     ]);
     const faltaNaNota = (nota?.perguntas ?? []).some((p) => !nota.respostas.some((x) => x.pergunta === p.pergunta));
     // vaga encerrada e vaga afirmativa de grupo que a pessoa não marcou não aparecem em lugar nenhum
     const oculta = (v) => v.status === "descartada" && /^Vaga (exclusiva|afirmativa|encerrada)\b/.test(v.motivo ?? "");
-    return { vagas: vagas.filter((v) => !oculta(v)), perguntas, falta: faltaNaNota || faltamRespostas(prontas) > 0, candidaturas, robo: robo[0] ?? { pausado: false } };
+    return { vagas: vagas.filter((v) => !oculta(v)), perguntas, falta: faltaNaNota || faltamRespostas(prontas, jaInformado(cadastro)) > 0, candidaturas, robo: robo[0] ?? { pausado: false } };
   }
   mudar(ids, campos) { return this.#pedir("PATCH", `vagas?id=in.(${ids.map(encodeURIComponent).join(",")})`, campos); }
   // O computador da busca atende o pedido, preenche e conta em que ponto está (robo/__main__.py, atender_candidatura).

@@ -73,10 +73,37 @@ def pergunta_limpa(rotulo):
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9+#]+", " ", normalizar(texto))).strip()
 
 
-def dados_da_pessoa(curriculo, respostas=None, vaga=None, anos=None):
-    """Fatos do currículo e da vaga, mais o que a pessoa escreveu no app, que vale mais.
+INGLES_DO_CADASTRO = {"nao": "Não falo", "le": "Intermediário", "conversa": "Intermediário"}  # como em docs/dados.js
+_INGLES_NO_CURRICULO = re.compile(r"\bingles[^a-z0-9\n]{1,4}(?:nivel )?(basico|intermediario|avancado|fluente)\b")
+_CIDADE = re.compile(r"[^\d,/]{3,40}[,/-]\s*[A-Z]{2}")
 
-    respostas: {chave: resposta}, da tabela `respostas`. anos: {habilidade: anos}, da tabela `perguntas`.
+
+def ja_informado(config, curriculo, vaga):
+    """O que o cadastro já responde, para não perguntar de novo. As regras são as de jaInformado, em docs/dados.js.
+
+    A pretensão é o salário mínimo do nível da vaga. Se o título não diz o nível, vale o maior, para não pedir menos."""
+    sabido, config = {}, config or {}
+    if _CIDADE.fullmatch((config.get("cidade") or "").strip()):
+        sabido["cidade"] = config["cidade"].strip()
+    texto = "\n".join(normalizar(t) for t in [*(curriculo.get("formacao") or []), *(curriculo.get("competencias") or [])])
+    dito = _INGLES_NO_CURRICULO.search(texto)
+    nivel = next((n for n in NIVEIS_DE_INGLES if dito and normalizar(n) == dito[1]), None) or INGLES_DO_CADASTRO.get(config.get("ingles"))
+    if nivel:
+        sabido["ingles"] = nivel
+    aceitos = config.get("niveis") or list(config.get("pisos") or {})
+    da_vaga = regras.nivel_da_vaga((vaga or {}).get("titulo") or "", aceitos)
+    for contrato in ("PJ", "CLT"):
+        valores = {n: ((config.get("pisos") or {}).get(n) or {}).get(contrato) or 0 for n in aceitos}
+        valores = {n: v for n, v in valores.items() if 1000 <= v <= 99999}
+        if valores:
+            sabido[f"pretensao_{contrato.lower()}"] = str(int(valores.get(da_vaga) or max(valores.values())))
+    return sabido
+
+
+def dados_da_pessoa(curriculo, respostas=None, vaga=None, anos=None, config=None):
+    """Fatos do currículo, do cadastro e da vaga, mais o que a pessoa escreveu em Respostas prontas, que vale mais.
+
+    respostas: {chave: resposta}, da tabela `respostas`. anos: {habilidade: anos}, da tabela `perguntas`. config: o cadastro.
     """
     partes = curriculo["nome"].split()
     dados = {"nome": curriculo["nome"], "primeiro_nome": partes[0] if partes else "", "sobrenome": " ".join(partes[1:])}
@@ -90,7 +117,7 @@ def dados_da_pessoa(curriculo, respostas=None, vaga=None, anos=None):
             dados["telefone"] = limpo
         elif normalizar(limpo) in _PAISES:
             dados["pais"] = limpo
-        elif re.fullmatch(r"[^\d,/]{3,40}[,/-]\s*[A-Z]{2}", limpo):
+        elif _CIDADE.fullmatch(limpo):
             dados["cidade"] = limpo
     atuais = [e["empresa"] for e in curriculo["experiencias"] if _ATUAL.search(normalizar(e["periodo"]))]
     if len(atuais) == 1:  # com dois empregos ao mesmo tempo, quem escolhe é a pessoa
@@ -98,6 +125,7 @@ def dados_da_pessoa(curriculo, respostas=None, vaga=None, anos=None):
     vaga = vaga or {}
     if vaga.get("canal") in ("LinkedIn", "Indeed", "Himalayas", "Jobicy", "Gupy", "Sólides"):
         dados["origem"] = vaga["canal"]
+    dados.update(ja_informado(config, curriculo, vaga))
     dados["contrato"] = {"PJ": "pj", "CLT": "clt"}.get(vaga.get("contrato"))
     dados["anos"] = {pergunta_limpa(h): str(n) for h, n in (anos or {}).items()}
     dados.update({c.removeprefix(DADO): r.strip() for c, r in (respostas or {}).items() if c.startswith(DADO) and (r or "").strip()})

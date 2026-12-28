@@ -571,7 +571,8 @@ async function iniciar() {
       preencher(cadastro);
       await carregarNota({ curriculo: () => r.curriculo, salvar: guardar, desenhar, aberta: () => passo === NOTA || passo === RESUMO,
         trocar: (onde, texto) => { escrever(r.curriculo, onde, texto); reavaliar(); mexeu = false; } });
-      await carregarRespostas({ desenhar, contratos: () => r.contratos });
+      await carregarRespostas({ desenhar, contratos: () => r.contratos,
+        cadastro: () => ({ ...r.curriculo, pisos: r.pisos, ingles: r.ingles, cidade: precisaCidade() ? r.cidade : "", niveis: emOrdem(NIVEIS, r.niveis) }) });
       novo = guiado = !cadastro.linha;
       if (!novo) for (const p of PASSOS.slice(primeiro)) anotar(p.campos());
       passo = novo ? primeiro : RESUMO;

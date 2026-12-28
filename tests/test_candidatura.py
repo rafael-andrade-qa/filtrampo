@@ -148,6 +148,57 @@ class BancoDeRespostas(unittest.TestCase):
         self.assertLessEqual(set(re.findall(r'"dado:(\w+)"', app)), set(c._DO_APP))
 
 
+class JaInformado(unittest.TestCase):
+    """O que o cadastro e o currículo já dizem não é perguntado de novo."""
+    CONFIG = {"niveis": ["pleno", "senior"], "ingles": "nao", "cidade": "Recife, PE", "bloqueio": [],
+              "pisos": {"pleno": {"PJ": 7000, "CLT": 5000}, "senior": {"PJ": 9000, "CLT": 0}}}
+
+    def dados(self, titulo="QA", respostas=None, curriculo=CURRICULO, contrato="PJ", **troca):
+        return c.dados_da_pessoa(curriculo, respostas, {"titulo": titulo, "contrato": contrato}, None, dict(self.CONFIG, **troca))
+
+    def test_pretensao_e_o_salario_minimo_do_nivel_da_vaga(self):
+        for titulo, pj in (("QA Pleno", "7000"), ("QA Sênior", "9000"), ("Analista de Testes", "9000")):
+            dados = self.dados(titulo)
+            self.assertEqual((dados["pretensao_pj"], dados["pretensao_clt"]), (pj, "5000"), titulo)
+        self.assertEqual(self.dados("QA Pleno", {"dado:pretensao_pj": "8000"})["pretensao_pj"], "8000", "o que ela escreveu vale mais")
+        self.assertNotIn("pretensao_pj", self.dados(pisos={}))
+
+    def test_ingles_do_curriculo_vale_mais_que_o_do_cadastro(self):
+        self.assertEqual(self.dados()["ingles"], "Não falo")
+        for texto, nivel in (("Idiomas: Inglês avançado", "Avançado"), ("Inglês (Básico)", "Básico"), ("Inglês - nível intermediário", "Intermediário"), ("Inglês instrumental", "Não falo")):
+            self.assertEqual(self.dados(curriculo=dict(CURRICULO, formacao=[texto]))["ingles"], nivel, texto)
+        self.assertEqual(self.dados(respostas={"dado:ingles": "Fluente"})["ingles"], "Fluente")
+
+    def test_responde_o_formulario_e_nao_pergunta_no_app(self):
+        dados, vaga = self.dados("QA Pleno"), {"empresa": "Boa"}
+        campos = [campo("Pretensão salarial"), campo("Nível de inglês", "lista", ["Não falo inglês", "Avançado"]), campo("Cidade")]
+        self.assertEqual([v for _, v, _ in c.decidir(campos, dados, {})], ["R$ 7.000", "Não falo inglês", "Recife, PE"])
+        self.assertEqual(c.para_perguntar(campos, vaga, dados), [])
+
+    def test_app_e_bot_chegam_ao_mesmo(self):
+        import functools, http.server, threading
+        class Quieto(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *_): pass
+        casos = [(dict(self.CONFIG), {}), (dict(self.CONFIG, ingles="le", cidade="Recife"), {"contato": ["(81) 90000-0000", "Olinda, PE", "github.com/pessoa"]}),
+                 (dict(self.CONFIG, ingles="conversa", pisos={"pleno": {"PJ": 500, "CLT": 6000}}), {"formacao": ["Idiomas: Inglês (Básico)"]}), (dict(self.CONFIG, ingles="nao", pisos={}), {"competencias": ["Inglês fluente"]})]
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as pasta, \
+                http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quieto, directory=Path(__file__).parents[1] / "docs")) as servidor:
+            threading.Thread(target=servidor.serve_forever, daemon=True).start()
+            try:
+                janela = navegador.Janela(Path(pasta) / "perfil", visivel=False)
+            except navegador.SemNavegador as erro:
+                servidor.shutdown()
+                self.skipTest(str(erro))
+            with janela:
+                pagina = janela.abrir(f"http://127.0.0.1:{servidor.server_port}/config.js")
+                do_app = pagina.evaluate("async (casos) => { const m = await import('/dados.js'); return casos.map((x) => m.jaInformado(x)); }", [{**config, **cv} for config, cv in casos])
+            servidor.shutdown()
+        for (config, cv), app in zip(casos, do_app):
+            bot = c.dados_da_pessoa({**CURRICULO, "contato": [], **cv}, None, {"titulo": "QA"}, None, config)
+            self.assertEqual({k.removeprefix("dado:"): str(max(v.values())) if isinstance(v, dict) else v for k, v in app.items()},
+                             {k: v for k, v in bot.items() if v and k in ("telefone", "cidade", "github", "ingles", "pretensao_pj", "pretensao_clt")})
+
+
 class Travas(unittest.TestCase):
     VAGA = {"titulo": "QA", "empresa": "Empresa Boa", "link": "https://jobs.lever.co/boa/123", "chave": "abc", "descricao": ""}
 
@@ -205,8 +256,8 @@ class PedidoDoApp(unittest.TestCase):
 
     def test_conta_cada_passo_e_espera_a_pessoa_chegar(self):
         visto = {}
-        def fazer(banco, original, perfil, bloqueio, vaga, privado, contar, espera):
-            visto.update(vaga=vaga["id"], espera=espera, bloqueio=bloqueio)
+        def fazer(banco, original, perfil, config, vaga, privado, contar, espera):
+            visto.update(vaga=vaga["id"], espera=espera, bloqueio=config["bloqueio"])
             contar("conferir", 2)
             contar("enviada")
         banco = self.Banco()
@@ -381,7 +432,7 @@ class ComConta(unittest.TestCase):
                 destino.parent.mkdir(parents=True, exist_ok=True)
                 destino.write_bytes(b"%PDF-1.4\n%%EOF")
             with mock.patch("robo.curriculo.imprimir_pdf", pdf), mock.patch("robo.curriculo.em_html"), mock.patch("robo.curriculo.adaptar"):
-                candidatar(banco, CURRICULO, {}, BLOQUEIO, vaga, pasta, contar, float("inf"))
+                candidatar(banco, CURRICULO, {}, {"bloqueio": BLOQUEIO}, vaga, pasta, contar, float("inf"))
             feito, = c.registros(pasta / "candidaturas")
         self.assertEqual([m["visto"] for m in mandado], [{"nome": "Pessoa Exemplo da Silva", "email": "conta@exemplo.com", "celular": "(81) 90000-0000",
                                                           "cpf": "", "nascimento": "", "anexos": 1, "cliques": 0, "enviou": 0}])

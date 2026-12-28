@@ -1,6 +1,7 @@
 // Respostas prontas: o que os formulários de vaga sempre perguntam. A pessoa responde uma vez e o bot (robo/candidatura.py) reaproveita.
 // O bot acrescenta aqui as perguntas novas que encontrar, menos as sensíveis e as que só valem para uma empresa.
-import { dados, ESSENCIAIS, faltamRespostas } from "./dados.js";
+// O que o cadastro e o currículo já dizem (jaInformado) aparece respondido; o que ela escrever aqui vale mais.
+import { dados, ESSENCIAIS, faltamRespostas, jaInformado } from "./dados.js";
 import { ditado } from "./ditado.js";
 import { abrirFolha, avisar, fecharFolha, h, linha, paginar, redondo, salvarSozinho } from "./elemento.js";
 
@@ -21,14 +22,24 @@ const SITE = (t) => /^https:\/\/\S+\.\S+$/.test(t) ? "" : "Comece com https://";
 
 let linhas = [];  // o que está no banco
 let ordem = [];   // as que faltam vêm primeiro; a ordem não muda enquanto a pessoa responde
-let tela;         // { desenhar(foco), contratos() }
+let tela;         // { desenhar(foco), contratos(), cadastro() }
 let fila = Promise.resolve(true);
+
+const NIVEIS = { estagio: "Estágio", junior: "Júnior", pleno: "Pleno", senior: "Sênior" };
+const reais = (n) => `R$ ${Number(n).toLocaleString("pt-BR")}`;
+const sabidas = () => jaInformado(tela.cadastro());
+// O salário mínimo muda por nível; os outros são um texto só.
+function emTexto(sabido) {
+  if (typeof sabido !== "object") return sabido;
+  const valores = Object.entries(sabido);
+  return new Set(Object.values(sabido)).size === 1 ? reais(valores[0][1]) : valores.map(([n, v]) => `${NIVEIS[n]} ${reais(v)}`).join(", ");
+}
 
 const fixa = (chave) => FIXAS.find((f) => f.chave === chave);
 const guardada = (chave) => linhas.find((l) => l.chave === chave);
-const falta = (chave) => { const l = guardada(chave); return l ? !l.resposta && !l.dispensada : ESSENCIAIS.includes(chave); };
+const falta = (chave) => { const l = guardada(chave); return sabidas()[chave] ? false : l ? !l.resposta && !l.dispensada : ESSENCIAIS.includes(chave); };
 const visiveis = () => ordem.filter((c) => !fixa(c)?.contrato || guardada(c) || tela.contratos().has(fixa(c).contrato));
-export const semRespostaPronta = () => faltamRespostas(linhas);
+export const semRespostaPronta = () => faltamRespostas(linhas, sabidas());
 export function resumoDasRespostas() {
   const n = semRespostaPronta();
   return n ? `${n} sem resposta` : "Tudo respondido";
@@ -55,7 +66,9 @@ function mudar(chave, resposta, dispensada = false) {
 }
 
 function abrir(chave) {
-  const f = fixa(chave), l = guardada(chave) ?? {}, atual = l.resposta ?? "";
+  const f = fixa(chave), l = guardada(chave) ?? {}, sabido = sabidas()[chave];
+  const atual = l.resposta ?? (typeof sabido === "string" ? sabido : "");
+  const ajuda = !sabido ? f?.ajuda : typeof sabido === "object" ? `Sem valor aqui, vai seu salário mínimo: ${emTexto(sabido)}.` : l.resposta ? "" : "Veio do seu perfil. Mude se quiser responder outra coisa.";
   const pergunta = f?.pergunta ?? l.pergunta, opcoes = f?.opcoes ?? l.opcoes ?? [], tipo = f?.tipo ?? l.tipo;
   const conferir = f?.conferir ?? { dinheiro: DINHEIRO, numero: NUMERO, url: SITE }[tipo] ?? (() => "");
   const { salvo, mudou, gravar } = salvarSozinho(() => guardar(guardada(chave)));
@@ -90,7 +103,7 @@ function abrir(chave) {
     fecharFolha();
     avisar("Você responde no site", () => { guardar(mudar(chave, antes)); tela.desenhar(chave); });
   };
-  abrirFolha(f ? pergunta : "Pergunta de vaga", () => [f ? f.ajuda && h("div", { class: "suave" }, f.ajuda) : h("div", {}, pergunta), corpo, aviso,
+  abrirFolha(f ? pergunta : "Pergunta de vaga", () => [f ? ajuda && h("div", { class: "suave" }, ajuda) : h("div", {}, pergunta), corpo, aviso,
     h("div", { class: "lado" }, f ? null : h("button", { type: "button", class: "simples", onclick: noSite }, "Responder no site"), salvo,
       h("button", { type: "button", class: "btn", onclick: () => fecharFolha() }, "Pronto"))]);
   // Fechar pelo X ou tocando fora também vale: solta o microfone, salva e atualiza a lista.
@@ -103,8 +116,9 @@ function abrir(chave) {
 }
 
 function situacao(chave) {
-  const l = guardada(chave);
-  if (l?.resposta) return fixa(chave)?.tipo === "dinheiro" ? `R$ ${Number(l.resposta).toLocaleString("pt-BR")}` : l.resposta;
+  const l = guardada(chave), sabido = sabidas()[chave];
+  if (l?.resposta) return fixa(chave)?.tipo === "dinheiro" ? reais(l.resposta) : l.resposta;
+  if (sabido) return `${emTexto(sabido)} · do seu perfil`;
   return falta(chave) ? "Falta responder" : fixa(chave) ? "Opcional" : "Você responde no site";
 }
 
@@ -113,7 +127,7 @@ export function telaDasRespostas({ voltar, indicador, barra, pagina, cabem, vira
   return [
     h("header", {}, h("div", { class: "titulo" }, redondo("voltar", "Voltar ao Perfil", { onclick: voltar }), h("h1", { tabindex: "-1" }, "Respostas prontas"), indicador),
       h("p", { class: "suave" }, "Preenchem suas candidaturas.")),
-    h("main", {}, h("div", { class: "papel" }, fatia.map((chave) => linha(fixa(chave)?.pergunta ?? guardada(chave).pergunta, situacao(chave), Boolean(guardada(chave)?.resposta), () => abrir(chave),
+    h("main", {}, h("div", { class: "papel" }, fatia.map((chave) => linha(fixa(chave)?.pergunta ?? guardada(chave).pergunta, situacao(chave), Boolean(guardada(chave)?.resposta || sabidas()[chave]), () => abrir(chave),
       { "data-lista": "", "data-foco": chave }))), botoes),
     barra,
   ];
