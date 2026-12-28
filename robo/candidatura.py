@@ -307,6 +307,11 @@ def anuncio_fora(endereco):
     return _site(endereco, ANUNCIO_FORA)
 
 
+def outro_site(endereco):
+    """True se é um site que não conhecemos: nem os de formulário, nem os de conta, nem os de anúncio."""
+    return urlsplit(endereco or "").scheme == "https" and not (site_do_formulario(endereco) or site_com_conta(endereco) or anuncio_fora(endereco))
+
+
 def pagina_da_conta(endereco, campos):
     """O que a página pede: "pre" (pré-candidatura da Sólides, com os dados da pessoa), "perguntas", "perfil" ou None, em que nada se escreve.
 
@@ -325,12 +330,12 @@ def pagina_da_conta(endereco, campos):
 
 
 def dados_na_conta(tipo, dados):
-    return dados if tipo == "pre" else {k: v for k, v in dados.items() if k not in _DA_CONTA}
+    return dados if tipo in ("pre", "geral") else {k: v for k, v in dados.items() if k not in _DA_CONTA}
 
 
 def perguntas_da_pagina(tipo, campos):
-    """O que pode virar resposta pronta. No perfil do site há campos de curso e de emprego: ali, só o que é pergunta."""
-    return [c for c in campos if tipo != "perfil" or c["rotulo"].strip().endswith("?")]
+    """O que pode virar resposta pronta. No perfil e em site desconhecido há campos de curso e de emprego: ali, só o que é pergunta."""
+    return [c for c in campos if tipo in ("pre", "perguntas") or c["rotulo"].strip().endswith("?")]
 
 
 def _numero_na_solides(link):
@@ -381,7 +386,8 @@ class Parou(Exception):
 
 def impedimento(vaga, bloqueio, ja_feitas):
     """O motivo para não candidatar, ou None. Bloqueio e repetição valem sempre."""
-    if regras.empresa_bloqueada(vaga.get("empresa"), bloqueio) or regras.empresa_bloqueada(empresa_do_link(vaga["link"]), bloqueio):
+    site = re.sub(r"[.-]", " ", urlsplit(vaga["link"]).hostname or "")  # careers.empresa.com
+    if any(regras.empresa_bloqueada(nome, bloqueio) for nome in (vaga.get("empresa"), empresa_do_link(vaga["link"]), site)):
         return "empresa bloqueada no seu cadastro"
     citada = regras.bloqueada_citada(vaga.get("descricao") or "", bloqueio)
     if citada:

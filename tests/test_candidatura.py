@@ -404,7 +404,7 @@ class ComConta(unittest.TestCase):
             if pedido.method == "POST":
                 mandado.append(json.loads(pedido.post_data))
                 return rota.fulfill(status=201, body="{}")
-            pagina = "gupy.html" if "gupy.io" in pedido.url else "solides.html"
+            pagina = "gupy.html" if "gupy.io" in pedido.url else "outro_site.html" if "example.com" in pedido.url else "solides.html"
             rota.fulfill(content_type="text/html; charset=utf-8", body=Path(__file__).with_name(pagina).read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as pasta:
             try:
@@ -466,6 +466,33 @@ class ComConta(unittest.TestCase):
         self.assertFalse([u for u in visitas if "himalayas" in u])
         self.assertEqual([e.split(".")[0] for e in erros], ["Cole o endereço completo, começando com https://", "Esse ainda é o anúncio", ""])
         self.assertEqual([s for s, _ in situacoes], ["abrir", "abrir", "conferir"])
+
+    def test_site_desconhecido_em_duas_etapas(self):
+        paginas = []
+        with self.janela() as (janela, pasta, _):
+            pdf = pasta / "curriculo-exemplo.pdf"
+            pdf.write_bytes(b"%PDF-1.4\n%%EOF")
+            pagina = janela.abrir("https://vagas.example.com/vaga/1")
+            self.assertIsNone(navegador.achar_formulario(janela.contexto))
+            self.assertIsNotNone(navegador.achar_formulario(janela.contexto, geral=True))
+            def contar(tipo, feitos, faltam):
+                paginas.append((tipo, {k["rotulo"]: v for k, v in feitos}, [k["rotulo"] for k in faltam]))
+                if tipo == "seguinte":
+                    paginas.append(pagina.evaluate("[window.primeira, window.cliques]"))
+                    pagina.close()
+            enviou, _ = navegador.acompanhar(janela.contexto, "https://himalayas.app/x", c.dados_da_pessoa(CURRICULO, RESPOSTAS), {}, pdf, lambda _: None, contar, 1)
+        self.assertFalse(enviou)
+        self.assertEqual(paginas, [
+            ("geral", {"Currículo": "curriculo-exemplo.pdf", "Nome completo": "Pessoa Exemplo da Silva", "E-mail": "pessoa@exemplo.com", "Telefone": "+55 81 90000-0000"}, ["CPF"]),
+            ("seguinte", {"LinkedIn": "https://linkedin.com/in/pessoa-exemplo"}, ["Nome"]),
+            [{"nome": "Pessoa Exemplo da Silva", "email": "pessoa@exemplo.com", "telefone": "+55 81 90000-0000", "cpf": "", "arquivo": "curriculo-exemplo.pdf"}, 0]])
+
+    def test_pagina_com_senha_nao_e_candidatura(self):
+        with self.janela() as (janela, *_):
+            janela.abrir("https://vagas.example.com/entrar")
+            self.assertIsNone(navegador.achar_formulario(janela.contexto, geral=True))
+        self.assertFalse(c.outro_site("https://himalayas.app/signup"))
+        self.assertIn("bloqueada", c.impedimento(dict(Travas.VAGA, link="https://carreiras.acme.com.br/vaga/1"), BLOQUEIO, []))
 
     def test_gupy_completa_as_perguntas_e_nao_afirma_envio(self):
         dados = c.dados_da_pessoa(CURRICULO, dict(RESPOSTAS, **{"dado:pretensao_pj": "9000"}))

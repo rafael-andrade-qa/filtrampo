@@ -181,9 +181,13 @@ def candidatar(banco, original, perfil, config, vaga, privado, contar=lambda sit
             print(f"Respostas guardadas para as próximas vagas: {len(novas)}. Confira no app, em Perfil > Respostas prontas.")
 
     def na_conta(janela, site, pdf):
-        """Sólides e Gupy: a pessoa entra na conta e avança; o bot completa cada página que aparece."""
-        contar("abrir", recado=candidatura.AVISO_DA_CONTA[site])
-        print(candidatura.AVISO_DA_CONTA[site])
+        """Sólides, Gupy e sites que não conhecemos (site None): a pessoa avança e o bot completa cada página que aparece."""
+        if site:
+            contar("abrir", recado=candidatura.AVISO_DA_CONTA[site])
+            print(candidatura.AVISO_DA_CONTA[site])
+        else:
+            contar("preenchendo")
+            print("Site novo para mim. Vou preencher o que reconhecer.")
         feitos, faltam, perguntadas = [], [], []
 
         def pagina_pronta(tipo, escritos, vazios):
@@ -235,8 +239,8 @@ def candidatar(banco, original, perfil, config, vaga, privado, contar=lambda sit
                     pagina.goto(candidatura.endereco_do_formulario(vaga["link"]), wait_until="domcontentloaded")
                 else:
                     contar("abrir")
-                    print("Na janela que abriu, vá até o formulário de candidatura. Eu preencho se for do Greenhouse, do Lever, do Ashby, da Sólides ou da Gupy.")
-            quadro = navegador.esperar_formulario(janela.contexto, 20 if conhecido else espera)
+                    print("Na janela que abriu, vá até o formulário de candidatura. Eu preencho o que reconhecer.")
+            quadro = navegador.esperar_formulario(janela.contexto, 20 if conhecido else espera, geral=not conhecido)
             if not quadro:
                 raise candidatura.Parou("Não achei o formulário. A vaga pode ter encerrado." if conhecido else "Não cheguei a um formulário que eu saiba preencher. Se você enviou por conta própria, toque em Já enviei.")
             if not conhecido:  # só agora dá para ver de quem é o formulário
@@ -244,9 +248,8 @@ def candidatar(banco, original, perfil, config, vaga, privado, contar=lambda sit
                 completar(quadro.page)
             pdf = pdf_da_vaga()
             if not conhecido:
-                conta = candidatura.site_com_conta(quadro.url)
-                if conta:
-                    return na_conta(janela, conta, pdf)
+                if not candidatura.site_do_formulario(quadro.url):
+                    return na_conta(janela, candidatura.site_com_conta(quadro.url), pdf)
             contar("preenchendo")
             print("Preenchendo...")
             feitos, faltam = navegador.preencher(quadro, dados, prontas, pdf)

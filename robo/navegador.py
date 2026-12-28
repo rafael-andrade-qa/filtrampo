@@ -7,6 +7,7 @@ import json
 import re
 import time
 import webbrowser
+from urllib.parse import urlsplit
 
 from . import candidatura
 from .texto import normalizar
@@ -29,7 +30,9 @@ _LER = r"""() => {
     let caixa = e.closest(CAIXA);
     if (simNao) caixa = simNao.closest('.ashby-application-form-field-entry') || simNao;
     else if (grupo) for (let c = caixa; c; c = c.parentElement?.closest(CAIXA)) if (c.querySelector(TITULO)) { caixa = c; break; }
-    const rotuloDoCampo = e.labels?.[0] || (e.getAttribute('aria-labelledby') && document.getElementById(e.getAttribute('aria-labelledby').split(' ')[0]));
+    const porId = e.getAttribute('aria-labelledby') && document.getElementById(e.getAttribute('aria-labelledby').split(' ')[0]);
+    // No Workable, o rótulo ligado ao arquivo é só o desenho do botão; o nome do campo está no aria-labelledby.
+    const rotuloDoCampo = (tipoHtml === 'file' && limpo(porId) && porId) || e.labels?.[0] || porId;
     // Na Sólides, a pergunta é um rótulo solto no fieldset: aponta para um id que não existe.
     const solto = caixa?.tagName === 'FIELDSET' ? [...caixa.children].find((x) => x.tagName === 'LABEL' && !x.control) : null;
     const titulo = caixa?.querySelector(TITULO) || solto;
@@ -44,7 +47,7 @@ _LER = r"""() => {
     }
     const n = saida.length;
     const rotulo = (grupo || tipoHtml === 'file' ? limpo(titulo) || limpo(rotuloDoCampo) : limpo(titulo && titulo.closest('label') === rotuloDoCampo ? titulo : rotuloDoCampo) || limpo(titulo))
-      || e.getAttribute('aria-label') || '';
+      || e.getAttribute('aria-label') || e.placeholder || '';
     const marca = [titulo, rotuloDoCampo, caixa].some((x) => x && /(^|[\s_])_?required/i.test(x.className || ''));
     const campo = {
       n, rotulo: rotulo.replace(/[*✱]/g, '').trim(), opcoes: [], valor: '',
@@ -91,6 +94,14 @@ _OPCOES = "[role=option]:visible, .dropdown-results > div:visible"
 _ENVIADA = re.compile(r"/(confirmation|thanks)\b")
 _PEDE_FORMULARIO = "() => !!document.querySelector('input[type=file]') && document.querySelectorAll('input, textarea, select').length > 3"
 
+# Em site que não conhecemos: pede e-mail e mais dados, ou o currículo. Com senha à vista é entrada ou cadastro: não se mexe.
+_CANDIDATURA_GERAL = """() => {
+  const vistos = [...document.querySelectorAll('input, textarea, select')].filter((e) => !['hidden', 'submit', 'button', 'search'].includes(e.type) && (e.type === 'file' || e.getClientRects().length));
+  if (vistos.some((e) => e.type === 'password')) return false;
+  const nome = (e) => [e.type, e.name, e.id, e.placeholder, e.getAttribute('aria-label'), e.labels?.[0]?.innerText].join(' ');
+  return vistos.some((e) => e.type !== 'file' && /e-?mail/i.test(nome(e))) && (vistos.some((e) => e.type === 'file') || vistos.length > 3);
+}"""
+_TEM_SENHA = "() => [...document.querySelectorAll('input[type=password]')].some((e) => e.getClientRects().length)"
 
 # A janela do bot enquanto a pessoa está no anúncio, no navegador dela. {vaga} e {anuncios} são trocados em pedir_endereco.
 _PEDIR = """<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Filtrampo</title>
@@ -99,7 +110,7 @@ main{max-width:560px;padding:24px}h1{margin:0 0 4px;font-size:28px;line-height:3
 form{display:flex;gap:8px}input{flex:1;min-width:0;font:inherit;padding:10px 12px;border:0;border-radius:10px}
 button{font:inherit;font-weight:700;padding:10px 20px;border:0;border-radius:10px;background:#d4f53c;color:#141833;cursor:pointer}#erro{min-height:26px;margin-top:10px;font-weight:600}</style>
 <main><h1>Cole o endereço do formulário</h1><p>{vaga}</p>
-<ol><li>No anúncio, que abriu no seu navegador de sempre, clique em <b>Apply now</b> ou <b>Candidatar-se</b>.</li><li>Quando chegar à página da empresa, com campos como nome e e-mail, copie o endereço dela.</li><li>Cole aqui. Eu preencho nesta janela.</li></ol>
+<ol><li>No anúncio, que abriu no seu navegador de sempre, clique em <b>Apply now</b> ou <b>Candidatar-se</b>. Se o site pedir, entre na sua conta ou crie uma.</li><li>Quando chegar à página da empresa, com campos como nome e e-mail, copie o endereço dela.</li><li>Cole aqui. Eu preencho nesta janela.</li></ol>
 <form><input aria-label="Endereço do formulário" placeholder="https://" autofocus autocomplete="off"><button>Continuar</button></form><div id="erro" role="status"></div></main>
 <script>document.querySelector('form').onsubmit = (e) => {
   e.preventDefault();
@@ -230,8 +241,21 @@ def ler_opcoes(quadro, campos):
             continue
 
 
-def achar_formulario(contexto):
-    """O quadro com um formulário de Greenhouse, Lever ou Ashby, ou uma página da Sólides ou da Gupy, em qualquer aba aberta, ou None."""
+def _quadro_geral(pagina):
+    """O quadro com um formulário de candidatura em um site que não conhecemos, ou None."""
+    for quadro in pagina.frames:
+        try:
+            if candidatura.outro_site(quadro.url) and quadro.evaluate(_CANDIDATURA_GERAL):
+                return quadro
+        except Exception:  # a página está trocando
+            continue
+    return None
+
+
+def achar_formulario(contexto, geral=False):
+    """O quadro com um formulário de Greenhouse, Lever ou Ashby, ou uma página da Sólides ou da Gupy, em qualquer aba aberta, ou None.
+
+    geral: na falta deles, vale o formulário de qualquer outro site."""
     for pagina in reversed(contexto.pages):
         if candidatura.site_com_conta(pagina.url):
             return pagina.main_frame
@@ -241,13 +265,13 @@ def achar_formulario(contexto):
                     return quadro
             except Exception:  # a página está trocando
                 continue
-    return None
+    return next(filter(None, map(_quadro_geral, reversed(contexto.pages))), None) if geral else None
 
 
-def esperar_formulario(contexto, segundos):
+def esperar_formulario(contexto, segundos, geral=False):
     fim = time.monotonic() + segundos
     while contexto.pages and time.monotonic() < fim:
-        quadro = achar_formulario(contexto)
+        quadro = achar_formulario(contexto, geral)
         if quadro:
             return quadro
         try:
@@ -274,7 +298,8 @@ def esperar_envio(quadro):
 
 
 def acompanhar(contexto, link, dados, prontas, pdf, conferir, contar, espera=6):
-    """Segue a pessoa pelas páginas da Sólides ou da Gupy e completa o que está vazio. Nunca clica em nada além das opções.
+    """Segue a pessoa pelas páginas da Sólides, da Gupy ou de um site que não conhecemos e completa o que está vazio.
+    Nunca clica em nada além das opções. Em site desconhecido, começa no formulário de candidatura e segue no mesmo endereço.
 
     conferir(endereco) recebe cada empresa nova e pode parar tudo. contar(tipo, preenchidos, faltam) recebe cada página.
     (True se o site confirmou o envio ou False se ela fechou a janela, os campos como ela deixou)."""
@@ -288,13 +313,21 @@ def acompanhar(contexto, link, dados, prontas, pdf, conferir, contar, espera=6):
             pass
 
     contexto.on("response", resposta)
+    seguidos = set()  # os sites desconhecidos em que o formulário já apareceu
     while contexto.pages:
         for pagina in contexto.pages:
             try:
-                endereco = pagina.url
+                quadro, endereco, geral = pagina.main_frame, pagina.url, None
                 if not candidatura.site_com_conta(endereco):
-                    continue
-                campos = ler_campos(pagina.main_frame)
+                    achado = _quadro_geral(pagina)
+                    if achado:
+                        quadro, endereco, geral = achado, achado.url, "geral"
+                        seguidos.add(urlsplit(endereco).hostname)
+                    elif candidatura.outro_site(endereco) and urlsplit(endereco).hostname in seguidos and not quadro.evaluate(_TEM_SENHA):
+                        geral = "seguinte"
+                    else:
+                        continue
+                campos = ler_campos(quadro)
                 if candidatura.mesma_vaga_na_solides(endereco, link) and pagina.get_by_text("Candidatura já realizada!").count():
                     confirmadas.append(endereco)
             except Exception:  # a página está trocando
@@ -303,7 +336,7 @@ def acompanhar(contexto, link, dados, prontas, pdf, conferir, contar, espera=6):
             if empresa not in conferidos:
                 conferir(endereco)
                 conferidos.add(empresa)
-            tipo = candidatura.pagina_da_conta(endereco, campos)
+            tipo = geral or candidatura.pagina_da_conta(endereco, campos)
             if not tipo:
                 continue
             escritos.update({c["rotulo"]: c for c in campos if c["valor"]})
@@ -315,9 +348,9 @@ def acompanhar(contexto, link, dados, prontas, pdf, conferir, contar, espera=6):
             if novos != antes.get(caminho):  # espera a página terminar de montar
                 antes[caminho] = novos
                 continue
-            anexar = pdf if tipo == "pre" and not anexado else None
+            anexar = pdf if (geral or tipo == "pre") and not anexado else None
             try:
-                feitos, faltam = preencher(pagina.main_frame, candidatura.dados_na_conta(tipo, dados), prontas, anexar, espera, 1, so_vazios=True)
+                feitos, faltam = preencher(quadro, candidatura.dados_na_conta(tipo, dados), prontas, anexar, espera, 1, so_vazios=True)
             except Exception:
                 continue
             anexado = anexado or any(c["tipo"] == "arquivo" for c, _ in feitos)

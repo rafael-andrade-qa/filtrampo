@@ -69,11 +69,14 @@ O que muda é onde a candidatura acontece, não onde a vaga foi achada.
 |---|---|
 | Site da empresa em Greenhouse, Lever ou Ashby | Feito: formulário público e sem conta |
 | Vaga da Himalayas | Feito em parte: o site recusa navegador automático (a verificação fica em loop), e a API não diz o endereço do formulário. O anúncio abre no navegador da pessoa (`ANUNCIO_FORA`), ela cola o endereço do formulário na janela do bot e ele continua dali. LinkedIn e Indeed seguem o mesmo caminho |
+| Qualquer outro site | Feito: o bot reconhece um formulário de candidatura (pede e-mail e o currículo ou mais dados), completa o vazio e segue nas páginas do mesmo site. Não mexe em página com senha. Conferido em formulários reais da Recruitee e do Workable, com pessoa fictícia e sem enviar (no Workable, currículo e campos em rodadas separadas, porque a página quebra com o envio do arquivo cortado) |
 | Sólides e Gupy | Escrito: as duas pedem conta. A pessoa entra e avança; o bot completa cada página. Falta conferir com uma conta real |
 | Vaga do LinkedIn que leva ao site da empresa | A pessoa abre a vaga e passa o endereço final; o bot preenche lá |
 | Candidatura simplificada do LinkedIn | Hoje: currículo e respostas ficam prontos e a pessoa envia |
 
 Hoje as vagas do LinkedIn chegam por alerta de e-mail, e `fontes.py` não abre o site (`DOMINIOS_PROIBIDOS`).
+
+Meta do dono (28/12/2026): toda vaga que aparece na busca precisa poder ser preenchida pelo bot. Falta: a Himalayas pede conta para mostrar o formulário, e era de lá a maior parte das vagas abertas (44 de 51); trazer mais vagas direto dos sites das empresas.
 
 Regras do bot:
 

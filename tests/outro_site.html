@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Candidatura fictícia em um site desconhecido, em duas etapas</title>
+<div id="lugar"></div>
+<script>
+  window.cliques = 0;
+  document.addEventListener("click", (e) => { if (e.isTrusted && e.target.closest("button")) window.cliques++; }, true);
+  const lugar = document.getElementById("lugar");
+  if (location.pathname === "/entrar") {
+    lugar.innerHTML = `<form><input placeholder="Nome completo"><input type="email" placeholder="E-mail"><input placeholder="Telefone"><input placeholder="Cidade"><input type="password" placeholder="Senha"></form>`;
+  } else {
+    lugar.innerHTML = `<form><label for="n">Nome completo *</label><input id="n"><label for="e">E-mail *</label><input id="e" type="email">
+      <input id="t" placeholder="Telefone"><label for="c">CPF *</label><input id="c"><span id="r">Currículo *</span><label for="cv"><svg>SVGs not supported</svg></label><input id="cv" type="file" aria-labelledby="r"><button>Avançar</button></form>`;
+    // Depois de preenchida, a pessoa avança; a etapa seguinte não pede e-mail.
+    const espera = setInterval(() => {
+      if (!document.getElementById("t").value) return;
+      clearInterval(espera);
+      window.primeira = { nome: n.value, email: e.value, telefone: t.value, cpf: c.value, arquivo: cv.files[0]?.name ?? "" };
+      setTimeout(() => {
+        history.pushState({}, "", "/vaga/etapa2");
+        lugar.innerHTML = `<form><label for="nome">Nome</label><input id="nome"><label for="l">LinkedIn</label><input id="l"><button>Enviar</button></form>`;
+      }, 1500);
+    }, 100);
+  }
+</script>
+</html>
