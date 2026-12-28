@@ -1,0 +1,71 @@
+# Candidaturas QA
+
+Busca vagas de QA, aplica regras eliminatórias, dá uma nota com justificativa e mostra tudo em um app de celular para aprovação.
+
+```
+robô (seu computador) ──> Supabase (banco com login) <── app (GitHub Pages)
+        │
+        └── lê vagas-qa-privado/ (perfil, pisos, bloqueio, senhas), que fica FORA do repositório
+```
+
+O repositório é público, então nenhum dado pessoal pode entrar aqui.
+
+## 1. Testar o robô (sem conta nenhuma)
+
+Requer Python 3.11+. Deixe as duas pastas lado a lado:
+
+```
+alguma-pasta/
+  vagas-qa/            este repositório
+  vagas-qa-privado/    config.json e perfil.json (modelos em modelos-privados/)
+```
+
+Dentro de `vagas-qa` (no Mac e no Linux, use `python3`):
+
+```
+python -m unittest
+python -m robo testar
+```
+
+`testar` busca e avalia vagas reais, mas não grava nada.
+
+## 2. Banco (Supabase)
+
+1. Crie um projeto em supabase.com.
+2. No **SQL Editor**, rode `supabase/esquema.sql`.
+3. Em **Authentication**, crie o seu usuário (e-mail e senha) e **desative novos cadastros**.
+4. Nas chaves de API do projeto, copie a URL e a chave **pública** (publishable ou anon). Nunca use a chave secreta.
+5. Preencha `supabase` no `config.json` privado com a URL, a chave pública e o login criado.
+6. Preencha `docs/config.js` com a URL e a chave pública.
+
+Depois: `python -m robo rodar`.
+
+## 3. App (GitHub Pages)
+
+1. Crie um repositório público e envie **só** a pasta `vagas-qa`, com `git push`. O envio pelo site do GitHub ignora o `.gitignore`.
+2. Em **Settings > Pages**, escolha *Deploy from a branch*, branch `main`, pasta `/docs`.
+3. Abra o endereço no celular e use "Adicionar à tela inicial".
+
+Sem `docs/config.js` preenchido, o app abre com dados de exemplo.
+
+## 4. Alertas por e-mail (LinkedIn e Gupy)
+
+1. Crie alertas de vaga nos dois sites.
+2. Ative a verificação em duas etapas no Google e gere uma **senha de app**.
+3. Rode `python -m robo email` e cole a senha de app quando ele pedir. O comando testa a entrada e preenche o `config.json` privado.
+
+O robô consulta apenas mensagens dos remetentes listados e não as marca como lidas. A senha de app, porém, dá acesso à caixa toda: guarde o arquivo com cuidado. Ele nunca abre páginas do LinkedIn; há um teste que garante isso.
+
+## 5. Deixar rodando
+
+Abra `iniciar.bat` (Windows) ou `./iniciar.sh` (Mac/Linux). Busca a cada 2 horas enquanto a janela estiver aberta e o computador acordado.
+
+## Mais empresas
+
+O robô já consulta as empresas de `robo/empresas.py`; o bloqueio do `config.json` vale para todas. Para incluir outras, acrescente em `portais` empresas cujo site de carreira use Lever, Greenhouse ou Ashby. O código aparece no endereço: em `jobs.lever.co/ciandt`, é `ciandt`.
+
+## Regras de avaliação
+
+Descarta: empresa bloqueada, nível fora de Pleno/Sênior, não remota, fora do Brasil, inglês exigido, salário informado abaixo do piso e vaga repetida.
+
+Nota: `1 + 3 × cobertura dos requisitos`, mais 0,4 se for PJ, 0,3 se o nível estiver claro e 0,3 se tiver menos de 24 h. Requisito comprovado em um cargo vale 1; só citado na lista de ferramentas, 0,6; desejável pesa metade. Perde 1 ponto a vaga que cita uma cidade e não diz se é remota; alertas sem descrição ficam de fora desse desconto.
