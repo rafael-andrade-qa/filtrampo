@@ -23,6 +23,9 @@ Leia o `README.md` para a arquitetura e a instalação.
 
 ## Visual do app (vale para toda tela)
 
+- Marca: um F de filtro cuja gota é a vaga que passou (`simbolo` em `docs/elemento.js`, `docs/icone.svg`). Azul da carteira de trabalho (`--azul`) e verde de marca-texto (`--lima`), que só destaca: nunca é letra sobre fundo claro. Títulos em Gabarito, texto em Hanken Grotesk. Lema: "Só passa o que serve para você."
+- Telas de fora do app (entrar, aceite, avisos de conta, erro) usam `porta`. O símbolo aparece no cabeçalho das três abas.
+- `docs/icone-192.png` e `docs/icone-512.png` têm a versão certa só no Git, com `skip-worktree`, como o leitor de PDF: os da pasta são antigos.
 - PWA moderno e minimalista, pensado para o celular.
 - Economizar espaço vertical: títulos curtos, blocos compactos, pouco texto de apoio.
 - Ícones conhecidos, no traço e nas cores do produto (`icone` em `docs/elemento.js`). Botão só com ícone precisa de nome acessível.

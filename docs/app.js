@@ -1,5 +1,5 @@
 import { dados, PrecisaEntrar } from "./dados.js";
-import { avisar, h, icone, menu, paginar, quantosCabem, redondo } from "./elemento.js";
+import { avisar, h, icone, menu, paginar, porta, quantosCabem, redondo, simbolo } from "./elemento.js";
 
 const ETAPAS = { aprovada: "Para enviar", enviada: "Enviada", em_analise: "Em análise", entrevista: "Entrevista", proposta: "Proposta", encerrada: "Encerrada", descartada: "Descartada" };
 const SITUACOES = { atende: ["feito", "Atende"], parcial: ["parcial", "Parcial"], falta: ["tirar", "Falta"] };
@@ -145,7 +145,7 @@ function telaHoje() {
   const aprovar = h("button", { class: "btn cheio", disabled: !escolhidas().length, onclick: () => aprovarVarias(escolhidas()) }, rotulo());
 
   return [
-    h("header", {},
+    h("header", {}, simbolo(),
       h("div", { class: "texto" }, h("h1", {}, "Vagas"), h("div", { class: "suave" },
         dados.exemplo ? "Dados de exemplo" : robo.pausado ? "Busca pausada" : robo.ultima_rodada ? `Última busca ${ha(robo.ultima_rodada)}` : "Nenhuma busca ainda")),
       redondo(robo.pausado ? "retomar" : "pausar", robo.pausado ? "Retomar busca" : "Pausar busca",
@@ -261,7 +261,7 @@ function telaPipeline() {
   const descartadas = est.etapa === "descartada";
   const detalhe = (v) => !descartadas && [v.proximo, v.compromisso_em && diaHora(v.compromisso_em)].filter(Boolean).join(" · ");
   return [
-    h("header", {}, h("div", { class: "texto" }, h("h1", {}, "Candidaturas"), dados.exemplo ? h("div", { class: "suave" }, "Dados de exemplo") : null),
+    h("header", {}, simbolo(), h("div", { class: "texto" }, h("h1", {}, "Candidaturas"), dados.exemplo ? h("div", { class: "suave" }, "Dados de exemplo") : null),
       dados.exemplo ? null : redondo("sair", "Sair da conta", { onclick: () => { dados.sair(); telaEntrar(); } })),
     h("main", {},
       h("div", { class: "etapas" }, Object.entries(ETAPAS).map(([k, nome]) =>
@@ -285,16 +285,17 @@ function telaEntrar(mensagem) {
   const erro = h("div", { class: "alerta", role: "alert" }, mensagem ?? "");
   const criar = h("a", { href: "cadastro.html", hidden: true }, "Criar conta");
   dados.cadastroAberto().then((aberto) => { criar.hidden = !aberto; });
-  app.replaceChildren(h("form", { class: "entrar", onsubmit: async (e) => {
+  app.replaceChildren(porta(h("form", { onsubmit: async (e) => {
     e.preventDefault(); erro.textContent = "";
     try { await dados.entrar(email.value.trim(), senha.value); iniciar(); } catch (x) { erro.textContent = x.message; }
-  } }, h("div", {}, h("h1", {}, "Filtrampo"), h("div", { class: "suave" }, "Só as vagas que passam no seu filtro.")), h("label", {}, "E-mail", email), h("label", {}, "Senha", senha), erro, h("button", { class: "btn cheio grande" }, "Entrar"), criar, h("a", { href: "privacidade.html" }, "Privacidade")));
+  } }, h("h1", {}, "Entre na sua conta"), h("label", {}, "E-mail", email), h("label", {}, "Senha", senha), erro, h("button", { class: "btn cheio grande" }, "Entrar"),
+  h("div", { class: "lado" }, h("a", { href: "privacidade.html" }, "Privacidade"), criar))));
 }
 
 // Quem ainda não aceitou a versão atual da política passa por aqui uma vez.
 function telaAceite() {
   const erro = h("div", { class: "alerta", role: "alert" });
-  app.replaceChildren(h("div", { class: "entrar" }, h("h1", {}, "Sua privacidade"),
+  app.replaceChildren(porta(h("h1", {}, "Sua privacidade"),
     h("div", {}, "Seus dados servem só para achar vagas para você. Leia a política antes de continuar."),
     h("a", { href: "privacidade.html" }, "Ler a política"), erro,
     h("button", { class: "btn cheio grande", onclick: async (e) => {
@@ -350,7 +351,7 @@ async function iniciar() {
     desenhar();
   } catch (erro) {
     if (erro instanceof PrecisaEntrar) return telaEntrar(recado);
-    app.replaceChildren(h("div", { class: "entrar" }, h("h1", {}, "Não deu para carregar"), h("p", {}, navigator.onLine ? erro.message : "Você está sem internet."), h("button", { class: "btn cheio grande", onclick: iniciar }, "Tentar de novo")));
+    app.replaceChildren(porta(h("h1", {}, "Não deu para carregar"), h("p", {}, navigator.onLine ? erro.message : "Você está sem internet."), h("button", { class: "btn cheio grande", onclick: iniciar }, "Tentar de novo")));
   }
 }
 

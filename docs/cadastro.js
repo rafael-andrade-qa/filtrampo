@@ -1,7 +1,7 @@
 // Cadastro. Quem já entrou no app edita o próprio, guardado no banco.
 // Quem não entrou cria a conta, se o cadastro estiver aberto. Fechado, vê uma demonstração: nada é enviado.
 import { dados, PrecisaEntrar } from "./dados.js";
-import { avisar, comBolinha, h, icone, menu, paginar, quantosCabem, redondo } from "./elemento.js";
+import { avisar, comBolinha, h, icone, menu, paginar, porta, quantosCabem, redondo, simbolo } from "./elemento.js";
 import { atualizarHabilidades, lerPdf, vazio } from "./curriculo.js";
 
 const app = document.getElementById("app");
@@ -417,7 +417,7 @@ function resumo() {
   const i = guiado ? -1 : primeiroProblema();
   erro = h("div", { class: "alerta", role: "status" }, i >= 0 ? `${PASSOS[i].nome}: ${problemaDe(i)}` : "");
   return [
-    h("header", {}, h("div", { class: "titulo" }, !real && redondo("voltar", "Voltar", { onclick: () => ir(RESUMO - 1) }), h("h1", { tabindex: "-1" }, real ? "Perfil" : "Tudo certo?"), indicador())),
+    h("header", {}, h("div", { class: "titulo" }, real ? simbolo() : redondo("voltar", "Voltar", { onclick: () => ir(RESUMO - 1) }), h("h1", { tabindex: "-1" }, real ? "Perfil" : "Tudo certo?"), indicador())),
     h("main", {}, h("div", { class: "papel" },
       perguntas.length ? item("Anos de experiência", "pergunta", faltam(), RESPOSTAS, semResposta() > 0) : null,
       PASSOS.slice(primeiro).map((p, i) => item(p.nome, p.icone, p.resumo(), i + primeiro, real && p.nome === "Currículo" && !r.curriculo))), erro,
@@ -438,7 +438,7 @@ function exclusao() {
     erro.textContent = "";
     try {
       await dados.excluirConta(senha.value);
-      app.replaceChildren(h("div", { class: "entrar" }, h("h1", {}, "Conta excluída"), h("div", {}, "Seus dados foram apagados."), h("a", { class: "btn", href: "./" }, "Ir para o início")));
+      app.replaceChildren(porta(h("h1", {}, "Conta excluída"), h("div", {}, "Seus dados foram apagados."), h("a", { class: "btn", href: "./" }, "Ir para o início")));
     } catch (x) {
       if (x instanceof PrecisaEntrar) { location.href = "./"; return; }
       erro.textContent = navigator.onLine ? x.message : "Sem internet. Nada foi apagado.";
@@ -496,7 +496,7 @@ function telaCriarConta() {
     botao.disabled = true;
     try {
       if (await dados.criarConta(email.value.trim(), senha.value)) { location.reload(); return; }
-      app.replaceChildren(h("div", { class: "entrar" }, h("h1", {}, "Confira seu e-mail"),
+      app.replaceChildren(porta(h("h1", {}, "Confira seu e-mail"),
         h("div", {}, `Enviamos um link para ${email.value.trim()}. Abra o link e depois entre com sua senha.`),
         h("div", { class: "suave" }, "Não chegou? Veja o spam. Se você já tinha conta, é só entrar."), h("a", { class: "btn", href: "./" }, "Ir para a entrada")));
     } catch (x) {
@@ -548,7 +548,7 @@ async function iniciar() {
     } else if (await dados.cadastroAberto()) { telaCriarConta(); return; }
   } catch (e) {
     if (e instanceof PrecisaEntrar) { location.href = "./"; return; }
-    app.replaceChildren(h("div", { class: "entrar" }, h("p", {}, navigator.onLine ? e.message : "Você está sem internet."), h("button", { class: "btn cheio grande", onclick: iniciar }, "Tentar de novo")));
+    app.replaceChildren(porta(h("p", {}, navigator.onLine ? e.message : "Você está sem internet."), h("button", { class: "btn cheio grande", onclick: iniciar }, "Tentar de novo")));
     return;
   }
   desenhar();

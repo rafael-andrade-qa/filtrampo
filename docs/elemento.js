@@ -40,14 +40,37 @@ const TRACOS = {
   pergunta: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.500 9.700a2.500 2.500 0 1 1 3.700 2.200c-.800.450-1.200.950-1.200 1.900M12 16.800v.1",
   relogio:"M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.500 2",
 };
-export function icone(nome) {
-  const ns = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(ns, "svg"), traco = document.createElementNS(ns, "path");
-  for (const [k, v] of Object.entries({ class: "icone", viewBox: "0 0 24 24", "aria-hidden": "true" })) svg.setAttribute(k, v);
-  traco.setAttribute("d", TRACOS[nome]);
-  svg.append(traco);
-  return svg;
+function svg(tag, props, ...filhos) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(props)) el.setAttribute(k, v);
+  el.append(...filhos.flat());
+  return el;
 }
+export const icone = (nome) => svg("svg", { class: "icone", viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: TRACOS[nome] }));
+
+// A marca: um F de filtro, e a gota é a vaga que passou. Mesmo desenho de icone.svg.
+export const simbolo = () => svg("svg", { class: "simbolo", viewBox: "130 112 252 300", "aria-hidden": "true" },
+  svg("path", { d: "M338 156H174v100h122", fill: "none", stroke: "#fff", "stroke-width": 62, "stroke-linecap": "round", "stroke-linejoin": "round" }),
+  svg("circle", { cx: 174, cy: 358, r: 40, fill: "#d4f53c" }));
+
+// Anúncios caem por duas peneiras e só um passa, marcado.
+function figura() {
+  const anuncio = (x, y, giro) => svg("g", { transform: `rotate(${giro} ${x + 37} ${y + 20})` },
+    svg("rect", { x, y, width: 74, height: 40, rx: 9, fill: "#5670e0" }),
+    svg("path", { d: `M${x + 12} ${y + 15}h38M${x + 12} ${y + 26}h24`, stroke: "#c3ceff", "stroke-width": 5, "stroke-linecap": "round" }));
+  const peneira = (x, y, largura) => svg("path", { d: `M${x} ${y}h${largura}`, stroke: "#fff", "stroke-width": 16, "stroke-linecap": "round" });
+  return svg("svg", { class: "figura", viewBox: "0 0 360 236", "aria-hidden": "true" },
+    anuncio(8, 14, -8), anuncio(98, 8, 5), anuncio(188, 15, -4), anuncio(278, 9, 9), peneira(20, 78, 320),
+    anuncio(98, 98, -5), anuncio(188, 97, 6), peneira(92, 160, 176),
+    svg("rect", { x: 118, y: 182, width: 124, height: 50, rx: 12, fill: "#d4f53c" }),
+    svg("circle", { cx: 143, cy: 207, r: 13, fill: "#1f3fc4" }),
+    svg("path", { d: "M137 207.500l4.500 4.500 8-9", fill: "none", stroke: "#fff", "stroke-width": 3.5, "stroke-linecap": "round", "stroke-linejoin": "round" }),
+    svg("path", { d: "M168 200h56M168 214h34", stroke: "#14226b", "stroke-width": 6, "stroke-linecap": "round" }));
+}
+// Moldura das telas de fora do app: entrar, aceite, avisos de conta e erro ao carregar.
+export const porta = (...filhos) => h("div", { class: "porta" },
+  h("div", { class: "palco" }, h("div", { class: "nome" }, simbolo(), "Filtrampo"), h("p", { class: "lema" }, "Só passa o que serve para você."), figura()),
+  h("div", { class: "entrar" }, filhos));
 
 // Botão só com ícone; o rótulo serve ao leitor de tela e à dica do mouse. Com href, vira link.
 export function redondo(nome, rotulo, props = {}) {
