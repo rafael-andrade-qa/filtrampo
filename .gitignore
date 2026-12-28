@@ -4,7 +4,7 @@ __pycache__/
 config.json
 perfil.json
 curriculo.json
-curriculo-melhorado.json
+curriculo-*.json
 avaliacao.json
 chave-anthropic.txt
 !modelos-privados/*.json

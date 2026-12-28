@@ -96,6 +96,7 @@ python -m robo avaliar                  nota ATS nas 10 melhores vagas, de graç
 python -m robo avaliar --vaga 1         o que falta para a primeira da lista
 python -m robo avaliar --vaga 1 --ia    leitura humana e sugestões da IA (pago)
 python -m robo aplicar --itens 1,3      gera um currículo novo com as sugestões aceitas
+python -m robo aplicar --itens 1,3 --usar   e passa a usá-lo, guardando o anterior
 ```
 
 A parte com IA usa a API da Anthropic, cobrada à parte do plano do Claude. Crie a chave no Console da Anthropic e rode `python -m robo chave-ia` (com `--senha-em arquivo.txt`, ele lê a chave do arquivo): ele testa a chave sem custo e a guarda na pasta privada. Nome e contatos não são enviados. `python -m robo comparar-ia` mede custo e qualidade dos modelos com currículos fictícios e para no teto de gasto (`--teto`, US$ 0,50 por padrão). Como a nota é feita e os números medidos estão no [ROTEIRO.md](ROTEIRO.md).

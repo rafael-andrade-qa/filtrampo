@@ -60,8 +60,18 @@ def avaliar_curriculo(original, vagas, config, a):
         print("\nPara aceitar melhorias prontas: python -m robo aplicar --itens 1,2")
 
 
+def usar_curriculo(pasta, antigo, novo, banco):
+    """Passa a usar o currículo novo. O anterior fica guardado antes, com data e hora no nome."""
+    copia = pasta / f"curriculo-antes-{datetime.now():%Y%m%d-%H%M%S}.json"
+    gravar(copia, antigo)
+    if not banco.trocar_curriculo(antigo, novo):
+        copia.unlink()
+        return None
+    return copia
+
+
 def aplicar_melhorias(a):
-    """Grava um currículo novo ao lado do original, que não muda."""
+    """Grava um currículo novo ao lado do original, que só muda com --usar."""
     guardada = carregar("avaliacao.json", a.privado)
     try:
         escolhidas = [guardada["melhorias"][int(n) - 1] for n in (a.itens or "").split(",") if int(n) >= 1]
@@ -72,7 +82,15 @@ def aplicar_melhorias(a):
     novo = avaliador.aplicar(guardada["curriculo"], escolhidas)
     gravar(a.privado / "curriculo-melhorado.json", novo)
     curriculo.imprimir_pdf(curriculo.em_html(novo), a.privado / "curriculos" / "curriculo-melhorado.pdf")
-    print(f"{len(escolhidas)} melhoria(s) em {a.privado / 'curriculos' / 'curriculo-melhorado.pdf'}. O original não mudou.")
+    print(f"{len(escolhidas)} melhoria(s) em {a.privado / 'curriculos' / 'curriculo-melhorado.pdf'}.")
+    if not a.usar:
+        print("O currículo em uso não mudou. Para passar a usar este, repita com --usar.")
+        return
+    s = carregar("config.json", a.privado)["supabase"]
+    copia = usar_curriculo(a.privado, guardada["curriculo"], novo, Banco(s["url"], s["chave_publica"], s["email"], s["senha"]))
+    if not copia:
+        sys.exit("O currículo mudou depois da avaliação, então nada foi trocado. Avalie de novo.")
+    print(f"Este é agora o currículo em uso. O anterior está em {copia.name}.")
 
 
 def gravar(arquivo, dados):
@@ -99,6 +117,7 @@ def main():
     p.add_argument("--modelo", choices=list(ia.PRECOS), default=ia.PADRAO)
     p.add_argument("--esforco", choices=["low", "medium", "high"], default="medium")
     p.add_argument("--itens", help="melhorias a aceitar na ação aplicar, como 1,3")
+    p.add_argument("--usar", action="store_true", help="na ação aplicar, passa a usar o currículo novo e guarda o anterior")
     p.add_argument("--teto", type=float, default=0.5, help="gasto máximo em dólar da ação comparar-ia")
     p.add_argument("--usuario", help="e-mail do login (para as ações email e banco)")
     p.add_argument("--senha-em", type=Path, help="arquivo .txt com a senha de app (ação email) ou a chave da API (ação chave-ia)")

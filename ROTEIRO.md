@@ -40,7 +40,7 @@ Dados: a tabela `vagas` guarda vagas e situação de cada uma; `cadastros`, o qu
 - **Limite da trava:** ela não entende o sentido. Uma frase pode exagerar só com palavras do original; por isso a pessoa lê e aceita cada melhoria.
 - **Privacidade:** nome e contatos não vão para a IA; empresas, cargos, datas e textos vão. O Opus 5.6 exige que a Anthropic guarde os dados por 30 dias.
 
-Comandos: `avaliar`, `avaliar --vaga 1 --ia`, `aplicar --itens 1,2`, `chave-ia` e `comparar-ia`. O original nunca é alterado: o resultado sai em `curriculo-melhorado.json` e em PDF, na pasta privada.
+Comandos: `avaliar`, `avaliar --vaga 1 --ia`, `aplicar --itens 1,2`, `chave-ia` e `comparar-ia`. O resultado sai em `curriculo-melhorado.json` e em PDF, na pasta privada. Só `aplicar --usar` troca o currículo em uso, que fica no banco (`cadastros.curriculo`); o anterior é guardado em `curriculo-antes-DATA.json`.
 
 ### Custo e qualidade
 
@@ -83,7 +83,7 @@ Regras do bot:
 ## Próximos passos, em ordem
 
 1. **Medir a IA de verdade.** Feito em 28/12/2026.
-2. **Avaliar o currículo do dono.** Avaliado em 28/12/2026, no geral e em 10 vagas; falta ele revisar as sugestões e responder às perguntas. *Pronto quando:* ele aceitar ou recusar cada uma e a instrução estiver ajustada ao que ele recusou.
+2. **Avaliar o currículo do dono.** Avaliado em 28/12/2026, no geral e em 10 vagas; as seis melhorias gerais foram aceitas e estão em uso; faltam as respostas dele às perguntas (ferramentas por cargo, resultados, estágio, telefone). *Pronto quando:* ele aceitar ou recusar cada uma e a instrução estiver ajustada ao que ele recusou.
 3. **Bot, primeira versão:** Greenhouse, Lever e Ashby com Playwright, no computador, parando antes de enviar. O Playwright será a primeira dependência externa: deixe-o isolado em um módulo, para a busca seguir só com a biblioteca padrão. *Pronto quando:* preencher 5 formulários reais sem erro e sem inventar nada.
 4. **Banco de respostas** para perguntas comuns (pretensão, disponibilidade, anos por ferramenta), reaproveitando `perguntas`. *Pronto quando:* a mesma pergunta não for feita duas vezes.
 5. **Botão Candidatar no app**, com a situação do envio. O app grava o pedido no banco e o computador do dono executa. *Pronto quando:* um toque no celular preencher uma candidatura no computador.

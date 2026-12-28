@@ -56,6 +56,13 @@ class Banco:
         return bool(self._pedir("POST", "/rest/v1/cadastros?on_conflict=user_id", [linha],
                                 "resolution=ignore-duplicates,return=representation"))
 
+    def trocar_curriculo(self, esperado, novo):
+        """Só troca se o currículo em uso ainda for o esperado. Devolve True se trocou."""
+        linha, _ = self.cadastro()
+        if not linha or linha.get("curriculo") != esperado:
+            return False
+        return bool(self._pedir("PATCH", f"/rest/v1/cadastros?user_id=eq.{urllib.parse.quote(linha['user_id'])}", {"curriculo": novo}, "return=representation"))
+
     def respostas(self):
         linhas = self._pedir("GET", "/rest/v1/perguntas?select=habilidade,anos&anos=not.is.null")
         return {l["habilidade"]: l["anos"] for l in linhas}

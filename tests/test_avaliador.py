@@ -6,6 +6,8 @@ from pathlib import Path
 from urllib.error import HTTPError
 
 from robo import avaliador, configurar, ia
+from robo.__main__ import usar_curriculo
+from robo.banco import Banco
 
 CASOS = {c["nome"]: c for c in json.loads((Path(__file__).parent / "casos_ia.json").read_text(encoding="utf-8"))["casos"]}
 FRACO, FORTE, OUTRA_AREA = (CASOS[n] for n in ("tarefas sem resultado", "currículo forte", "mudança de área"))
@@ -105,6 +107,26 @@ class Humana(unittest.TestCase):
         for m in ({"onde": "resumo.0", "sugestao": "10 anos de QA"}, {"onde": "formacao.0", "sugestao": "Analista de QA"}):
             with self.assertRaises(ValueError):
                 avaliador.aplicar(self.C, [m])
+
+
+class Troca(unittest.TestCase):
+    def trocar(self, em_uso):
+        class Falso(Banco):
+            def __init__(self): self.gravados = []
+            def cadastro(self): return {"user_id": "u1", "curriculo": em_uso}, []
+            def _pedir(self, metodo, caminho, corpo=None, prefer=None):
+                self.gravados.append((metodo, caminho, corpo))
+                return [corpo]
+        banco = Falso()
+        with tempfile.TemporaryDirectory() as pasta:
+            copia = usar_curriculo(Path(pasta), {"titulo": "antigo"}, {"titulo": "novo"}, banco)
+            return banco.gravados, copia and json.loads(copia.read_text(encoding="utf-8")), len(list(Path(pasta).iterdir()))
+
+    def test_guarda_o_anterior_e_troca_so_o_curriculo(self):
+        self.assertEqual(self.trocar({"titulo": "antigo"}), ([("PATCH", "/rest/v1/cadastros?user_id=eq.u1", {"curriculo": {"titulo": "novo"}})], {"titulo": "antigo"}, 1))
+
+    def test_nao_troca_se_a_pessoa_mudou_o_curriculo_no_app(self):
+        self.assertEqual(self.trocar({"titulo": "mudado"}), ([], None, 0))
 
 
 class Comparacao(unittest.TestCase):
