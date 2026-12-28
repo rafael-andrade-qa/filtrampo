@@ -26,8 +26,11 @@ NIVEIS = {  # do mais baixo ao mais alto
 }
 _NIVEIS_PADRAO = ("pleno", "senior")
 
-# Vaga reservada a um grupo, dita no título.
+# Vaga reservada a um grupo, dita no título ou em uma frase do anúncio que comece por isso.
+# "Temos vagas afirmativas" e "aberta também a PCD" não reservam esta vaga.
 _RESERVADA = re.compile(r"\b(exclusiv[oa]s?|afirmativ[oa]s?)\b")
+_RESERVADA_NO_TEXTO = re.compile(
+    r"^((esta|essa) (e )?(uma )?|a )?(vaga|oportunidade|posicao) (e |sera )?(uma )?(vaga )?(exclusiva|afirmativa)\b")
 GRUPOS = {
     "negras": ("pessoas negras", re.compile(r"\b(negr[oa]s?|pret[oa]s?|pard[oa]s?)\b")),
     "indigenas": ("pessoas indígenas", re.compile(r"\bindigenas?\b")),
@@ -98,10 +101,11 @@ def nivel_da_vaga(titulo, aceitos=_NIVEIS_PADRAO):
     return servem[0] if "junior" in citados else servem[-1]
 
 
-def grupos_da_vaga(titulo):
-    """Grupos a que o título reserva a vaga."""
-    t = normalizar(titulo)
-    return [g for g, (_, padrao) in GRUPOS.items() if padrao.search(t)] if _RESERVADA.search(t) else []
+def grupos_da_vaga(titulo, descricao=""):
+    """Grupos a que o título ou o anúncio reserva a vaga."""
+    textos = [t for t in [normalizar(titulo)] if _RESERVADA.search(t)]
+    textos += [t for t in map(normalizar, frases(descricao)) if _RESERVADA_NO_TEXTO.search(t)]
+    return [g for g, (_, padrao) in GRUPOS.items() if any(padrao.search(t) for t in textos)]
 
 
 def contratos_da_vaga(texto):
@@ -279,10 +283,14 @@ def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
         return descartar("Anúncio em inglês")
     if meu_ingles != "conversa" and ingles == "sim":
         return descartar("Exige inglês")
-    grupos = grupos_da_vaga(vaga["titulo"])
+    # Só vê vaga afirmativa quem marcou o grupo dela. O app esconde estes motivos até das descartadas.
+    grupos = grupos_da_vaga(vaga["titulo"], descricao)
     reservada = "Vaga exclusiva para " + ", ".join(GRUPOS[g][0] for g in grupos)
-    if grupos and meus_grupos and not set(grupos) & set(meus_grupos):
+    if grupos and not set(grupos) & set(meus_grupos):
         return descartar(reservada)
+    sem_grupo = not grupos and re.search(r"\bafirmativa\b", titulo)
+    if sem_grupo and not meus_grupos:
+        return descartar("Vaga afirmativa")
     if maximo is not None:
         piso = piso_salarial(config["pisos"], nivel, servem or meus_contratos, aceitos)
         if maximo < piso:
@@ -298,7 +306,9 @@ def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
     if citada:
         avisos.append({"grave": True, "texto": f"O texto cita {citada}. Pode ser para essa empresa."})
     if grupos:
-        avisos.append({"grave": not meus_grupos, "texto": f"{reservada}."})
+        avisos.append({"grave": False, "texto": f"{reservada}."})
+    if sem_grupo:
+        avisos.append({"grave": True, "texto": "Vaga afirmativa. Confira para qual grupo."})
     if not normalizar(vaga.get("empresa")):
         avisos.append({"grave": True, "texto": "Empresa não informada. Confira o bloqueio antes de enviar."})
     # Alerta sem descrição não perde ponto: a falta de informação é do e-mail, não da vaga.

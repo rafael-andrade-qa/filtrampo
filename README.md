@@ -32,7 +32,7 @@ python -m robo testar
 ## 2. Banco (Supabase)
 
 1. Crie um projeto em supabase.com.
-2. No **SQL Editor**, rode, nesta ordem, `esquema.sql`, `cadastro.sql` e `excluir_conta.sql`, da pasta `supabase`. `testar_excluir_conta.sql` confere a exclusão com contas fictícias e desfaz tudo no fim.
+2. No **SQL Editor**, rode, nesta ordem, `esquema.sql`, `cadastro.sql`, `excluir_conta.sql` e `aceites.sql`, da pasta `supabase`. Os arquivos `testar_*.sql` conferem a exclusão e o aceite com contas fictícias e desfazem tudo no fim.
 3. Em **Authentication**, crie o seu usuário (e-mail e senha) e **desative novos cadastros**.
 4. Nas chaves de API do projeto, copie a URL e a chave **pública** (publishable ou anon). Nunca use a chave secreta.
 5. Preencha `docs/config.js` com a URL e a chave pública.
@@ -90,6 +90,6 @@ O robô já consulta as empresas de `robo/empresas.py`; o bloqueio do `config.js
 
 ## Regras de avaliação
 
-Descarta: empresa bloqueada, vaga fora do Brasil, vaga repetida, salário informado abaixo do piso e o que não combina com o cadastro (nível, modelo, cidade, contrato, inglês e vaga exclusiva de outro grupo). Sem cadastro, vale: Pleno ou Sênior, remota, PJ ou CLT, sem inglês. Quando o cadastro muda, as descartadas são reavaliadas.
+Descarta: empresa bloqueada, vaga fora do Brasil, vaga repetida, salário informado abaixo do piso e o que não combina com o cadastro (nível, modelo, cidade, contrato, inglês e vaga afirmativa de grupo que a pessoa não marcou, que o app nem mostra). Sem cadastro, vale: Pleno ou Sênior, remota, PJ ou CLT, sem inglês. Quando o cadastro muda, as descartadas são reavaliadas.
 
 Nota: `1 + 3 × cobertura dos requisitos`, mais 0,4 se for PJ, 0,3 se o nível estiver claro e 0,3 se tiver menos de 24 h. Requisito comprovado em um cargo vale 1; só citado na lista de ferramentas, 0,6; desejável pesa metade. Perde 1 ponto a vaga que cita uma cidade e não diz se é remota; alertas sem descrição ficam de fora desse desconto.

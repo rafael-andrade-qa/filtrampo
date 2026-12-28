@@ -2,7 +2,10 @@
 import { SUPABASE_URL, SUPABASE_CHAVE_PUBLICA } from "./config.js";
 
 const CHAVE_SESSAO = "vagas-qa-sessao";
+// A data de docs/privacidade.html. Ao mudar, o app pede o aceite de novo a todos.
+const POLITICA = "2026-12-28";
 export class PrecisaEntrar extends Error {}
+const buscar = (endereco, opcoes) => fetch(endereco, opcoes).catch(() => { throw new Error("Sem conexão. Tente de novo."); });
 
 class Supabase {
   exemplo = false;
@@ -14,12 +17,14 @@ class Supabase {
     try { s ? localStorage.setItem(CHAVE_SESSAO, JSON.stringify(this.sessao)) : localStorage.removeItem(CHAVE_SESSAO); } catch { /* sem armazenamento: vale só nesta aba */ }
   }
   async #autenticar(tipo, corpo) {
-    const r = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=${tipo}`, {
+    const r = await buscar(`${SUPABASE_URL}/auth/v1/token?grant_type=${tipo}`, {
       method: "POST", headers: { apikey: SUPABASE_CHAVE_PUBLICA, "Content-Type": "application/json" }, body: JSON.stringify(corpo),
     });
     if (r.status === 429) throw new Error("Muitas tentativas. Espere alguns minutos.");
     if (r.status >= 400 && r.status < 500) {
       if (tipo === "refresh_token") this.#guardar(null); // senha errada não encerra uma sessão aberta
+      const { error_code: codigo } = await r.json().catch(() => ({}));
+      if (codigo === "email_not_confirmed") throw new PrecisaEntrar("Confirme seu e-mail pelo link que enviamos.");
       throw new PrecisaEntrar("E-mail ou senha não conferem.");
     }
     if (!r.ok) throw new Error("O banco não respondeu. Tente de novo.");
@@ -31,6 +36,30 @@ class Supabase {
   get email() {
     try { return JSON.parse(atob(this.sessao.token.split(".")[1].replaceAll("-", "+").replaceAll("_", "/"))).email ?? ""; } catch { return ""; }
   }
+  // Quem abre ou fecha o cadastro é a configuração do Supabase, não o app.
+  async cadastroAberto() {
+    try {
+      const r = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_CHAVE_PUBLICA } });
+      return r.ok && (await r.json()).disable_signup === false;
+    } catch { return false; }
+  }
+  // Devolve true se a pessoa já entrou, ou false se falta confirmar o e-mail. O aceite é gravado pelo banco (supabase/aceites.sql).
+  async criarConta(email, senha) {
+    const r = await buscar(`${SUPABASE_URL}/auth/v1/signup?redirect_to=${encodeURIComponent(new URL("./", location.href).href)}`, {
+      method: "POST", headers: { apikey: SUPABASE_CHAVE_PUBLICA, "Content-Type": "application/json" }, body: JSON.stringify({ email, password: senha, data: { politica: POLITICA } }),
+    });
+    const s = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error({ signup_disabled: "O cadastro está fechado no momento.", weak_password: "Senha fraca. Use uma mais longa.", email_address_invalid: "Este e-mail não é válido.",
+      user_already_exists: "Não deu para criar. Se você já tem conta, entre com sua senha." }[s.error_code] ?? (r.status === 429 ? "Muitas tentativas. Espere alguns minutos." : "Não deu para criar a conta. Tente de novo."));
+    if (!s.access_token) return false;
+    this.#guardar(s);
+    return true;
+  }
+  async situacao() {
+    const [aceites, cadastros] = await Promise.all([this.#pedir("GET", `aceites?select=versao&versao=eq.${POLITICA}`), this.#pedir("GET", "cadastros?select=user_id")]);
+    return { aceitou: aceites.length > 0, temCadastro: cadastros.length > 0 };
+  }
+  aceitar() { return this.#pedir("POST", "aceites?on_conflict=user_id,versao", [{ versao: POLITICA }], "resolution=ignore-duplicates,return=minimal"); }
   // O banco só aceita se a senha foi digitada há pouco (supabase/excluir_conta.sql).
   async excluirConta(senha) {
     await this.#token();
@@ -44,12 +73,14 @@ class Supabase {
     const [linhas, grupos] = await Promise.all([this.#pedir("GET", "cadastros?select=*"), this.#pedir("GET", "vagas_afirmativas?select=grupos")]);
     return { linha: linhas[0] ?? null, grupos: grupos[0]?.grupos ?? [] };
   }
+  // Recebe só o que mudou; no primeiro cadastro, recebe tudo.
   // Sem grupos, a resposta sensível é apagada do banco, não só esvaziada.
-  async salvarCadastro(linha, grupos) {
+  async salvarCadastro({ grupos, ...campos }, primeiro) {
     const agora = new Date().toISOString(), juntar = "resolution=merge-duplicates,return=minimal";
-    if (grupos.length) await this.#pedir("POST", "vagas_afirmativas?on_conflict=user_id", [{ grupos, autorizado_em: agora }], juntar);
-    else await this.#pedir("DELETE", "vagas_afirmativas?user_id=not.is.null");
-    await this.#pedir("POST", "cadastros?on_conflict=user_id", [{ ...linha, atualizado_em: agora }], juntar);
+    if (grupos?.length) await this.#pedir("POST", "vagas_afirmativas?on_conflict=user_id", [{ grupos, autorizado_em: agora }], juntar);
+    else if (grupos) await this.#pedir("DELETE", "vagas_afirmativas?user_id=not.is.null");
+    if (primeiro) await this.#pedir("POST", "cadastros?on_conflict=user_id", [{ ...campos, atualizado_em: agora }], juntar);
+    else if (Object.keys(campos).length) await this.#pedir("PATCH", "cadastros?user_id=not.is.null", { ...campos, atualizado_em: agora });
   }
   async #token() {
     if (!this.sessao) throw new PrecisaEntrar();
@@ -60,10 +91,13 @@ class Supabase {
     return this.sessao.token;
   }
   async #pedir(metodo, caminho, corpo, prefer = "return=minimal") {
-    const r = await fetch(`${SUPABASE_URL}/rest/v1/${caminho}`, {
+    const envio = corpo && JSON.stringify(corpo);
+    const r = await buscar(`${SUPABASE_URL}/rest/v1/${caminho}`, {
       method: metodo,
       headers: { apikey: SUPABASE_CHAVE_PUBLICA, Authorization: `Bearer ${await this.#token()}`, "Content-Type": "application/json", Prefer: prefer },
-      body: corpo && JSON.stringify(corpo),
+      body: envio,
+      // termina de gravar mesmo se a pessoa fechar a página; o navegador limita isso a 64 KB
+      keepalive: Boolean(envio) && envio.length < 20000,
     });
     if (r.status === 401) { this.#guardar(null); throw new PrecisaEntrar(); }
     if (!r.ok) throw new Error(`O banco recusou a operação (${r.status}).`);
@@ -76,7 +110,9 @@ class Supabase {
       this.#pedir("GET", "perguntas?select=*&anos=is.null&order=habilidade"),
       this.#pedir("GET", "robo?select=*"),
     ]);
-    return { vagas, perguntas, robo: robo[0] ?? { pausado: false } };
+    // vaga afirmativa de grupo que a pessoa não marcou não aparece em lugar nenhum
+    const oculta = (v) => v.status === "descartada" && /^Vaga (exclusiva|afirmativa)\b/.test(v.motivo ?? "");
+    return { vagas: vagas.filter((v) => !oculta(v)), perguntas, robo: robo[0] ?? { pausado: false } };
   }
   mudar(ids, campos) { return this.#pedir("PATCH", `vagas?id=in.(${ids.map(encodeURIComponent).join(",")})`, campos); }
   responder(id, anos) { return this.#pedir("PATCH", `perguntas?id=eq.${encodeURIComponent(id)}`, { anos }); }
@@ -114,9 +150,11 @@ class Exemplo {
       ],
     };
   }
-  async carregar() { return structuredClone(this.d); }
+  async cadastroAberto() { return false; }
+  async situacao() { return { aceitou: true, temCadastro: true }; }
+  async carregar() { const d = structuredClone(this.d); return { ...d, perguntas: d.perguntas.filter((p) => p.anos == null) }; }
   async mudar(ids, campos) { this.d.vagas.forEach((v) => ids.includes(v.id) && Object.assign(v, campos)); }
-  async responder(id) { this.d.perguntas = this.d.perguntas.filter((p) => p.id !== id); }
+  async responder(id, anos) { this.d.perguntas.find((p) => p.id === id).anos = anos; }
   async pausar(pausado) { this.d.robo.pausado = pausado; }
 }
 

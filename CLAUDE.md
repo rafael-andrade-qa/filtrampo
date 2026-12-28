@@ -27,7 +27,8 @@ Leia o `README.md` para a arquitetura e a instalação.
 - Economizar espaço vertical: títulos curtos, blocos compactos, pouco texto de apoio.
 - Ícones conhecidos, no traço e nas cores do produto (`icone` em `docs/elemento.js`). Botão só com ícone precisa de nome acessível.
 - Listas longas têm paginação (`paginar` em `docs/elemento.js`), não rolagem sem fim. Ação em lote vale só para a página à vista. A quantidade por página vem da altura do celular (`quantosCabem`), para a tela caber sem rolar.
-- Toda tela tem a seta de voltar no canto superior esquerdo, exceto a primeira ao abrir o app.
+- As três abas (Hoje, Pipeline e Cadastro) são telas principais: barra embaixo e sem seta. Tudo o que se abre dentro delas tem a seta de voltar no canto superior esquerdo.
+- Edição é salva sozinha, sem botão de confirmar, com "Salvo" à vista e "Desfazer" ao tirar algo. Botão só para ações (aprovar vaga, excluir conta), para o passo a passo do primeiro cadastro e para trocar o currículo pelo do PDF, que a pessoa precisa conferir antes.
 - O cabeçalho é fixo e de cor diferente do fundo: no iOS 26, sem isso, o topo fica embaçado.
 
 ## Estado atual
@@ -44,7 +45,7 @@ O leitor de PDF (`docs/pdfjs/`, pdf.js 6.5.438 da Mozilla, Apache 2.0) existe s�
 
 1. Escrever o leitor de alertas do Indeed com o primeiro e-mail real.
 2. Ampliar as fontes em `robo/empresas.py`, sem pedir cadastro manual ao dono.
-3. Transformar em produto para várias pessoas: login, cadastro, cargo com sinônimos e currículo enviado pelo app. Decidido: o robô vai para um servidor; vagas afirmativas são opcionais e perguntadas por grupo de vaga, com consentimento. Feito: telas aprovadas (`docs/cadastro.html`; sem login, viram demonstração), tabelas `cadastros` e `vagas_afirmativas`, e o robô segue o cadastro do banco. O PDF do currículo é lido no próprio aparelho (`docs/curriculo.js`), a pessoa confere e só o texto vai para o banco. Política em `docs/privacidade.html` (mudou o que o app guarda ou quem recebe? atualize-a no mesmo commit) e exclusão de conta com senha (`supabase/excluir_conta.sql`; tabela nova precisa de `on delete cascade`). Falta, antes de abrir: nome e contato do responsável na política, registro do aceite, criação de conta de verdade e robô no servidor para várias pessoas. Novos cadastros ficam desligados no Supabase até lá.
+3. Transformar em produto para várias pessoas: login, cadastro, cargo com sinônimos e currículo enviado pelo app. Decidido: o robô vai para um servidor; vagas afirmativas são opcionais e perguntadas por grupo de vaga, com consentimento. Feito: telas aprovadas (`docs/cadastro.html`; sem login, viram demonstração), tabelas `cadastros` e `vagas_afirmativas`, e o robô segue o cadastro do banco. O PDF do currículo é lido no próprio aparelho (`docs/curriculo.js`), a pessoa confere e só o texto vai para o banco. Política em `docs/privacidade.html` (mudou o que o app guarda ou quem recebe? atualize-a no mesmo commit) e exclusão de conta com senha (`supabase/excluir_conta.sql`; tabela nova precisa de `on delete cascade`). Falta, antes de abrir: nome e contato do responsável na política, serviço de envio de e-mail próprio no Supabase (o padrão só atende testes) e robô no servidor para várias pessoas. A criação de conta já existe e aparece sozinha quando os novos cadastros são ligados no Supabase. O aceite fica em `aceites`, por versão (`POLITICA` em `docs/dados.js` é a data da política): mudou a política, mude as duas datas e o app pede o aceite de novo. Novos cadastros ficam desligados no Supabase até lá.
 4. Envio automático fora do LinkedIn, com Playwright.
 5. Tela de Métricas.
 

@@ -71,11 +71,20 @@ class Filtros(unittest.TestCase):
             with self.subTest(t):
                 self.assertEqual(avaliar(titulo=t)["nivel"], "pleno")
 
-    def test_exclusiva_para_pcd_gera_alerta_grave(self):
-        for t, avisa in (("QA Pleno - Exclusiva PCD", True), ("QA Pleno - Vaga exclusiva p/ pessoas com deficiên", True),
-                         ("QA Pleno (também para PCD)", False)):
+    def test_sem_grupo_marcado_nenhuma_afirmativa_aparece(self):
+        for t in ("QA Pleno - Exclusiva PCD", "QA Pleno - Vaga exclusiva p/ pessoas com deficiên", "QA Pleno (vaga afirmativa)"):
             with self.subTest(t):
-                self.assertEqual(any(a["grave"] for a in avaliar(titulo=t)["avisos"]), avisa)
+                self.descartada("Vaga ", titulo=t)
+        self.assertEqual(avaliar(titulo="QA Pleno (também para PCD)")["status"], "nova")
+
+    def test_afirmativa_dita_so_no_anuncio(self):
+        base = vaga()["descricao"]
+        for frase in ("Vaga afirmativa para mulheres.", "Esta é uma vaga exclusiva para pessoas negras.", "Esta vaga é exclusiva para PCD."):
+            with self.subTest(frase):
+                self.descartada("exclusiva", descricao=f"{base}\n{frase}")
+        for frase in ("Temos vagas afirmativas para mulheres em outras áreas.", "Esta vaga não é exclusiva para PCD.", "Todas as vagas são abertas a PCD."):
+            with self.subTest(frase):
+                self.assertEqual(avaliar(descricao=f"{base}\n{frase}")["status"], "nova")
 
     def test_bloqueio_pega_variacoes_do_nome(self):
         for e in ("ACME Ltda.", "Norte", "Norte Seguro S.A.", "e-Exemplo", "eExemplo Tecnologia", "XYZ Digital"):
@@ -546,7 +555,7 @@ class Cadastro(unittest.TestCase):
                 self.assertEqual(regras.grupos_da_vaga(titulo), [grupo])
                 self.assertEqual(self.com({"grupos": [grupo]}, titulo=titulo), "nova")
                 self.assertIn("exclusiva", self.com({"grupos": ["pcd"]}, titulo=titulo))
-                self.assertEqual(self.com({"grupos": []}, titulo=titulo), "nova")
+                self.assertIn("exclusiva", self.com({"grupos": []}, titulo=titulo))
         self.assertEqual(self.com({"grupos": ["pcd"]}), "nova")
 
     def test_sem_cadastro_valem_os_arquivos(self):

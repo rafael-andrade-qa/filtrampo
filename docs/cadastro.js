@@ -1,11 +1,12 @@
 // Cadastro. Quem já entrou no app edita o próprio, guardado no banco.
-// Quem não entrou vê uma demonstração: tudo fica na memória desta aba e nada é enviado.
+// Quem não entrou cria a conta, se o cadastro estiver aberto. Fechado, vê uma demonstração: nada é enviado.
 import { dados, PrecisaEntrar } from "./dados.js";
-import { h, icone, paginar, quantosCabem, redondo } from "./elemento.js";
+import { avisar, h, icone, menu, paginar, quantosCabem, redondo } from "./elemento.js";
 import { atualizarHabilidades, lerPdf, vazio } from "./curriculo.js";
 
 const app = document.getElementById("app");
 const real = dados.entrou;
+let guiado = true; // passo a passo do primeiro cadastro; depois, cada mudança é salva sozinha
 
 // Um cargo por entrada; os termos vêm marcados e a pessoa ajusta. Os nomes são os de robo/cadastro.py.
 const CARGOS = {
@@ -33,7 +34,7 @@ const EXEMPLO = {
 
 const r = {
   email: "fulano@example.com", senha: "senha-de-exemplo", termos: false,
-  curriculo: null, habilidades: [],
+  curriculo: null, habilidades: [], rascunho: false, // rascunho: PDF lido e ainda não confirmado
   niveis: new Set(["pleno"]), nomes: new Set([...direto, ...contexto]), proprios: [],
   modelos: new Set(["remoto"]), cidade: "", contratos: new Set(["PJ", "CLT"]), pisos: {}, ingles: "nao",
   bloqueio: [], grupos: new Set(), consentimento: false,
@@ -98,7 +99,11 @@ function empresas() {
   const { fatia, botoes } = paginar("bloqueio", r.bloqueio, pagina, cabem, (n, foco) => { pagina = n; desenhar(foco); });
   return [
     h("div", { class: "papel" }, fatia.length ? fatia.map((b) => h("div", { "data-lista": "", class: "linha lado" },
-      h("div", {}, b.nome), redondo("tirar", `Tirar ${b.nome}`, { onclick: () => { r.bloqueio = r.bloqueio.filter((x) => x !== b); desenhar("Nome da empresa"); } })))
+      h("div", {}, b.nome), redondo("tirar", `Tirar ${b.nome}`, { onclick: () => {
+        const antes = r.bloqueio;
+        r.bloqueio = antes.filter((x) => x !== b); desenhar("Nome da empresa");
+        avisar(`${b.nome} desbloqueada`, () => { r.bloqueio = antes; desenhar(); });
+      } })))
       : h("div", { class: "vazio" }, "Nenhuma empresa bloqueada.")),
     botoes,
     acrescentar("Nome da empresa", (nome) => {
@@ -124,12 +129,25 @@ function reavaliar() {
   avaliado = structuredClone(r.curriculo);
 }
 function usarCurriculo(novo, texto) {
-  anterior = r.curriculo && { curriculo: r.curriculo, habilidades: r.habilidades, avaliado };
+  if (!r.rascunho) anterior = { curriculo: r.curriculo, habilidades: r.habilidades, avaliado };
+  r.rascunho = !guiado;
   r.curriculo = novo;
   recado = texto;
   abertas.clear();
   reavaliar();
   desenhar();
+}
+function desfazerTroca() {
+  Object.assign(r, { curriculo: anterior.curriculo, habilidades: anterior.habilidades, rascunho: false });
+  avaliado = anterior.avaliado; anterior = null; mexeu = false; recado = ""; abertas.clear(); desenhar();
+}
+function confirmarCurriculo() {
+  r.rascunho = false;
+  const problema = conferirCurriculo();
+  if (problema) { r.rascunho = true; avisar(problema); return; }
+  anterior = null; recado = "";
+  fecharPasso();
+  desenhar(); scrollTo(0, 0);
 }
 async function escolherPdf(entrada) {
   const arquivo = entrada.files[0];
@@ -183,7 +201,10 @@ function conferencia() {
       h("div", { class: "partes dentro" }, c.experiencias.map((e, i) => parte(`exp${i}`, e.empresa || e.cargo || "Sem empresa", () => e.periodo,
         linha("Empresa", e, "empresa"), linha("Cargo", e, "cargo"), linha("Período", e, "periodo"),
         texto("Descrição", e.texto, (v) => { e.texto = v; }), texto("Tópicos, um por linha", e.itens, (v) => { e.itens = v; }),
-        h("button", { type: "button", class: "btn neutro", onclick: () => { c.experiencias.splice(i, 1); abertas.delete(`exp${i}`); reavaliar(); desenhar(); } }, icone("tirar"), "Tirar experiência")))),
+        h("button", { type: "button", class: "btn neutro", onclick: () => {
+          c.experiencias.splice(i, 1); abertas.clear(); abertas.add("experiencias"); reavaliar(); desenhar();
+          avisar("Experiência tirada", () => { if (r.curriculo !== c) return; c.experiencias.splice(i, 0, e); reavaliar(); desenhar(); });
+        } }, icone("tirar"), "Tirar experiência")))),
       h("button", { type: "button", class: "btn", onclick: () => {
         abertas.add(`exp${c.experiencias.push({ empresa: "", cargo: "", periodo: "", texto: [], itens: [] }) - 1}`); mexeu = true; desenhar();
       } }, icone("mais"), "Incluir experiência")),
@@ -203,9 +224,7 @@ function telaDoCurriculo() {
         h("input", { type: "file", accept: "application/pdf,.pdf", "aria-label": "Escolher o PDF do currículo", onchange: (e) => escolherPdf(e.target) }), h("span", {}, r.curriculo ? "Trocar PDF" : "Escolher PDF")),
       !r.curriculo && !real ? h("button", { type: "button", class: "btn neutro", onclick: () => usarCurriculo(structuredClone(EXEMPLO), "Este é um currículo fictício.") }, "Usar currículo de exemplo") : null,
       h("div", { class: "suave" }, recado || (real ? "O PDF é lido neste aparelho. Só o texto conferido é salvo." : "O PDF é lido neste aparelho e nada é enviado.")),
-      anterior ? h("button", { type: "button", class: "btn neutro", onclick: () => {
-        Object.assign(r, { curriculo: anterior.curriculo, habilidades: anterior.habilidades }); avaliado = anterior.avaliado; anterior = null; recado = ""; abertas.clear(); desenhar();
-      } }, "Desfazer a troca") : null),
+      guiado && anterior?.curriculo ? h("button", { type: "button", class: "btn neutro", onclick: desfazerTroca }, "Desfazer a troca") : null),
     r.curriculo ? conferencia() : null,
   ];
 }
@@ -213,8 +232,7 @@ function conferirCurriculo() {
   if (!r.curriculo) return !real && "Escolha um PDF ou use o currículo de exemplo.";
   if (!r.curriculo.nome) return "Falta o nome, em Dados e resumo.";
   if (r.curriculo.experiencias.some((e) => !e.empresa && !e.cargo)) return "Há uma experiência sem empresa e sem cargo.";
-  if (mexeu) bloquearEmpresas();
-  return false;
+  return r.rascunho && "Confira e toque em Usar este currículo.";
 }
 
 const linkPrivacidade = () => h("a", { class: "simples", href: "privacidade.html" }, icone("cadeado"), "Privacidade");
@@ -232,7 +250,7 @@ const PASSOS = [
     resumo: () => r.email.trim() },
 
   { nome: "Currículo", icone: "curriculo", titulo: "Seu currículo", ajuda: "Define a nota das vagas e o PDF de cada candidatura.",
-    corpo: telaDoCurriculo, conferir: conferirCurriculo,
+    corpo: telaDoCurriculo, conferir: conferirCurriculo, campos: () => ({ curriculo: r.curriculo, habilidades: r.habilidades }),
     resumo: () => r.curriculo ? `${ativas().length} ${ativas().length === 1 ? "habilidade" : "habilidades"}` : "Não enviado" },
 
   { nome: "Vaga", icone: "busca", titulo: "Vaga que você procura", ajuda: cargo,
@@ -247,6 +265,7 @@ const PASSOS = [
       varias("Só se falar de software", iguais(contexto), r.nomes),
     ],
     conferir: () => !r.niveis.size ? "Escolha pelo menos um nível." : !r.nomes.size ? "Deixe pelo menos um nome marcado." : r.nomes.size > 60 && "Use até 60 nomes.",
+    campos: () => ({ cargo, niveis: emOrdem(NIVEIS, r.niveis), termos: [...r.nomes] }),
     resumo: () => `${separar(nomesDe(NIVEIS, r.niveis))} · ${r.nomes.size} ${r.nomes.size === 1 ? "nome" : "nomes"}` },
 
   { nome: "Condições", icone: "condicoes", titulo: "Suas condições", ajuda: "Vaga fora disso é descartada, com o motivo.",
@@ -259,23 +278,25 @@ const PASSOS = [
     ],
     conferir: () => !r.modelos.size ? "Escolha pelo menos um modelo." : precisaCidade() && !/[a-z]/i.test(r.cidade) ? "Informe sua cidade."
       : !r.contratos.size ? "Escolha pelo menos um contrato." : Object.values(r.pisos).some((p) => Object.values(p).some((x) => x < 0)) && "O salário não pode ser negativo.",
+    campos: () => ({ modelos: emOrdem(MODELOS, r.modelos), cidade: precisaCidade() ? r.cidade.trim() : null, contratos: emOrdem(CONTRATOS, r.contratos), pisos: r.pisos, ingles: r.ingles }),
     resumo: () => [separar(nomesDe(MODELOS, r.modelos)), precisaCidade() && r.cidade.trim(), separar(nomesDe(CONTRATOS, r.contratos)), INGLES[r.ingles]].filter(Boolean).join(" · ") },
 
   { nome: "Empresas bloqueadas", icone: "bloqueio", titulo: "Empresas que você não quer", ajuda: "Vagas delas nunca aparecem.",
-    corpo: empresas, conferir: () => false,
+    corpo: empresas, conferir: () => false, campos: () => ({ bloqueio: r.bloqueio }),
     resumo: () => r.bloqueio.length ? String(r.bloqueio.length) : "Nenhuma" },
 
   { nome: "Vagas afirmativas", icone: "grupos", titulo: "Vagas afirmativas", ajuda: "Opcional. Marque as que quer ver.",
     corpo: () => [
       varias("Mostrar vagas para", Object.entries(GRUPOS), r.grupos, true),
-      h("p", { class: "suave" }, r.grupos.size ? "As exclusivas de outros grupos ficam escondidas." : "Sem marcar, você vê todas, com aviso."),
+      h("p", { class: "suave" }, r.grupos.size ? "As de outros grupos não aparecem." : "Sem marcar, nenhuma vaga afirmativa aparece."),
       r.grupos.size ? h("div", { class: "papel corpo" },
         h("div", {}, "Essa resposta pode revelar um dado sensível. Ela só filtra vagas: não vai para empresas nem para o currículo."),
         aceite("Autorizo esse uso.", r.consentimento, (v) => { r.consentimento = v; }),
         h("button", { type: "button", class: "btn neutro", onclick: () => { r.grupos.clear(); r.consentimento = false; desenhar(); } }, "Apagar resposta")) : null,
     ],
     conferir: () => r.grupos.size && !r.consentimento && "Autorize o uso ou apague a resposta.",
-    resumo: () => r.grupos.size ? `${r.grupos.size} ${r.grupos.size === 1 ? "grupo" : "grupos"}` : "Todas, com aviso" },
+    campos: () => ({ grupos: emOrdem(GRUPOS, r.grupos) }),
+    resumo: () => r.grupos.size ? `${r.grupos.size} ${r.grupos.size === 1 ? "grupo" : "grupos"}` : "Nenhuma" },
 ];
 const RESUMO = PASSOS.length, EXCLUIR = RESUMO + 1;
 const primeiro = real ? 1 : 0; // a conta já existe
@@ -290,36 +311,84 @@ function preencher({ linha, grupos }) {
   avaliado = structuredClone(r.curriculo);
   r.proprios = linha.termos.filter((t) => !direto.includes(t) && !contexto.includes(t));
 }
-const paraOBanco = () => ({ cargo, niveis: emOrdem(NIVEIS, r.niveis), termos: [...r.nomes], modelos: emOrdem(MODELOS, r.modelos), cidade: precisaCidade() ? r.cidade.trim() : null,
-  contratos: emOrdem(CONTRATOS, r.contratos), pisos: r.pisos, ingles: r.ingles, bloqueio: r.bloqueio, habilidades: r.habilidades, curriculo: r.curriculo });
 
-async function salvar(botao) {
-  const errado = PASSOS.findIndex((p, i) => i >= primeiro && p.conferir());
-  if (errado >= 0) { ir(errado); erro.textContent = PASSOS[errado].conferir(); return; }
-  botao.disabled = true;
-  erro.textContent = "";
-  try {
-    await dados.salvarCadastro(paraOBanco(), emOrdem(GRUPOS, r.grupos));
-    erro.className = "suave";
-    erro.textContent = "Salvo. Vale a partir da próxima busca.";
-  } catch (e) {
-    if (e instanceof PrecisaEntrar) { location.href = "./"; return; }
-    erro.className = "alerta";
-    erro.textContent = navigator.onLine ? `Não deu para salvar. ${e.message}` : "Sem internet. Nada foi salvo.";
-  }
-  botao.disabled = false;
+// ---- Salvar sozinho. Só vai ao banco o que mudou e está válido; o resto espera a pessoa completar.
+const salvos = {}; // campo -> o que está no banco, em JSON
+let novo = false;  // ainda não há linha no banco
+let relogio, insistiu = false, falhou = false, situacao = "";
+let fila = Promise.resolve(true);
+
+const problemaDe = (i) => PASSOS[i].conferir() || "";
+const primeiroProblema = () => PASSOS.findIndex((p, i) => i >= primeiro && problemaDe(i));
+function mudancas() {
+  const campos = Object.assign({}, ...PASSOS.filter((p, i) => i >= primeiro && !problemaDe(i)).map((p) => p.campos()));
+  return Object.fromEntries(Object.entries(campos).filter(([k, v]) => JSON.stringify(v) !== salvos[k]));
 }
+const anotar = (campos) => { for (const [k, v] of Object.entries(campos)) salvos[k] = JSON.stringify(v); };
+function mostrarSituacao(texto) { situacao = texto; const e = app.querySelector("#situacao"); if (e) e.textContent = texto; }
+const indicador = () => h("span", { class: "suave", id: "situacao", role: "status" }, situacao);
+
+function agendar() {
+  if (!real || guiado) return;
+  insistiu = false;
+  const problema = passo < RESUMO ? problemaDe(passo) : "";
+  if (passo < RESUMO && !r.rascunho) erro.textContent = problema;
+  if (Object.keys(mudancas()).length) {
+    clearTimeout(relogio);
+    mostrarSituacao("Salvando...");
+    relogio = setTimeout(guardar, 700);
+  } else if (problema) mostrarSituacao("Não salvo");
+  else if (situacao === "Não salvo") mostrarSituacao("");
+}
+function guardar() { clearTimeout(relogio); fila = fila.then(gravar); return fila; }
+async function gravar() {
+  const campos = structuredClone(mudancas());
+  if (!Object.keys(campos).length) return true;
+  try {
+    await dados.salvarCadastro(campos, novo);
+    anotar(campos);
+    novo = false;
+    if (falhou) avisar("Salvo");
+    falhou = false;
+    mostrarSituacao(passo < RESUMO && problemaDe(passo) ? "Não salvo" : "Salvo");
+    return true;
+  } catch (e) {
+    if (e instanceof PrecisaEntrar) { location.href = "./"; return false; }
+    falhou = true;
+    mostrarSituacao("Não salvo");
+    avisar(`Ainda não foi salvo. ${e.message}`, guardar, "Tentar");
+    return false;
+  }
+}
+// As empresas do currículo só entram no bloqueio quando a pessoa termina de editar, não a cada letra.
+function fecharPasso() {
+  if (PASSOS[passo]?.nome !== "Currículo" || !mexeu || problemaDe(passo)) return;
+  bloquearEmpresas();
+  mexeu = false;
+}
+// Sai para outra aba do app sem perder nada calado: o que falta é dito uma vez, e o segundo toque sai.
+async function sair(href) {
+  fecharPasso();
+  const i = primeiroProblema(), salvou = await guardar();
+  if (!insistiu && (i >= 0 || !salvou)) {
+    if (i >= 0) avisar(`${PASSOS[i].nome}: ${problemaDe(i)} Toque de novo para sair sem salvar.`);
+    insistiu = true;
+    return;
+  }
+  location.href = href;
+}
+const barra = () => menu("pessoa", (aba, href) => { if (aba !== "pessoa") sair(href); else if (passo !== RESUMO) ir(RESUMO); return true; });
 
 function resumo() {
-  erro = h("div", { class: "alerta", role: "status" });
+  const i = guiado ? -1 : primeiroProblema();
+  erro = h("div", { class: "alerta", role: "status" }, i >= 0 ? `${PASSOS[i].nome}: ${problemaDe(i)}` : "");
   return [
-    h("header", {}, h("div", { class: "titulo" }, real ? redondo("voltar", "Voltar ao app", { href: "./" }) : redondo("voltar", "Voltar", { onclick: () => ir(RESUMO - 1) }), h("h1", { tabindex: "-1" }, real ? "Meu cadastro" : "Tudo certo?"))),
-    h("main", {}, h("div", { class: "papel" }, PASSOS.slice(primeiro).map((p, i) => h("div", { class: "linha lado" },
-      h("div", { class: "item" }, icone(p.icone), h("div", {}, h("div", { class: "suave" }, p.nome), h("div", {}, p.resumo()))),
-      redondo("editar", `Mudar ${p.nome}`, { onclick: () => ir(i + primeiro) })))), erro,
+    h("header", {}, h("div", { class: "titulo" }, !real && redondo("voltar", "Voltar", { onclick: () => ir(RESUMO - 1) }), h("h1", { tabindex: "-1" }, real ? "Cadastro" : "Tudo certo?"), indicador())),
+    h("main", {}, h("div", { class: "papel" }, PASSOS.slice(primeiro).map((p, i) => h("button", { type: "button", class: "linha lado abre", "aria-label": `Mudar ${p.nome}: ${p.resumo()}`, onclick: () => ir(i + primeiro) },
+      h("span", { class: "item" }, icone(p.icone), h("span", {}, h("span", { class: "suave" }, p.nome), h("span", {}, p.resumo()))), icone("editar")))), erro,
+      real && h("div", { class: "suave" }, "As mudanças são salvas sozinhas e valem na próxima busca."),
       h("div", { class: "rodape-conta" }, linkPrivacidade(), real && h("button", { type: "button", class: "simples perigo", onclick: () => ir(EXCLUIR) }, icone("lixeira"), "Excluir conta"))),
-    real ? h("div", { class: "acoes unica" }, h("button", { type: "button", class: "btn cheio grande", onclick: (e) => salvar(e.target) }, "Salvar"))
-      : h("div", { class: "acoes unica" }, h("button", { type: "button", class: "btn cheio grande", onclick: () => location.reload() }, "Recomeçar")),
+    real ? barra() : h("div", { class: "acoes unica" }, h("button", { type: "button", class: "btn cheio grande", onclick: () => location.reload() }, "Recomeçar")),
   ];
 }
 
@@ -351,24 +420,62 @@ function exclusao() {
     h("div", { class: "acoes unica" }, botao))];
 }
 
-function etapa() {
-  const p = PASSOS[passo];
-  erro = h("div", { class: "alerta", role: "alert" });
-  // Editando, cada tela volta ao resumo; no cadastro novo, segue para a próxima.
-  return [h("form", { novalidate: true, onsubmit: (e) => {
-    e.preventDefault();
-    const problema = p.conferir();
-    if (problema) { erro.textContent = problema; erro.scrollIntoView({ block: "center" }); } else ir(real ? RESUMO : passo + 1);
-  } },
-    h("header", {},
-      !real && h("progress", { max: String(RESUMO), value: String(passo + 1), "aria-label": `Passo ${passo + 1} de ${RESUMO}` }),
-      h("div", { class: "titulo" }, !real && passo === 0 ? redondo("voltar", "Voltar ao app", { href: "./" }) : redondo("voltar", "Voltar", { onclick: () => ir(real ? RESUMO : passo - 1) }), h("h1", { tabindex: "-1" }, p.titulo), !real && h("span", { class: "suave" }, `${passo + 1}/${RESUMO}`)),
-      p.ajuda && h("p", { class: "suave" }, p.ajuda)),
-    h("main", {}, p.corpo(), erro),
-    h("div", { class: "acoes unica" }, h("button", { class: "btn cheio grande" }, real ? "Pronto" : passo === RESUMO - 1 && !r.grupos.size ? "Pular" : "Continuar")))];
+async function avancar(botao) {
+  const problema = problemaDe(passo);
+  if (problema) { erro.textContent = problema; erro.scrollIntoView({ block: "center" }); return; }
+  fecharPasso();
+  if (!real || passo < RESUMO - 1) { ir(passo + 1); return; }
+  botao.disabled = true;
+  if (await guardar()) { guiado = false; ir(RESUMO); } else botao.disabled = false;
 }
 
-function ir(n) { passo = n; pagina = 0; desenhar(); scrollTo(0, 0); app.querySelector("h1").focus({ preventScroll: true }); }
+function etapa() {
+  const p = PASSOS[passo], total = RESUMO - primeiro, atual = passo - primeiro + 1;
+  erro = h("div", { class: "alerta", role: "alert" });
+  const seta = !guiado ? redondo("voltar", "Voltar ao Cadastro", { onclick: () => ir(RESUMO) })
+    : passo > primeiro ? redondo("voltar", "Voltar", { onclick: () => ir(passo - 1) })
+      : real ? redondo("sair", "Sair da conta", { onclick: () => { dados.sair(); location.href = "./"; } }) : redondo("voltar", "Voltar ao app", { href: "./" });
+  // No primeiro cadastro o botão leva ao próximo passo. Depois não há botão, a não ser para trocar o currículo pelo do PDF.
+  const rodape = guiado ? h("div", { class: "acoes unica" }, h("button", { class: "btn cheio grande" }, passo < RESUMO - 1 ? "Continuar" : real ? "Concluir" : r.grupos.size ? "Continuar" : "Pular"))
+    : r.rascunho && p.nome === "Currículo" ? h("div", { class: "acoes" }, h("button", { type: "button", class: "btn neutro grande", onclick: desfazerTroca }, "Descartar"),
+      h("button", { type: "button", class: "btn cheio grande", onclick: confirmarCurriculo }, "Usar este currículo")) : barra();
+  return [h("form", { novalidate: true, onsubmit: (e) => { e.preventDefault(); if (guiado) avancar(e.submitter ?? {}); else document.activeElement?.blur(); } },
+    h("header", {},
+      guiado && h("progress", { max: String(total), value: String(atual), "aria-label": `Passo ${atual} de ${total}` }),
+      h("div", { class: "titulo" }, seta, h("h1", { tabindex: "-1" }, p.titulo), guiado ? h("span", { class: "suave" }, `${atual}/${total}`) : indicador()),
+      p.ajuda && h("p", { class: "suave" }, p.ajuda)),
+    h("main", {}, p.corpo(), erro), rodape)];
+}
+
+function telaCriarConta() {
+  const email = h("input", { class: "campo", type: "email", autocomplete: "username", required: true });
+  const senha = h("input", { class: "campo", type: "password", autocomplete: "new-password", required: true, minlength: "8" });
+  const falha = h("div", { class: "alerta", role: "alert" });
+  const botao = h("button", { class: "btn cheio grande" }, "Criar conta");
+  let leu = false;
+  app.replaceChildren(h("form", { novalidate: true, onsubmit: async (e) => {
+    e.preventDefault();
+    falha.textContent = !/^\S+@\S+\.\S+$/.test(email.value.trim()) ? "Digite um e-mail válido." : senha.value.length < 8 ? "A senha precisa de pelo menos 8 caracteres."
+      : !leu ? "Marque que leu e aceita a política." : "";
+    if (falha.textContent) return;
+    botao.disabled = true;
+    try {
+      if (await dados.criarConta(email.value.trim(), senha.value)) { location.reload(); return; }
+      app.replaceChildren(h("div", { class: "entrar" }, h("h1", {}, "Confira seu e-mail"),
+        h("div", {}, `Enviamos um link para ${email.value.trim()}. Abra o link e depois entre com sua senha.`),
+        h("div", { class: "suave" }, "Não chegou? Veja o spam. Se você já tinha conta, é só entrar."), h("a", { class: "btn", href: "./" }, "Ir para a entrada")));
+    } catch (x) {
+      falha.textContent = navigator.onLine ? x.message : "Sem internet. Tente de novo.";
+      botao.disabled = false;
+    }
+  } },
+    h("header", {}, h("div", { class: "titulo" }, redondo("voltar", "Voltar", { href: "./" }), h("h1", { tabindex: "-1" }, "Crie sua conta"))),
+    h("main", {}, h("label", { class: "rotulo" }, "E-mail", email), h("label", { class: "rotulo" }, "Senha, com 8 caracteres ou mais", senha),
+      aceite("Tenho 18 anos ou mais, li e aceito a política de privacidade.", false, (v) => { leu = v; falha.textContent = ""; }), linkPrivacidade(), falha),
+    h("div", { class: "acoes unica" }, botao)));
+}
+
+function ir(n) { fecharPasso(); passo = n; pagina = 0; desenhar(); scrollTo(0, 0); app.querySelector("h1").focus({ preventScroll: true }); }
 
 const mostrar = () => app.replaceChildren(...[!real && h("div", { class: "demo" }, "Demonstração: nada é salvo. Não use sua senha real."), ...(passo < RESUMO ? etapa() : passo === EXCLUIR ? exclusao() : resumo())].filter(Boolean));
 
@@ -378,19 +485,35 @@ function desenhar(foco) {
   mostrar();
   const linhas = app.querySelectorAll("[data-lista]");
   if (linhas.length) { cabem = quantosCabem(linhas, 3, 60); mostrar(); }
+  agendar();
   if (!foco) return;
   const alvo = [...app.querySelectorAll("[data-foco]")].find((e) => e.dataset.foco === foco)
     ?? [...app.querySelectorAll(".opcao")].find((e) => e.textContent === foco)?.querySelector("input");
   alvo?.focus({ preventScroll: true });
 }
 
+for (const evento of ["input", "change"]) app.addEventListener(evento, agendar);
+addEventListener("online", () => { if (real && !guiado) guardar(); });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden || !real || guiado) return;
+  if (!document.activeElement?.matches("input,textarea")) fecharPasso();
+  guardar();
+});
+
 async function iniciar() {
-  if (real) {
-    try { preencher(await dados.cadastro()); passo = RESUMO; } catch (e) {
-      if (e instanceof PrecisaEntrar) { location.href = "./"; return; }
-      app.replaceChildren(h("div", { class: "entrar" }, h("p", {}, navigator.onLine ? e.message : "Você está sem internet."), h("button", { class: "btn cheio grande", onclick: iniciar }, "Tentar de novo")));
-      return;
-    }
+  try {
+    if (real) {
+      const [acesso, cadastro] = await Promise.all([dados.situacao(), dados.cadastro()]);
+      if (!acesso.aceitou) { location.href = "./"; return; } // o aceite é pedido lá
+      preencher(cadastro);
+      novo = guiado = !cadastro.linha;
+      if (!novo) for (const p of PASSOS.slice(primeiro)) anotar(p.campos());
+      passo = novo ? primeiro : RESUMO;
+    } else if (await dados.cadastroAberto()) { telaCriarConta(); return; }
+  } catch (e) {
+    if (e instanceof PrecisaEntrar) { location.href = "./"; return; }
+    app.replaceChildren(h("div", { class: "entrar" }, h("p", {}, navigator.onLine ? e.message : "Você está sem internet."), h("button", { class: "btn cheio grande", onclick: iniciar }, "Tentar de novo")));
+    return;
   }
   desenhar();
 }

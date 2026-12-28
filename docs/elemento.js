@@ -52,6 +52,23 @@ export function redondo(nome, rotulo, props = {}) {
   return h(props.href ? "a" : "button", { type: props.href ? null : "button", class: "redondo", "aria-label": rotulo, title: rotulo, ...props }, icone(nome));
 }
 
+// As três telas principais. Elas não têm seta de voltar; só o que se abre dentro delas tem.
+// aoTocar(aba, endereço) devolve true quando a própria página cuida da troca.
+export function menu(atual, aoTocar) {
+  return h("nav", { "aria-label": "Principal" }, [["hoje", "Hoje", "./"], ["pipeline", "Pipeline", "./#pipeline"], ["pessoa", "Cadastro", "cadastro.html"]].map(([aba, nome, href]) =>
+    h("a", { href, "aria-current": aba === atual ? "page" : null, onclick: (e) => { if (aoTocar(aba, href)) e.preventDefault(); } }, icone(aba), nome)));
+}
+
+let relogio;
+export function avisar(texto, acao, nome = "Desfazer") {
+  const caixa = document.getElementById("aviso");
+  clearTimeout(relogio);
+  const fechar = () => caixa.replaceChildren();
+  caixa.replaceChildren(h("div", {}, h("span", {}, texto),
+    acao && h("button", { type: "button", onclick: () => { fechar(); acao(); } }, nome)));
+  relogio = setTimeout(fechar, acao ? 8000 : 4500);
+}
+
 // Com todas as linhas na tela, calcula quantas por página fazem qualquer página caber sem rolar.
 // `folga` é a altura dos botões de página, que ainda não estão desenhados.
 export function quantosCabem(linhas, minimo, folga = 0) {
