@@ -24,7 +24,7 @@ Para quem chega agora, pessoa ou IA: aonde queremos chegar, onde estamos e o que
 | Currículo adaptado por vaga | Pronto: só reordena e omite | `robo/curriculo.py` |
 | Nota ATS, leitura humana, melhorias e perguntas | Prontas no app, em Perfil > Nota do currículo. O computador precisa estar ligado para avaliar | `docs/nota.js`, `robo/avaliador.py`, `robo/ia.py`, `supabase/avaliacoes.sql` |
 | Candidatura pelo bot | Pedida pelo botão Candidatar no app, com a situação à vista; o computador, ligado, preenche Greenhouse, Lever, Ashby, InHire e o formulário que reconhecer em outros sites, e para antes de enviar. Na Sólides e na Gupy, completa as páginas depois que a pessoa entra na conta (falta ver com uma conta real) | `docs/app.js`, `robo/candidatura.py`, `robo/navegador.py`, `supabase/candidaturas.sql` |
-| Métricas | Prontas no app, pelo ícone de gráfico em Candidaturas. A visão por currículo e a data da resposta dependem de rodar `metricas.sql` no Supabase, o que ainda não foi feito | `docs/metricas.js`, `supabase/metricas.sql` |
+| Métricas | Prontas no app, pelo ícone de gráfico em Candidaturas. `metricas.sql` já rodou no Supabase | `docs/metricas.js`, `supabase/metricas.sql` |
 | Bot e Muse juntos | Só o desenho, em `ARQUITETURA.md` | |
 
 ### Como as peças conversam
@@ -116,14 +116,12 @@ O que os formulários mostraram: quase todos pedem telefone e LinkedIn; muitos p
 6. **Nota e melhorias no app.** Feito em 28/12/2026. A chave da API não fica no app, que é público: o computador do dono avalia.
 7. **Sólides e Gupy no bot.** Escrito em 28/12/2026 e testado com páginas fictícias. *Pronto quando:* o dono entrar na conta e uma candidatura real em cada site mostrar que os campos foram lidos certo.
 8. **Leitor do Indeed**, quando chegar o primeiro alerta com vagas. Mais empresas na InHire: feito em 28/12/2026.
-9. **Tela de Métricas:** feita em 28/12/2026, com respostas por site, por nota e por versão do currículo. *Pronto quando:* `supabase/metricas.sql` rodar no Supabase e `testar_metricas.sql` responder `tudo_certo` (o dono precisa entrar na conta do Supabase).
-10. **Muse no preenchimento.** Próximo trabalho, com o dono. O desenho e a ordem sugerida estão em `ARQUITETURA.md`. *Pronto quando:* em formulários fictícios, sobrarem menos campos obrigatórios em branco, sem nenhum fato que a pessoa não informou.
+9. **Tela de Métricas:** feita em 28/12/2026, com respostas por site, por nota e por versão do currículo.10. **Muse no preenchimento.** Próximo trabalho, com o dono. O desenho e a ordem sugerida estão em `ARQUITETURA.md`. *Pronto quando:* em formulários fictícios, sobrarem menos campos obrigatórios em branco, sem nenhum fato que a pessoa não informou.
 
 ### O que só o dono pode fazer
 
 - Primeira candidatura de verdade em cada site: Greenhouse, Lever ou Ashby; InHire; Sólides; Gupy. É o que confirma os rótulos e o envio.
 - Aceitar a versão nova da política no app, completar Perfil > Respostas prontas e responder às perguntas da Nota do currículo.
-- Entrar no Supabase, para rodar `metricas.sql`.
 
 ### Só antes de abrir para outras pessoas
 
