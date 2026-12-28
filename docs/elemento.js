@@ -86,6 +86,39 @@ export function menu(atual, aoTocar, falta) {
 }
 export const comBolinha = (figura, mostrar) => h("span", { class: mostrar ? "sinal ligado" : "sinal" }, figura);
 
+// O teclado do celular cobre a página sem encolhê-la. Aqui o campo em uso fica sempre acima dele:
+// a página ganha embaixo o espaço do teclado e rola só o que faltar.
+const DIGITA = "input:not([type=checkbox],[type=radio],[type=file]),textarea";
+const tela = globalThis.visualViewport;
+function acimaDoTeclado() {
+  const campo = document.activeElement?.matches(DIGITA) ? document.activeElement : null;
+  const teclado = campo && tela.scale === 1 ? Math.max(0, Math.round(innerHeight - tela.height)) : 0;
+  document.body.style.paddingBottom = teclado > 100 ? `${teclado}px` : "";
+  if (teclado <= 100) return;
+  const { top, bottom } = campo.getBoundingClientRect(), fim = tela.offsetTop + tela.height - 16;
+  // 72: altura do cabeçalho fixo, que também cobriria o campo
+  if (bottom > fim) scrollBy(0, Math.min(bottom - fim, top - tela.offsetTop - 72));
+}
+if (tela) {
+  let espera;
+  tela.addEventListener("resize", acimaDoTeclado);
+  document.addEventListener("focusin", (e) => {
+    if (!e.target.matches(DIGITA)) return;
+    clearTimeout(espera);
+    document.body.classList.add("digitando");
+    requestAnimationFrame(acimaDoTeclado);
+  });
+  // A demora evita que a tela se mexa entre o toque em um botão e o clique dele.
+  document.addEventListener("focusout", () => {
+    clearTimeout(espera);
+    espera = setTimeout(() => {
+      if (document.activeElement?.matches(DIGITA)) return;
+      document.body.classList.remove("digitando");
+      acimaDoTeclado();
+    }, 300);
+  });
+}
+
 let relogio;
 export function avisar(texto, acao, nome = "Desfazer") {
   const caixa = document.getElementById("aviso");

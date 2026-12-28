@@ -124,4 +124,6 @@ body:has(.porta){background:var(--azul)}
 .entrar .lado a[hidden]{display:none}
 @media(max-height:600px){.palco{gap:8px;padding-top:calc(14px + env(safe-area-inset-top));padding-bottom:12px}.lema{font-size:25px;line-height:27px}}
 @media(max-height:480px){.figura{display:none}}
+/* Com o teclado aberto, só a marca fica em cima e o formulário inteiro cabe no que sobra. */
+@media(pointer:coarse){.digitando .palco{flex:none;padding-top:calc(10px + env(safe-area-inset-top));padding-bottom:12px}.digitando .lema,.digitando .figura{display:none}.digitando .entrar{flex:1}}
 @media(min-width:560px) and (min-height:640px){.porta{width:420px;margin:0 auto;justify-content:center}.palco{flex:0 1 460px;padding-inline:0}.entrar{border-radius:24px}}
