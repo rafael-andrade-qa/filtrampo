@@ -93,12 +93,13 @@ O que a vaga pede vem primeiro. O robô só reordena e omite trechos do original
 | Fonte | Como entra |
 |---|---|
 | Himalayas (vagas remotas de várias empresas) | API pública; em português, ou em qualquer língua se alguém quiser vagas de fora |
+| Sólides Vagas (todas as áreas) | Conector oficial, sem login; remotas do país todo, híbridas e presenciais só na cidade de quem quer; anúncios de até 60 dias |
 | Jobicy (vagas remotas) | API pública, no máximo uma leitura por hora |
 | Comunidades brasileiras no GitHub (TI, dados e design) | API oficial, anúncios de até 60 dias |
 | Sites de carreira em Lever, Greenhouse e Ashby | API pública |
 | LinkedIn | Alerta por e-mail |
 
-Vaga encerrada na Himalayas, na Jobicy ou no GitHub sai do app na busca seguinte.
+Vaga encerrada na Himalayas, na Sólides, na Jobicy ou no GitHub sai do app na busca seguinte.
 
 InfoJobs, Trampos, Coodesh e Remotar proíbem robôs nos termos de uso, então o robô não os acessa. Vale o mesmo cuidado para qualquer site novo: conferir os termos e o `robots.txt` antes.
 

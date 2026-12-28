@@ -255,13 +255,17 @@ def _requisitos(descricao, perfil, respostas):
 _VALOR = {"atende": 1.0, "parcial": 0.6, "falta": 0.0}
 
 
+def titulo_limpo(titulo):
+    return normalizar(_FLEXAO.sub("", titulo))
+
+
 def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
     """Devolve a vaga com status, nota, motivo, requisitos e avisos."""
     respostas = respostas or {}
     agora = agora or datetime.now(timezone.utc)
     descricao = vaga.get("descricao") or ""
     tudo = f"{vaga['titulo']}\n{vaga.get('local') or ''}\n{descricao}"
-    titulo = normalizar(_FLEXAO.sub("", vaga["titulo"]))
+    titulo = titulo_limpo(vaga["titulo"])
     # Sem cadastro, valem as preferências do dono do projeto: remoto, Pleno ou Sênior, PJ ou CLT, sem inglês.
     aceitos = config.get("niveis") or _NIVEIS_PADRAO
     modelos = config.get("modelos") or ["remoto"]

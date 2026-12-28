@@ -21,6 +21,7 @@ As áreas saíram do cruzamento disso com o que as fontes abertas têm em portug
 | Fonte | Áreas | Condições |
 |---|---|---|
 | Himalayas | todas | link original, crédito, retirar encerradas |
+| Sólides | todas; cerca de 70 mil vagas, 1.400 remotas (dez. de 2026) | [conector oficial](https://solides.com.br/lp/mcp-solides-vagas/), aberto e sem login; candidatura no portal deles. Não achamos regra sobre uso em outro produto: pedir autorização antes de abrir ao público |
 | Greenhouse, Lever e Ashby | todas, pelas empresas de `robo/empresas.py` | API pública |
 | Jobicy | as que têm `jobicy` em `areas.js` | link original, crédito, retirar encerradas, no máximo uma leitura por hora |
 | Comunidades no GitHub | TI, dados e design (`github` em `areas.js`) | API oficial, até 60 consultas por hora sem login |
@@ -36,9 +37,13 @@ As áreas saíram do cruzamento disso com o que as fontes abertas têm em portug
 | Vagas.com | geral | `robots.txt` bloqueia a busca; tem alerta por e-mail |
 | Catho | administrativo e financeiro | `robots.txt` bloqueia a busca |
 | GeekHunter | TI | bloqueia robôs |
-| Gupy, Sólides e Programathor | geral e TI | sem API pública documentada |
+| Gupy e Programathor | geral e TI | sem API pública documentada |
+| Indeed | geral | o conector oficial só funciona dentro do Claude, com login; vale o alerta por e-mail |
+| 123Vagas | geral | tem conector aberto, mas os termos proíbem extrair em volume e outros usos; parte vem do LinkedIn |
 | LinkedIn | geral | contrato proíbe; só por alerta |
 
 Avaliados e deixados de fora: Remotive (os termos são contra o uso para captar cadastros), RemoteOK (quase tudo só para os EUA), Working Nomads e Get on Board (pouco volume, termos não encontrados).
+
+A estudar: Adzuna e Jooble têm API com chave gratuita, que depende de cadastro. A Adzuna pede licença comercial para vagas mostradas atrás de login.
 
 Antes de incluir um site, confira os termos e o `robots.txt`.

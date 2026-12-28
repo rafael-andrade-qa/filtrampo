@@ -53,8 +53,25 @@ def onde_buscar(configs):
     """O que procurar e em quais fontes, para atender todas as pessoas de uma vez."""
     configs = list(configs)
     juntar = lambda fonte: tuple(dict.fromkeys(x for c in configs for x in cargo_de(c)[fonte]))
-    return {"buscas": buscas(configs), "jobicy": juntar("jobicy"), "github": juntar("github"),
+    return {"buscas": buscas(configs), "jobicy": juntar("jobicy"), "github": juntar("github"), "solides": _filtros_da_solides(configs),
+            "titulos": [p for c in configs for p in padroes_do_titulo(c.get("termos"), cargo_de(c))],
             "fora": any(c.get("onde") == "fora" for c in configs)}
+
+
+def _filtros_da_solides(configs):
+    """Remotas do país todo; híbridas e presenciais só nas cidades de quem quer. Cidade sem a sigla do estado não dá para filtrar."""
+    filtros, cidades, modelos = [], [], []
+    for c in configs:
+        meus = c.get("modelos") or ["remoto"]
+        if "remoto" in meus and not filtros:
+            filtros.append({"jobsType": ["remoto"]})
+        cidade = re.fullmatch(r"\s*(.+?)\s*[,/(-]\s*([A-Za-z]{2})\)?\s*", c.get("cidade") or "")
+        if cidade:
+            cidades += [f"{cidade[1]} - {cidade[2].upper()}"] if set(meus) - {"remoto"} else []
+            modelos += [m for m in meus if m != "remoto"]
+    if cidades and modelos:
+        filtros.append({"jobsType": sorted(set(modelos)), "locations": sorted(set(cidades))})
+    return filtros
 
 
 _REGRAS = ("cargo", "niveis", "termos", "modelos", "cidade", "contratos", "pisos", "ingles", "bloqueio", "nota_minima", "onde")

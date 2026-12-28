@@ -421,6 +421,67 @@ class Fontes(unittest.TestCase):
         self.assertIn("PEEK", chamadas[2])
 
 
+class Solides(unittest.TestCase):
+    """O conector oficial: a busca corta o texto, e o anúncio inteiro é pedido à parte."""
+    V = {"id": "1", "titulo": "Analista de Testes Pleno", "empresa": "Boa", "local": "Belo Horizonte/MG", "modalidade": "remoto", "contrato": "PJ", "salario": "Até R$ 9.500,00",
+         "pcd": "Não especificado", "publicado_em": "2026-12-20", "link_candidatura": "https://boa.vagas.solides.com.br/vaga/1?applicationSource=x", "descricao": "Testes..."}
+
+    def site(self, vagas, detalhes=None, paginas=1):
+        self.pedidos = []
+
+        def obter(url, corpo, cabecalhos):
+            pedido = json.loads(corpo)
+            if pedido["method"] != "tools/call":
+                self.pedidos.append(pedido["method"])
+                return url, "" if "id" not in pedido else 'event: message\ndata: {"result": {}}\n'
+            nome, dados = pedido["params"]["name"], pedido["params"]["arguments"]
+            self.pedidos.append((nome, dados))
+            if nome == "buscar_vagas":
+                texto = {"total_paginas": paginas, "vagas": vagas}
+            elif dados["id"] in (detalhes or {}):
+                texto = detalhes[dados["id"]]
+            else:
+                return url, json.dumps({"result": {"isError": True, "content": [{"text": f"Vaga não encontrada: {dados['id']}"}]}})
+            return url, "data:" + json.dumps({"result": {"content": [{"text": json.dumps(texto)}]}})
+        return obter
+
+    def test_le_o_anuncio(self):
+        v = fontes.ler_solides(self.V)
+        self.assertEqual((v["local"], v["salario_max"], v["canal"], v["link"]), ("Remoto, Belo Horizonte - MG", 9500, "Sólides", self.V["link_candidatura"]))
+        self.assertEqual(avaliar(**v)["contrato"], "PJ")
+        salario = lambda s: fontes.ler_solides({**self.V, "salario": s})["salario_max"]
+        self.assertEqual([salario(s) for s in ("Até R$ 10000", "R$ 5.000 a R$ 7.000", "R$ 8000.0", "R$ 50", "Não informado")], [10000, 7000, 8000, None, None])
+        pcd = fontes.ler_solides({**self.V, "pcd": "Exclusiva para PCD"})
+        self.assertEqual(avaliar(**pcd)["motivo"], "Vaga exclusiva para pessoas com deficiência")
+
+    def test_pede_o_anuncio_inteiro_so_do_que_interessa_e_e_novo(self):
+        vagas = [self.V, {**self.V, "id": "2", "titulo": "Vendedor"}, {**self.V, "id": "3", "link_candidatura": "https://boa.vagas.solides.com.br/vaga/3?a=b"}]
+        obter = self.site(vagas, {"1": {**self.V, "descricao": "Testes de API completos"}})
+        lidas = fontes.buscar_solides(print, obter, 0, ["testes"], [{"jobsType": ["remoto"]}], lambda t: "Testes" in t, {"https://boa.vagas.solides.com.br/vaga/3"}, AGORA)
+        self.assertEqual(len(lidas), 3)
+        self.assertIn("completos", lidas[0]["descricao"])
+        self.assertEqual([p for p in self.pedidos if p[0] == "detalhar_vaga"], [("detalhar_vaga", {"id": "1"})])
+        self.assertEqual(self.pedidos[:2], ["initialize", "notifications/initialized"])
+        self.assertEqual(self.pedidos[2][1]["jobsType"], ["remoto"])
+
+    def test_para_nos_anuncios_antigos_e_nao_avalia_texto_cortado(self):
+        obter = self.site([self.V, {**self.V, "id": "2", "publicado_em": "2026-07-01"}], paginas=9)
+        self.assertEqual(fontes.buscar_solides(print, obter, 0, ["testes"], [{}], agora=AGORA), [])  # o anúncio 1 não abriu
+        self.assertEqual([p[0] for p in self.pedidos if p[0] == "buscar_vagas"], ["buscar_vagas"])
+
+    def test_diz_quais_encerraram(self):
+        link = "https://boa.vagas.solides.com.br/vaga/{}?a=b"
+        obter = self.site([], {"1": self.V})
+        self.assertEqual(fontes.encerradas_na_solides([link.format(1), link.format(2), "https://outro.com/vaga/3"], print, obter, 0), {link.format(2)})
+
+    def test_presencial_so_nas_cidades_de_quem_quer(self):
+        filtros = lambda *cs: cadastro.onde_buscar(cs)["solides"]
+        self.assertEqual(filtros(CONFIG), [{"jobsType": ["remoto"]}])
+        self.assertEqual(filtros(CONFIG, {"modelos": ["remoto", "hibrido"], "cidade": "Curitiba, PR"}, {"modelos": ["presencial"], "cidade": "Recife/pe"}),
+                         [{"jobsType": ["remoto"]}, {"jobsType": ["hibrido", "presencial"], "locations": ["Curitiba - PR", "Recife - PE"]}])
+        self.assertEqual(filtros({"modelos": ["presencial"], "cidade": "Curitiba"}), [])
+
+
 class ConfigurarEmail(unittest.TestCase):
     def rodar(self, aceita):
         class Caixa:

@@ -19,6 +19,7 @@ from .texto import idioma, limpar_html
 # O robô nunca abre páginas do LinkedIn: o contrato de usuário proíbe acesso automatizado.
 DOMINIOS_PROIBIDOS = ("linkedin.com", "lnkd.in")
 LIMITE_BYTES = 15_000_000
+_SESSAO = "Mcp-Session-Id"
 
 
 class AcessoProibido(Exception):
@@ -40,10 +41,13 @@ class _Redirecionar(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def baixar(url):
+def baixar(url, corpo=None, cabecalhos=None):
+    """Com corpo, envia um pedido em JSON. A sessão que o site abrir fica guardada em cabecalhos."""
     _conferir(url)
-    pedido = urllib.request.Request(url, headers={"User-Agent": "vagas-qa/1.0 (uso pessoal)"})
+    pedido = urllib.request.Request(url, corpo, {"User-Agent": "vagas-qa/1.0 (uso pessoal)", **(cabecalhos or {})})
     with urllib.request.build_opener(_Redirecionar).open(pedido, timeout=30) as resposta:
+        if cabecalhos is not None and resposta.headers.get(_SESSAO):
+            cabecalhos[_SESSAO] = resposta.headers[_SESSAO]
         return resposta.geturl(), resposta.read(LIMITE_BYTES).decode("utf-8", "replace")
 
 
@@ -273,6 +277,109 @@ def buscar_github(avisar=print, obter=baixar, pausa=1.5, repositorios=()):
             avisar(f"  GitHub ({repositorio}): não deu para ler ({erro})")
         time.sleep(pausa)
     return vagas
+
+
+# ---------- Sólides Vagas: conector oficial (MCP), aberto e sem login ----------
+# solides.com.br/lp/mcp-solides-vagas: só busca vagas públicas; a candidatura é feita no portal deles, pelo link original.
+
+_SOLIDES = "https://mcp.solides.com.br/ats/candidate"
+DIAS_NA_SOLIDES = 60  # anúncio mais velho costuma ter sido esquecido aberto
+PAGINAS_NA_SOLIDES = 3
+DETALHES_POR_RODADA = 200
+
+
+class _Solides:
+    """Conversa com o conector. A sessão é aberta no primeiro pedido."""
+
+    def __init__(self, obter, pausa):
+        self._obter, self._pausa, self._aberta = obter, pausa, False
+        self._cabecalhos = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+
+    def _enviar(self, metodo, dados, numero=1):
+        pedido = {"jsonrpc": "2.0", "method": metodo, "params": dados, **({"id": numero} if numero else {})}
+        corpo = self._obter(_SOLIDES, json.dumps(pedido).encode(), self._cabecalhos)[1]
+        linhas = [l[5:] for l in corpo.splitlines() if l.startswith("data:")]  # a resposta pode vir como eventos
+        return json.loads(linhas[-1] if linhas else corpo) if corpo.strip() else None
+
+    def pedir(self, ferramenta, **dados):
+        """Devolve (deu certo, texto da resposta)."""
+        if not self._aberta:
+            self._enviar("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "vagas-qa", "version": "1"}})
+            self._enviar("notifications/initialized", {}, None)
+            self._aberta = True
+        resposta = self._enviar("tools/call", {"name": ferramenta, "arguments": dados})
+        time.sleep(self._pausa)
+        if "error" in resposta:
+            raise ValueError(resposta["error"].get("message"))
+        return not resposta["result"].get("isError"), resposta["result"]["content"][0]["text"]
+
+
+def ler_solides(v):
+    local = (v.get("local") or "").replace("/", " - ")
+    valores = [float(re.sub(r"\.(?=\d{3}(?!\d))", "", n).replace(",", ".")) for n in re.findall(r"\d+(?:\.\d+)*(?:,\d+)?", v.get("salario") or "")]
+    modalidade = v.get("modalidade") if v.get("modalidade") in ("remoto", "hibrido", "presencial") else None
+    return {
+        "titulo": v["titulo"], "empresa": v.get("empresa") or "", "link": v["link_candidatura"], "canal": "Sólides", "pais": "BR",
+        "local": ", ".join(filter(None, ["Remoto" if modalidade == "remoto" else "", local or "Brasil"])), "modalidade": modalidade,
+        "salario_max": max(valores) if valores and max(valores) >= 1000 else None,  # valor por hora ou por dia fica de fora
+        "publicada_em": f"{v['publicado_em']}T00:00:00+00:00" if v.get("publicado_em") else None,
+        "descricao": "\n".join(filter(None, [v.get("descricao"), v.get("contrato") and f"Contrato: {v['contrato']}.",
+                                             "Esta vaga é exclusiva para pessoas com deficiência." if "exclusiva" in (v.get("pcd") or "").lower() else None])),
+    }
+
+
+def buscar_solides(avisar=print, obter=baixar, pausa=1.5, buscas=(), filtros=(), interessa=lambda titulo: True, conhecidos=(), agora=None):
+    """A busca traz o texto cortado: o anúncio inteiro só é pedido para vaga nova com título que serve a alguém."""
+    limite = ((agora or datetime.now(timezone.utc)) - timedelta(days=DIAS_NA_SOLIDES)).date().isoformat()
+    site, achadas, vagas, detalhes = _Solides(obter, pausa), {}, [], 0
+    try:
+        for busca in buscas:
+            for filtro in filtros:
+                for pagina in range(1, PAGINAS_NA_SOLIDES + 1):
+                    ok, texto = site.pedir("buscar_vagas", title=busca, page=pagina, take=50, **filtro)
+                    if not ok:
+                        raise ValueError(texto[:200])
+                    dados = json.loads(texto)
+                    achadas.update((v["id"], v) for v in dados["vagas"] if (v.get("publicado_em") or limite) >= limite)
+                    # vêm da mais nova para a mais antiga
+                    if pagina >= dados.get("total_paginas", 1) or any((v.get("publicado_em") or limite) < limite for v in dados["vagas"]):
+                        break
+    except Exception as erro:  # o que já veio é aproveitado
+        avisar(f"  Sólides: não deu para ler tudo ({erro})")
+    for v in achadas.values():
+        vaga = ler_solides(v)
+        if interessa(vaga["titulo"]) and vaga["link"].split("?")[0] not in conhecidos:
+            if detalhes >= DETALHES_POR_RODADA:
+                continue  # fica para a próxima busca: com o texto cortado, a nota sairia errada
+            detalhes += 1
+            try:
+                ok, texto = site.pedir("detalhar_vaga", id=v["id"])
+                if not ok:
+                    continue
+                vaga["descricao"] = ler_solides({**v, **json.loads(texto)})["descricao"]
+            except Exception as erro:
+                avisar(f"  Sólides: não deu para abrir os anúncios ({erro})")
+                detalhes = DETALHES_POR_RODADA
+                continue
+        vagas.append(vaga)
+    return vagas
+
+
+def encerradas_na_solides(links, avisar=print, obter=baixar, pausa=1.5):
+    site, fechadas = _Solides(obter, pausa), set()
+    for link in links:
+        partes = urllib.parse.urlsplit(link)
+        numero = re.fullmatch(r"/vaga/(\d+)", partes.path)
+        if not numero or not (partes.hostname or "").endswith(".solides.com.br"):
+            continue
+        try:
+            ok, texto = site.pedir("detalhar_vaga", id=numero[1])
+        except Exception as erro:
+            avisar(f"  Sólides: não deu para conferir se há vagas encerradas ({type(erro).__name__})")
+            break
+        if not ok and "não encontrada" in texto:
+            fechadas.add(link)
+    return fechadas
 
 
 # ---------- Alertas por e-mail ----------

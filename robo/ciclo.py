@@ -16,10 +16,10 @@ CONFERIR_POR_RODADA = 100
 def procurar_encerradas(conhecidas, brutas, avisar=print, obter=fontes.baixar, pausa=1.5):
     """Links que o próprio site diz que fecharam. Só pergunta pelas que sumiram da busca e que ninguém decidiu ainda."""
     abertas = {v["link"].split("?")[0] for v in brutas}
-    duvida = [v for v in conhecidas if v["canal"] in ("Himalayas", "Jobicy", "GitHub") and v["status"] in ("nova", "descartada")
+    duvida = [v for v in conhecidas if v["canal"] in ("Himalayas", "Jobicy", "GitHub", "Sólides") and v["status"] in ("nova", "descartada")
               and v.get("motivo") != ENCERRADA and v["link"].split("?")[0] not in abertas]
-    links = list(dict.fromkeys(v["link"] for v in sorted(duvida, key=lambda v: v["status"] != "nova")))
-    return fontes.encerradas(links[:CONFERIR_POR_RODADA], avisar, obter, pausa)
+    links = list(dict.fromkeys(v["link"] for v in sorted(duvida, key=lambda v: v["status"] != "nova")))[:CONFERIR_POR_RODADA]
+    return fontes.encerradas(links, avisar, obter, pausa) | fontes.encerradas_na_solides(links, avisar, obter, pausa)
 
 
 def encerrar(vaga):
@@ -38,12 +38,15 @@ def coletar(config, conhecidas=(), avisar=print, obter=fontes.baixar, pausa=1.5,
     brutas.extend(fontes.buscar_himalayas(avisar, obter, pausa, onde["buscas"], onde["fora"]))
     brutas.extend(fontes.buscar_jobicy(avisar, obter, pausa, onde["jobicy"], onde["fora"]))
     brutas.extend(fontes.buscar_github(avisar, obter, pausa, onde["github"]))
+    links = {v["link"].split("?")[0] for v in conhecidas}
+    fechadas = {v["link"].split("?")[0] for v in conhecidas if v.get("motivo") == ENCERRADA}  # se reabriu, precisa do anúncio inteiro
+    interessa = lambda titulo: any(p.search(regras.titulo_limpo(titulo)) for p in onde["titulos"])
+    brutas.extend(fontes.buscar_solides(avisar, obter, pausa, onde["buscas"], onde["solides"], interessa, links - fechadas))
     try:
         alertas = fontes.buscar_emails(config.get("email"), avisar)
     except Exception as erro:
         avisar(f"  E-mail: não deu para ler ({erro})")
         alertas = []
-    links = {v["link"].split("?")[0] for v in conhecidas}
     for vaga in alertas:
         if vaga["link"].split("?")[0] in links:
             continue
