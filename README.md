@@ -54,6 +54,8 @@ Sem `docs/config.js` preenchido, o app abre com dados de exemplo.
 2. Ative a verificação em duas etapas no Google e gere uma **senha de app**.
 3. Rode `python -m robo email` e cole a senha de app quando ele pedir. O comando testa a entrada e preenche o `config.json` privado.
 
+Para manter a caixa limpa, crie no Gmail um filtro que mande os alertas para um marcador chamado `Vagas`. O robô lê a caixa de entrada e essa pasta.
+
 O robô consulta apenas mensagens dos remetentes listados e não as marca como lidas. A senha de app, porém, dá acesso à caixa toda: guarde o arquivo com cuidado. Ele nunca abre páginas do LinkedIn; há um teste que garante isso.
 
 ## 5. Deixar rodando

@@ -245,6 +245,7 @@ def completar_pela_pagina(vaga, obter=baixar):
     return nova
 
 
+PASTAS_DE_EMAIL = ("INBOX", "Vagas")
 LEITORES = {"LinkedIn": ler_alerta_linkedin, "Gupy": ler_alerta_gupy}
 
 
@@ -260,24 +261,26 @@ def buscar_emails(conf, avisar=print, conectar=imaplib.IMAP4_SSL, agora=None):
     caixa = conectar(conf["servidor"])
     try:
         caixa.login(conf["usuario"], conf["senha_de_app"])
-        caixa.select("INBOX", readonly=True)
-        for canal, remetentes in conf["remetentes"].items():
-            for remetente in remetentes:
-                _, ids = caixa.search(None, "SINCE", desde, "FROM", f'"{remetente}"')
-                for numero in ids[0].split():
-                    _, partes = caixa.fetch(numero, "(BODY.PEEK[])")
-                    msg = email.message_from_bytes(partes[0][1], policy=email.policy.default)
-                    corpo = msg.get_body(("html",))
-                    if corpo is None:
-                        continue
-                    try:
-                        recebido = msg["date"].datetime.isoformat()
-                    except (AttributeError, TypeError):
-                        recebido = None
-                    achadas = LEITORES[canal](corpo.get_content(), recebido)
-                    if not achadas:
-                        avisar(f"  {canal}: e-mail sem vagas reconhecidas ({msg['subject']})")
-                    vagas.extend(achadas)
+        for pasta in PASTAS_DE_EMAIL:
+            if caixa.select(pasta, readonly=True)[0] != "OK":
+                continue  # a pasta "Vagas" só existe para quem criou o filtro no Gmail
+            for canal, remetentes in conf["remetentes"].items():
+                for remetente in remetentes:
+                    _, ids = caixa.search(None, "SINCE", desde, "FROM", f'"{remetente}"')
+                    for numero in ids[0].split():
+                        _, partes = caixa.fetch(numero, "(BODY.PEEK[])")
+                        msg = email.message_from_bytes(partes[0][1], policy=email.policy.default)
+                        corpo = msg.get_body(("html",))
+                        if corpo is None:
+                            continue
+                        try:
+                            recebido = msg["date"].datetime.isoformat()
+                        except (AttributeError, TypeError):
+                            recebido = None
+                        achadas = LEITORES[canal](corpo.get_content(), recebido)
+                        if not achadas:
+                            avisar(f"  {canal}: e-mail sem vagas reconhecidas ({msg['subject']})")
+                        vagas.extend(achadas)
     finally:
         try:
             caixa.logout()

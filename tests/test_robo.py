@@ -340,14 +340,21 @@ class Fontes(unittest.TestCase):
         class Caixa:
             def __init__(self, servidor): pass
             def login(self, *a): pass
-            def select(self, pasta, readonly=False): chamadas.append(readonly)
-            def search(self, *a): chamadas.append(a); return "OK", [b"1"]
+            def select(self, pasta, readonly=False):
+                chamadas.append(readonly)
+                self.pasta = pasta
+                return ("OK" if pasta in existentes else "NO"), [b""]
+            def search(self, *a): chamadas.append(a); return "OK", [b"1" if self.pasta == com_alerta else b""]
             def fetch(self, n, o): chamadas.append(o); return "OK", [(b"", msg.as_bytes())]
             def logout(self): pass
 
         conf = {"ativo": True, "servidor": "s", "usuario": "u", "senha_de_app": "p", "remetentes": {"LinkedIn": ["a@linkedin.com"]}}
-        v, = fontes.buscar_emails(conf, conectar=Caixa, agora=datetime(2026, 12, 28))
-        self.assertEqual(v["titulo"], "QA Sênior")
+        # sem a pasta "Vagas" lê só a entrada; com o filtro do Gmail, o alerta está na pasta
+        for existentes, com_alerta in ((("INBOX",), "INBOX"), (("INBOX", "Vagas"), "Vagas")):
+            with self.subTest(com_alerta):
+                v, = fontes.buscar_emails(conf, conectar=Caixa, agora=datetime(2026, 12, 28))
+                self.assertEqual(v["titulo"], "QA Sênior")
+        self.assertTrue(all(c for c in chamadas if isinstance(c, bool)) and False not in chamadas)
         self.assertIs(chamadas[0], True)
         self.assertIn("26-Dec-2026", chamadas[1])
         self.assertIn("PEEK", chamadas[2])

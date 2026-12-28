@@ -23,15 +23,15 @@ Leia o `README.md` para a arquitetura e a instalação.
 
 ## Estado atual
 
-Pronto e em uso: busca com vagas reais (Lever, Greenhouse e Ashby), regras, nota, banco no Supabase, app no GitHub Pages e leitura do e-mail.
+Pronto e em uso: busca com vagas reais (Lever, Greenhouse, Ashby e Himalayas), regras, nota, banco no Supabase, app no GitHub Pages e leitura do e-mail (caixa de entrada e pasta `Vagas`). O leitor do LinkedIn foi conferido com alertas reais de 2024.
 
-Ainda não testado: leitores de alerta do LinkedIn e da Gupy com e-mails reais (o formato foi presumido).
+Ainda não testado: leitor de alerta da Gupy (formato presumido). Falta escrever o leitor do Indeed, quando chegar o primeiro alerta com vagas.
 
 O Windows pode impedir programas de gravar em Documentos. Por isso a pasta privada em uso é a da variável `VAGAS_PRIVADO`, e o diretório do Git fica em `%USERPROFILE%\vagas-qa-git` (use `git --git-dir=... --work-tree=...`).
 
 ## Próximos passos, em ordem
 
-1. Conferir o leitor de alertas com o primeiro e-mail real do LinkedIn.
+1. Escrever o leitor de alertas do Indeed com o primeiro e-mail real.
 2. Ampliar as fontes em `robo/empresas.py`, sem pedir cadastro manual ao dono.
 3. Currículo adaptado por vaga, só com fatos do original.
 4. Envio automático fora do LinkedIn, com Playwright.
