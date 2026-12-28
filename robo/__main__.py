@@ -209,26 +209,41 @@ def candidatar(banco, original, perfil, config, vaga, privado, contar=lambda sit
     conferir(vaga)
     try:
         with navegador.Janela(privado / "navegador") as janela:
-            pagina = janela.abrir(vaga["link"])
-            if not vaga.get("descricao"):
-                vaga.update(titulo=vaga["titulo"] or pagina.title(), descricao=pagina.locator("body").inner_text())
-                conferir(vaga)
-            pdf = curriculo.caminho_do_pdf(privado / "curriculos", original, vaga)
-            if not pdf.exists():
-                curriculo.imprimir_pdf(curriculo.em_html(curriculo.adaptar(original, vaga, perfil)), pdf)
+            def completar(pagina):
+                """Sem o texto do anúncio, vale o da página aberta: nele também pode haver empresa bloqueada."""
+                if not vaga.get("descricao"):
+                    vaga.update(titulo=vaga["titulo"] or pagina.title(), descricao=pagina.locator("body").inner_text())
+                    conferir(vaga)
+
+            def pdf_da_vaga():
+                destino = curriculo.caminho_do_pdf(privado / "curriculos", original, vaga)
+                if not destino.exists():
+                    curriculo.imprimir_pdf(curriculo.em_html(curriculo.adaptar(original, vaga, perfil)), destino)
+                return destino
+
             conhecido, conta = candidatura.site_do_formulario(vaga["link"]), candidatura.site_com_conta(vaga["link"])
-            if conta:
-                return na_conta(janela, conta, pdf)
-            if conhecido:
-                pagina.goto(candidatura.endereco_do_formulario(vaga["link"]), wait_until="domcontentloaded")
+            if candidatura.anuncio_fora(vaga["link"]):
+                janela.pedir_endereco(vaga)
+                contar("abrir", recado=candidatura.AVISO_DO_ANUNCIO)
+                print(candidatura.AVISO_DO_ANUNCIO)
             else:
-                contar("abrir")
-                print("Na janela que abriu, vá até o formulário de candidatura. Eu preencho se for do Greenhouse, do Lever, do Ashby, da Sólides ou da Gupy.")
+                pagina = janela.abrir(vaga["link"])
+                completar(pagina)
+                if conta:
+                    return na_conta(janela, conta, pdf_da_vaga())
+                if conhecido:
+                    pagina.goto(candidatura.endereco_do_formulario(vaga["link"]), wait_until="domcontentloaded")
+                else:
+                    contar("abrir")
+                    print("Na janela que abriu, vá até o formulário de candidatura. Eu preencho se for do Greenhouse, do Lever, do Ashby, da Sólides ou da Gupy.")
             quadro = navegador.esperar_formulario(janela.contexto, 20 if conhecido else espera)
             if not quadro:
-                raise candidatura.Parou("Não achei o formulário. A vaga pode ter encerrado." if conhecido else "Não cheguei a um formulário que eu saiba preencher.")
+                raise candidatura.Parou("Não achei o formulário. A vaga pode ter encerrado." if conhecido else "Não cheguei a um formulário que eu saiba preencher. Se você enviou por conta própria, toque em Já enviei.")
             if not conhecido:  # só agora dá para ver de quem é o formulário
                 conferir(dict(vaga, link=quadro.url))
+                completar(quadro.page)
+            pdf = pdf_da_vaga()
+            if not conhecido:
                 conta = candidatura.site_com_conta(quadro.url)
                 if conta:
                     return na_conta(janela, conta, pdf)

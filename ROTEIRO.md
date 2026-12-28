@@ -68,7 +68,7 @@ O que muda é onde a candidatura acontece, não onde a vaga foi achada.
 | Destino | Plano |
 |---|---|
 | Site da empresa em Greenhouse, Lever ou Ashby | Feito: formulário público e sem conta |
-| Vaga da Himalayas | Feito em parte: o site recusa navegador automático, então a pessoa vai até o formulário na janela aberta e o bot continua dali |
+| Vaga da Himalayas | Feito em parte: o site recusa navegador automático (a verificação fica em loop), e a API não diz o endereço do formulário. O anúncio abre no navegador da pessoa (`ANUNCIO_FORA`), ela cola o endereço do formulário na janela do bot e ele continua dali. LinkedIn e Indeed seguem o mesmo caminho |
 | Sólides e Gupy | Escrito: as duas pedem conta. A pessoa entra e avança; o bot completa cada página. Falta conferir com uma conta real |
 | Vaga do LinkedIn que leva ao site da empresa | A pessoa abre a vaga e passa o endereço final; o bot preenche lá |
 | Candidatura simplificada do LinkedIn | Hoje: currículo e respostas ficam prontos e a pessoa envia |

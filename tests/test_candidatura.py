@@ -440,6 +440,33 @@ class ComConta(unittest.TestCase):
         self.assertTrue(feito["enviada_em"])
         banco.marcar_enviada.assert_called_once()
 
+    def test_anuncio_do_himalayas_abre_no_navegador_da_pessoa(self):
+        """O site recusa janela controlada por programa: a do bot nunca vai até lá, só recebe o endereço do formulário."""
+        self.assertEqual([c.anuncio_fora(x) for x in ("https://himalayas.app/x", "https://br.linkedin.com/jobs/view/1", "https://jobs.lever.co/x", "https://himalayas.app.golpe.com/x")],
+                         ["Himalayas", "LinkedIn", None, None])
+        anuncio, banco, situacoes, visitas, erros = "https://himalayas.app/companies/boa/jobs/qa", mock.Mock(), [], [], []
+        banco.respostas_prontas.return_value, banco.respostas.return_value = RESPOSTAS, {}
+        vaga = {"id": "v1", "titulo": "QA <b>", "empresa": "Empresa Boa", "link": anuncio, "chave": "abc", "descricao": "Testes"}
+        with self.janela() as (janela, pasta, _), mock.patch("webbrowser.open") as abriu:
+            janela.contexto.on("request", lambda r: visitas.append(r.url))
+            def contar(situacao, faltam=0, recado=None):
+                situacoes.append((situacao, recado))
+                pagina = janela.contexto.pages[0]
+                if situacao == "abrir" and recado == c.AVISO_DO_ANUNCIO:  # a pessoa cola primeiro o anúncio, depois o formulário
+                    self.assertIn("QA <b> · Empresa Boa", pagina.locator("main").inner_text())
+                    for endereco in ("boa.gupy.io", anuncio, self.PERGUNTAS):
+                        pagina.locator("input").fill(endereco)
+                        pagina.locator("button").click()
+                        erros.append(pagina.locator("#erro").inner_text() if endereco != self.PERGUNTAS else "")
+                elif situacao == "conferir":
+                    pagina.close()
+            with mock.patch("robo.curriculo.imprimir_pdf"), mock.patch("robo.curriculo.em_html"), mock.patch("robo.curriculo.adaptar"), self.assertRaises(c.Parou):
+                candidatar(banco, CURRICULO, {}, {"bloqueio": BLOQUEIO}, vaga, pasta, contar, float("inf"))
+        abriu.assert_called_once_with(anuncio)
+        self.assertFalse([u for u in visitas if "himalayas" in u])
+        self.assertEqual([e.split(".")[0] for e in erros], ["Cole o endereço completo, começando com https://", "Esse ainda é o anúncio", ""])
+        self.assertEqual([s for s, _ in situacoes], ["abrir", "abrir", "conferir"])
+
     def test_gupy_completa_as_perguntas_e_nao_afirma_envio(self):
         dados = c.dados_da_pessoa(CURRICULO, dict(RESPOSTAS, **{"dado:pretensao_pj": "9000"}))
         paginas, conferidas = [], []

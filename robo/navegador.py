@@ -2,8 +2,11 @@
 
 É o único módulo que usa o Playwright (pip install playwright), com o Edge ou o Chrome já instalado.
 """
+import html
+import json
 import re
 import time
+import webbrowser
 
 from . import candidatura
 from .texto import normalizar
@@ -87,6 +90,26 @@ _TRAVA = """(ligada) => {
 _OPCOES = "[role=option]:visible, .dropdown-results > div:visible"
 _ENVIADA = re.compile(r"/(confirmation|thanks)\b")
 _PEDE_FORMULARIO = "() => !!document.querySelector('input[type=file]') && document.querySelectorAll('input, textarea, select').length > 3"
+
+
+# A janela do bot enquanto a pessoa está no anúncio, no navegador dela. {vaga} e {anuncios} são trocados em pedir_endereco.
+_PEDIR = """<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Filtrampo</title>
+<style>body{margin:0;background:#1f3fc4;color:#fff;font:18px/26px system-ui,sans-serif;display:grid;place-items:center;min-height:100vh}
+main{max-width:560px;padding:24px}h1{margin:0 0 4px;font-size:28px;line-height:34px}p{margin:0 0 16px;color:#d3dbff}ol{margin:0 0 20px;padding-left:24px}
+form{display:flex;gap:8px}input{flex:1;min-width:0;font:inherit;padding:10px 12px;border:0;border-radius:10px}
+button{font:inherit;font-weight:700;padding:10px 20px;border:0;border-radius:10px;background:#d4f53c;color:#141833;cursor:pointer}#erro{min-height:26px;margin-top:10px;font-weight:600}</style>
+<main><h1>Cole o endereço do formulário</h1><p>{vaga}</p>
+<ol><li>O anúncio abriu no seu navegador de sempre.</li><li>Lá, siga até o formulário da empresa.</li><li>Copie o endereço da página e cole aqui.</li></ol>
+<form><input aria-label="Endereço do formulário" placeholder="https://" autofocus autocomplete="off"><button>Continuar</button></form><div id="erro" role="status"></div></main>
+<script>document.querySelector('form').onsubmit = (e) => {
+  e.preventDefault();
+  const erro = document.getElementById('erro');
+  let u;
+  try { u = new URL(document.querySelector('input').value.trim()); } catch {}
+  if (u?.protocol !== 'https:') { erro.textContent = 'Cole o endereço completo, começando com https://'; return; }
+  if ({anuncios}.some((d) => u.hostname === d || u.hostname.endsWith('.' + d))) { erro.textContent = 'Esse ainda é o anúncio. Siga até o formulário da empresa. Se a candidatura é lá mesmo, envie por lá e marque Já enviei no app.'; return; }
+  location.href = u.href;
+};</script></html>"""
 
 
 class SemNavegador(Exception):
@@ -321,7 +344,7 @@ class Janela:
         for canal in ("msedge", "chrome"):
             try:
                 self.contexto = self._motor.chromium.launch_persistent_context(
-                    str(perfil), channel=canal, headless=not visivel, **({"no_viewport": True} if visivel else {}))
+                    str(perfil), channel=canal, headless=not visivel, chromium_sandbox=True, **({"no_viewport": True} if visivel else {}))
                 return
             except Exception as erro:
                 ultimo = erro
@@ -333,6 +356,13 @@ class Janela:
         pagina = self.contexto.pages[0] if self.contexto.pages else self.contexto.new_page()
         pagina.goto(endereco, wait_until="domcontentloaded", timeout=30000)
         return pagina
+
+    def pedir_endereco(self, vaga):
+        """Mostra onde colar o endereço do formulário e abre o anúncio no navegador de sempre da pessoa."""
+        pagina = self.contexto.pages[0] if self.contexto.pages else self.contexto.new_page()
+        nome = html.escape(" · ".join(x for x in (vaga.get("titulo"), vaga.get("empresa")) if x))
+        pagina.set_content(_PEDIR.replace("{anuncios}", json.dumps(list(candidatura.ANUNCIO_FORA))).replace("{vaga}", nome))
+        webbrowser.open(vaga["link"])
 
     def esperar_fechar(self):
         while self.contexto.pages:
