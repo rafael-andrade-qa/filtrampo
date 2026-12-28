@@ -5,6 +5,7 @@ import argparse
 import json
 import os
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -59,7 +60,7 @@ def avaliar_curriculo(original, vagas, config, a):
         print("\nPara aceitar melhorias prontas: python -m robo aplicar --itens 1,2")
 
 
-def atender_app(banco, config, chave, avaliar=avaliador.para_o_app):
+def atender_app(banco, config, ler_chave, avaliar=avaliador.para_o_app):
     """Faz a avaliação pedida no app, se houver. Devolve True se havia pedido."""
     pedido = banco.pegar_avaliacao()
     if not pedido:
@@ -70,7 +71,7 @@ def atender_app(banco, config, chave, avaliar=avaliador.para_o_app):
         if not (linha and linha.get("curriculo")):
             raise ia.ErroIA("Falta o currículo no Perfil.")
         meu_config, _, original = cadastro.aplicar(linha, grupos, config, {})
-        resultado = avaliar(original, banco.vagas(), meu_config, pedido["respostas"], chave)
+        resultado = avaliar(original, banco.vagas(), meu_config, pedido["respostas"], ler_chave())
     except Exception as erro:
         print(f"  Avaliação do currículo falhou: {erro}")
         # O detalhe técnico fica aqui; no app, só o que ajuda a pessoa.
@@ -82,7 +83,7 @@ def atender_app(banco, config, chave, avaliar=avaliador.para_o_app):
 
 
 def esperar_atendendo(segundos, entrar, atender, relogio=time.monotonic, dormir=time.sleep):
-    """Entre uma busca e outra, olha a cada 10 segundos se o app pediu uma avaliação."""
+    """Olha a cada 10 segundos se o app pediu uma avaliação."""
     fim, banco, entrou, falhou = relogio() + segundos, None, 0, False
     while relogio() < fim:
         try:
@@ -234,12 +235,15 @@ def main():
     if a.acao == "rodar":
         uma_rodada()
         return
+    # Em paralelo: uma busca leva minutos, e quem pediu a nota no app está esperando.
+    atender = lambda banco: atender_app(banco, config, lambda: ia.ler_chave(a.privado))
+    threading.Thread(target=esperar_atendendo, args=(float("inf"), entrar, atender), daemon=True).start()
     while True:
         try:
             uma_rodada()
         except Exception as erro:  # queda de internet não encerra o robô
             print(f"Rodada falhou: {erro}")
-        esperar_atendendo(max(30, a.minutos) * 60, entrar, lambda banco: atender_app(banco, config, ia.ler_chave(a.privado)))
+        time.sleep(max(30, a.minutos) * 60)
 
 
 if __name__ == "__main__":

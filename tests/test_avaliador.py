@@ -157,9 +157,15 @@ class PedidoDoApp(unittest.TestCase):
         def vagas(self): return []
         def concluir_avaliacao(self, **campos): self.fim = campos
 
-    def atender(self, banco, avaliar=lambda *_: {"nota": 1}):
+    def atender(self, banco, avaliar=lambda *_: {"nota": 1}, ler_chave=lambda: "k"):
         with contextlib.redirect_stdout(io.StringIO()):
-            return atender_app(banco, {}, "k", avaliar)
+            return atender_app(banco, {}, ler_chave, avaliar)
+
+    def test_sem_chave_o_app_fica_sabendo(self):
+        def sem_chave(): raise ia.ErroIA("Falta a chave da IA.")
+        banco = self.Banco({"respostas": []}, self.C)
+        self.atender(banco, ler_chave=sem_chave)
+        self.assertEqual((banco.fim["situacao"], banco.fim["erro"]), ("erro", "Falta a chave da IA."))
 
     def test_atende_o_pedido_e_explica_a_falha(self):
         self.assertFalse(self.atender(self.Banco(None, self.C)))
