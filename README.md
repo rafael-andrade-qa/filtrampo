@@ -35,8 +35,8 @@ python -m robo testar
 2. No **SQL Editor**, rode `supabase/esquema.sql`.
 3. Em **Authentication**, crie o seu usuário (e-mail e senha) e **desative novos cadastros**.
 4. Nas chaves de API do projeto, copie a URL e a chave **pública** (publishable ou anon). Nunca use a chave secreta.
-5. Preencha `supabase` no `config.json` privado com a URL, a chave pública e o login criado.
-6. Preencha `docs/config.js` com a URL e a chave pública.
+5. Preencha `docs/config.js` com a URL e a chave pública.
+6. Rode `python -m robo banco` e digite o login criado. O comando testa a entrada e preenche o `config.json` privado.
 
 Depois: `python -m robo rodar`.
 
