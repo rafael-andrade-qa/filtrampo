@@ -99,7 +99,7 @@ main{max-width:560px;padding:24px}h1{margin:0 0 4px;font-size:28px;line-height:3
 form{display:flex;gap:8px}input{flex:1;min-width:0;font:inherit;padding:10px 12px;border:0;border-radius:10px}
 button{font:inherit;font-weight:700;padding:10px 20px;border:0;border-radius:10px;background:#d4f53c;color:#141833;cursor:pointer}#erro{min-height:26px;margin-top:10px;font-weight:600}</style>
 <main><h1>Cole o endereço do formulário</h1><p>{vaga}</p>
-<ol><li>O anúncio abriu no seu navegador de sempre.</li><li>Lá, siga até o formulário da empresa.</li><li>Copie o endereço da página e cole aqui.</li></ol>
+<ol><li>No anúncio, que abriu no seu navegador de sempre, clique em <b>Apply now</b> ou <b>Candidatar-se</b>.</li><li>Quando chegar à página da empresa, com campos como nome e e-mail, copie o endereço dela.</li><li>Cole aqui. Eu preencho nesta janela.</li></ol>
 <form><input aria-label="Endereço do formulário" placeholder="https://" autofocus autocomplete="off"><button>Continuar</button></form><div id="erro" role="status"></div></main>
 <script>document.querySelector('form').onsubmit = (e) => {
   e.preventDefault();
@@ -107,7 +107,7 @@ button{font:inherit;font-weight:700;padding:10px 20px;border:0;border-radius:10p
   let u;
   try { u = new URL(document.querySelector('input').value.trim()); } catch {}
   if (u?.protocol !== 'https:') { erro.textContent = 'Cole o endereço completo, começando com https://'; return; }
-  if ({anuncios}.some((d) => u.hostname === d || u.hostname.endsWith('.' + d))) { erro.textContent = 'Esse ainda é o anúncio. Siga até o formulário da empresa. Se a candidatura é lá mesmo, envie por lá e marque Já enviei no app.'; return; }
+  if ({anuncios}.some((d) => u.hostname === d || u.hostname.endsWith('.' + d))) { erro.textContent = 'Esse ainda é o anúncio. Clique nele em Apply now ou Candidatar-se e copie o endereço da página seguinte. Se a candidatura é lá mesmo, envie por lá e marque Já enviei no app.'; return; }
   location.href = u.href;
 };</script></html>"""
 

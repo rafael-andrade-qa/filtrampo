@@ -64,7 +64,7 @@ AVISO_DA_CONTA = {
     "Gupy": "Aberta no computador. Entre na sua conta e toque em Candidatar-se. Eu acompanho as perguntas."}
 # Anúncio que abre no navegador da pessoa: o site recusa janela controlada por programa, ou ela já está na conta lá.
 ANUNCIO_FORA = {"himalayas.app": "Himalayas", "linkedin.com": "LinkedIn", "indeed.com": "Indeed"}
-AVISO_DO_ANUNCIO = "O anúncio abriu no seu navegador. Vá até o formulário da empresa, copie o endereço e cole na janela do bot."
+AVISO_DO_ANUNCIO = "O anúncio abriu no computador. Clique em Apply now ou Candidatar-se, copie o endereço da página da empresa e cole na janela do bot."
 _NAO_E_EMPRESA = ("www", "perfil", "auth", "portal", "login", "vagas", "app")
 # Fora da pré-candidatura, nome, e-mail e cidade já são os da conta, e um campo "Nome" pode ser do curso ou de quem indicou.
 _DA_CONTA = ("nome", "primeiro_nome", "sobrenome", "email", "cidade", "pais", "empresa_atual")
