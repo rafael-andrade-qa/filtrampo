@@ -79,3 +79,46 @@ class Banco:
     def registrar_rodada(self, resumo, quando):
         self._pedir("POST", "/rest/v1/robo?on_conflict=user_id", [{"ultima_rodada": quando, "resumo": resumo}],
                     "resolution=merge-duplicates,return=minimal")
+
+
+class Servidor(Banco):
+    """O login do robô no servidor: não lê tabela nenhuma, só chama as funções de supabase/robo_servidor.sql."""
+
+    def chamar(self, funcao, **dados):
+        return self._pedir("POST", f"/rest/v1/rpc/{funcao}", dados)
+
+    def pessoas(self):
+        return self.chamar("robo_pessoas")
+
+    def para(self, pessoa):
+        return DaPessoa(self, pessoa["pessoa"])
+
+
+class DaPessoa:
+    """O que a rodada grava para uma pessoa. Junta tudo e envia de uma vez, no fim."""
+
+    def __init__(self, servidor, pessoa):
+        self._servidor, self._pessoa = servidor, pessoa
+        self._novas, self._mudancas, self._faltam = [], [], []
+
+    def vagas(self):
+        todas = []
+        while True:
+            pagina = self._servidor.chamar("robo_vagas", pessoa=self._pessoa, pular=len(todas))
+            todas += pagina
+            if len(pagina) < 500:
+                return todas
+
+    def inserir(self, vagas):
+        self._novas += [{c: v.get(c) for c in CAMPOS} for v in vagas]
+
+    def atualizar(self, id_, vaga):
+        self._mudancas.append({"id": id_, **{c: vaga.get(c) for c in CAMPOS}})
+
+    def perguntar(self, habilidades):
+        self._faltam += habilidades
+
+    def registrar_rodada(self, resumo, _quando):
+        """Quem pausou ou excluiu a conta durante a rodada não recebe nada: o banco recusa sem erro."""
+        self._servidor.chamar("robo_gravar", pessoa=self._pessoa, novas=self._novas, mudancas=self._mudancas,
+                              faltam=self._faltam, novo_resumo=resumo)

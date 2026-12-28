@@ -10,6 +10,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 
+from .cadastro import CARGO_PADRAO, CARGOS
 from .regras import modalidade_da_vaga
 from .texto import limpar_html
 
@@ -108,7 +109,6 @@ def buscar_portais(portais, avisar=print, obter=baixar, pausa=1.5):
 # Condições (himalayas.app/api): usar o link sem alterar, dar crédito e não repassar a outros agregadores.
 
 _HIMALAYAS = "https://himalayas.app/jobs/api/search?q={}&country=BR&languages=pt&sort=recent&page={}"
-BUSCAS_HIMALAYAS = ("QA", "testes", "tester", "qualidade de software")
 MAXIMO_DE_PAGINAS = 8
 
 
@@ -131,9 +131,9 @@ def ler_himalayas(dados, agora=None):
         yield dict(vaga, local="Remoto, Brasil" if vaga["modalidade"] == "remoto" else "Brasil")
 
 
-def buscar_himalayas(avisar=print, obter=baixar, pausa=1.5):
+def buscar_himalayas(avisar=print, obter=baixar, pausa=1.5, buscas=CARGOS[CARGO_PADRAO]["buscas"]):
     unicas = {}
-    for busca in BUSCAS_HIMALAYAS:
+    for busca in buscas:
         for pagina in range(1, MAXIMO_DE_PAGINAS + 1):
             try:
                 dados = json.loads(obter(_HIMALAYAS.format(urllib.parse.quote(busca), pagina))[1])

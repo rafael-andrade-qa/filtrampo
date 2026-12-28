@@ -7,12 +7,10 @@ import hashlib
 import re
 from datetime import datetime, timezone
 
-from .cadastro import padroes_do_titulo
+from .cadastro import cargo_de, padroes_do_titulo
 from .texto import (compactar, esta_em_ingles, frases, maior_salario, normalizar, semelhanca)
 
-_CONTEXTO_SOFTWARE = re.compile(
-    r"\b(software|selenium|cypress|playwright|postman|scrum|casos de teste|testes automatizados)\b")
-_ATENDIMENTO = re.compile(r"\b(support|suporte|atendimento|customer|call center|contact center|sac)\b")
+FORA_DO_CARGO = "Não é vaga de "  # começo do motivo; estas nem vão para o banco
 
 # Textos da mesma empresa costumam repetir benefícios e apresentação; só quase idênticos são repetidos.
 _LIMITE_REPETIDA, _LIMITE_MESMA_EMPRESA = 0.85, 0.97
@@ -242,7 +240,9 @@ def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
     meus_contratos = config.get("contratos") or ["PJ", "CLT"]
     meu_ingles = config.get("ingles") or "nao"
     meus_grupos = config.get("grupos") or []
-    qa_certo, qa_talvez = padroes_do_titulo(config.get("termos"))
+    cargo = cargo_de(config)
+    certo, talvez = padroes_do_titulo(config.get("termos"), cargo)
+    fala_da_area = cargo["contexto"].search(normalizar(descricao))
     nivel = nivel_da_vaga(vaga["titulo"], aceitos)
     contratos = contratos_da_vaga(tudo)
     maximo = vaga.get("salario_max") or maior_salario(descricao)
@@ -257,12 +257,11 @@ def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
     def descartar(motivo):
         return dict(saida, status="descartada", motivo=motivo)
 
-    if not (qa_certo.search(titulo) or
-            (qa_talvez.search(titulo) and _CONTEXTO_SOFTWARE.search(normalizar(descricao)))):
-        return descartar("Não é vaga de QA de software")
-    # QA de atendimento avalia conversas com clientes. Sem descrição (alerta), fica para o dono decidir.
-    if _ATENDIMENTO.search(titulo) and descricao and not _CONTEXTO_SOFTWARE.search(normalizar(descricao)):
-        return descartar("Não é vaga de QA de software")
+    if not (certo.search(titulo) or (talvez.search(titulo) and fala_da_area)):
+        return descartar(FORA_DO_CARGO + cargo["nome"])
+    # Sem descrição (alerta), fica para a pessoa decidir.
+    if cargo["engano"].search(titulo) and descricao and not fala_da_area:
+        return descartar(FORA_DO_CARGO + cargo["nome"])
     bloqueada = empresa_bloqueada(vaga.get("empresa"), config["bloqueio"])
     if bloqueada:
         return descartar(f"Empresa bloqueada: {bloqueada}")

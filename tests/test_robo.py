@@ -7,7 +7,8 @@ from email.message import EmailMessage
 from pathlib import Path
 
 from robo import cadastro, ciclo, configurar, curriculo, empresas, fontes, regras
-from robo.banco import ErroBanco
+from robo.__main__ import rodar_no_servidor
+from robo.banco import ErroBanco, Servidor
 from robo.texto import esta_em_ingles, limpar_html, maior_salario
 
 AGORA = datetime(2026, 12, 28, 12, tzinfo=timezone.utc)
@@ -492,6 +493,109 @@ class Rodada(unittest.TestCase):
         self.rodar(b2)
         self.assertEqual(b2.inseridas, [])
         self.assertGreater(b2.atualizadas[0][1]["nota"], b.inseridas[0]["nota"])
+
+
+class ServidorFalso(Servidor):
+    """Responde como as funções do banco, sem rede. 'quebrada' simula erro só para uma pessoa."""
+    def __init__(self, pessoas, vagas=None, quebrada=None):
+        self._pessoas, self._vagas, self._quebrada = pessoas, vagas or {}, quebrada
+        self.chamadas, self.gravado = [], {}
+
+    def chamar(self, funcao, **dados):
+        self.chamadas.append(funcao)
+        dados = json.loads(json.dumps(dados))  # só passa o que caberia em um pedido real
+        if funcao == "robo_pessoas":
+            return self._pessoas
+        if funcao == "robo_vagas":
+            if dados["pessoa"] == self._quebrada:
+                raise ErroBanco("erro com dado de fulana@example.com")
+            return self._vagas.get(dados["pessoa"], [])[dados["pular"]:][:500]
+        self.gravado[dados["pessoa"]] = dados
+        return True
+
+
+class VariasPessoas(unittest.TestCase):
+    PORTAIS = [{"tipo": "greenhouse", "codigo": "x", "empresa": "Boa"}]
+
+    @staticmethod
+    def pessoa(codigo, grupos=(), respostas=None, **mudancas):
+        linha = {**cadastro.dos_arquivos(CONFIG, PERFIL), **mudancas}
+        del linha["curriculo"]  # o banco não envia o currículo ao servidor
+        return {"pessoa": codigo, "cadastro": linha, "grupos": list(grupos), "respostas": respostas or {}}
+
+    def rodar(self, servidor):
+        self.pedidos, self.registro = [], []
+
+        def obter(url):
+            self.pedidos.append(url)
+            if "himalayas" in url:
+                return url, json.dumps({"jobs": []})
+            texto = "Contrato PJ. 100% remoto. Testes de API e testes E2E com Cypress."
+            titulos = ("QA Sênior", "QA Júnior", "QA Pleno - exclusiva para mulheres", "Contador Pleno")
+            return url, json.dumps({"jobs": [{"title": t, "absolute_url": f"https://j/{i}", "content": f"{texto} {t} {i}" * 3}
+                                             for i, t in enumerate(titulos)]})
+        return ciclo.rodar_todos(servidor, self.PORTAIS, self.registro.append, obter, 0)
+
+    def novas(self, servidor, pessoa):
+        return sorted(v["titulo"] for v in servidor.gravado[pessoa]["novas"] if v["status"] == "nova")
+
+    def test_cada_pessoa_recebe_so_o_que_combina_com_ela(self):
+        s = ServidorFalso([self.pessoa("ana", niveis=["junior"]), self.pessoa("bia", grupos=["mulheres"]),
+                           self.pessoa("caio", bloqueio=[{"nome": "Boa", "contem": ["boa"]}])])
+        self.assertEqual(self.rodar(s), (3, 0))
+        self.assertEqual(self.novas(s, "ana"), ["QA Júnior"])
+        self.assertIn("QA Pleno - exclusiva para mulheres", self.novas(s, "bia"))
+        self.assertNotIn("QA Júnior", self.novas(s, "bia"))
+        self.assertEqual(self.novas(s, "caio"), [])
+
+    def test_busca_nos_sites_uma_vez_so_e_nao_le_tabelas(self):
+        s = ServidorFalso([self.pessoa(str(n)) for n in range(5)])
+        self.rodar(s)
+        self.assertEqual(len(self.pedidos), len(set(self.pedidos)))
+        self.assertEqual(set(s.chamadas), {"robo_pessoas", "robo_vagas", "robo_gravar"})
+
+    def test_erro_de_uma_pessoa_nao_para_as_outras_nem_vai_para_o_registro(self):
+        s = ServidorFalso([self.pessoa("ana"), {"pessoa": "ze", "cadastro": {}, "grupos": [], "respostas": {}}, self.pessoa("bia")],
+                          quebrada="ana")
+        self.assertEqual(self.rodar(s), (1, 2))
+        self.assertEqual(list(s.gravado), ["bia"])
+        for segredo in ("ana", "bia", "example.com"):
+            self.assertNotIn(segredo, " ".join(self.registro))
+
+    def test_respostas_e_repetidas_sao_de_cada_pessoa(self):
+        s = ServidorFalso([self.pessoa("ana"), self.pessoa("bia", respostas={"Cypress": 4})])
+        self.rodar(s)
+        ana, bia = s.gravado["ana"], s.gravado["bia"]
+        self.assertEqual((ana["faltam"], bia["faltam"]), (["Cypress"], []))
+        nota = lambda g: next(v["nota"] for v in g["novas"] if v["titulo"] == "QA Sênior")
+        self.assertGreater(nota(bia), nota(ana))
+        gravadas = [dict(v, id=str(i), criada_em="2026-12-28T12:00:00+00:00") for i, v in enumerate(ana["novas"])]
+        s2 = ServidorFalso([self.pessoa("ana"), self.pessoa("caio")], {"ana": gravadas})
+        self.rodar(s2)
+        self.assertEqual(s2.gravado["ana"]["novas"], [])
+        self.assertTrue(s2.gravado["caio"]["novas"])
+
+    def test_le_todas_as_paginas_de_vagas(self):
+        s = ServidorFalso([], {"ana": [{"n": i} for i in range(1100)]})
+        self.assertEqual(len(s.para({"pessoa": "ana"}).vagas()), 1100)
+
+    def test_outra_area_usa_os_proprios_nomes_e_buscas(self):
+        contador = self.pessoa("ana", cargo="Contabilidade", termos=["Contador", "Analista contábil"])
+        s = ServidorFalso([contador, self.pessoa("bia")])
+        self.rodar(s)
+        self.assertEqual([v["titulo"] for v in s.gravado["ana"]["novas"]], ["Contador Pleno"])
+        self.assertNotIn("Contador Pleno", [v["titulo"] for v in s.gravado["bia"]["novas"]])
+        self.assertTrue(any("q=Contador" in u for u in self.pedidos) and any("q=QA&" in u for u in self.pedidos))
+
+    def test_sem_ninguem_nao_consulta_site_nenhum(self):
+        self.assertEqual(self.rodar(ServidorFalso([])), (0, 0))
+        self.assertEqual(self.pedidos, [])
+
+    def test_servidor_sem_login_avisa_o_que_falta(self):
+        with self.assertRaises(SystemExit) as erro:
+            rodar_no_servidor({"ROBO_URL": "https://x", "ROBO_SENHA": "segredo"})
+        self.assertIn("ROBO_EMAIL", str(erro.exception))
+        self.assertNotIn("segredo", str(erro.exception))
 
 
 class Cadastro(unittest.TestCase):

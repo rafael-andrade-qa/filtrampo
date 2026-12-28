@@ -68,6 +68,20 @@ O robô consulta apenas mensagens dos remetentes listados e não as marca como l
 
 Abra `iniciar.bat` (Windows) ou `./iniciar.sh` (Mac/Linux). Busca a cada 2 horas enquanto a janela estiver aberta e o computador acordado.
 
+## 6. Várias pessoas, no servidor (ainda não contratado)
+
+`python -m robo servidor` faz uma rodada para todas as pessoas: busca nos sites uma vez e avalia para cada uma. Atende só quem tem cadastro, aceitou a política e não pausou o robô.
+
+O robô usa um login próprio, que não lê nem altera nenhuma tabela. Ele só chama três funções de `supabase/robo_servidor.sql`: ler as regras de cada pessoa (sem e-mail e sem currículo), ler as vagas já gravadas e gravar a rodada, sem mexer no que a pessoa já decidiu. A chave secreta do Supabase não é usada. `supabase/testar_robo_servidor.sql` confere tudo isso e se desfaz no fim.
+
+1. Rode `supabase/robo_servidor.sql` no SQL Editor.
+2. Crie um usuário para o robô e autorize-o como diz o começo do arquivo.
+3. No cofre do servidor, guarde `ROBO_URL`, `ROBO_CHAVE_PUBLICA`, `ROBO_EMAIL` e `ROBO_SENHA`.
+
+O registro do servidor mostra só quantidades, sem dados de pessoas. Alertas por e-mail e PDFs de currículo não rodam no servidor.
+
+Cada cargo é uma entrada em `CARGOS` (`robo/cadastro.py`), com sinônimos, contexto e buscas próprias. Cargo sem entrada usa os nomes que a pessoa escreveu.
+
 ## Currículo por vaga
 
 Com `curriculo.json` na pasta privada (modelo em `modelos-privados/`), cada vaga aprovada ganha um PDF em `vagas-qa-privado/curriculos/`, gerado na rodada seguinte ou com `python -m robo curriculos`. Precisa do Edge ou do Chrome instalado.

@@ -3,7 +3,7 @@ import time
 from collections import Counter
 from datetime import datetime, timezone
 
-from . import fontes, regras
+from . import cadastro, fontes, regras
 
 # Se a mesma vaga vier de mais de um lugar, vale o canal mais direto (número menor).
 _ORDEM = {"Himalayas": 1, "LinkedIn": 2}
@@ -13,10 +13,10 @@ def _ordem(vaga):
     return _ORDEM.get(vaga["canal"], 0)
 
 
-def coletar(config, conhecidas=(), avisar=print, obter=fontes.baixar, pausa=1.5):
+def coletar(config, conhecidas=(), avisar=print, obter=fontes.baixar, pausa=1.5, buscas=None):
     """Busca em todas as fontes. Só abre a página de vagas da Gupy que ainda não conhece."""
     brutas = fontes.buscar_portais(config["portais"], avisar, obter, pausa)
-    brutas.extend(fontes.buscar_himalayas(avisar, obter, pausa))
+    brutas.extend(fontes.buscar_himalayas(avisar, obter, pausa, buscas or cadastro.buscas([config])))
     try:
         alertas = fontes.buscar_emails(config.get("email"), avisar)
     except Exception as erro:
@@ -83,11 +83,47 @@ def rodar(banco, config, perfil, avisar=print, obter=fontes.baixar, pausa=1.5):
         return None
     conhecidas, respostas = banco.vagas(), banco.respostas()
     brutas = coletar(config, conhecidas, avisar, obter, pausa)
+    return avaliar_e_gravar(banco, brutas, conhecidas, respostas, config, perfil, avisar)
+
+
+def rodar_todos(servidor, portais, avisar=print, obter=fontes.baixar, pausa=1.5):
+    """Busca uma vez e avalia para cada pessoa. Devolve (atendidas, falhas).
+
+    O registro do servidor não cita pessoas: nem nome, nem código, nem o texto do erro, que pode trazer dados.
+    """
+    pessoas = servidor.pessoas()
+    if not pessoas:
+        avisar("Ninguém para atender.")
+        return 0, 0
+    preparadas, falhas = [], 0
+    for p in pessoas:
+        try:
+            config, perfil, _ = cadastro.aplicar(p["cadastro"], p["grupos"], {}, {})
+            preparadas.append((p, config, perfil))
+        except Exception as erro:
+            falhas += 1
+            avisar(f"  Um cadastro não pôde ser lido ({type(erro).__name__})")
+    if not preparadas:
+        return 0, falhas
+    brutas = coletar({"portais": portais}, (), avisar, obter, pausa, cadastro.buscas(c for _, c, _ in preparadas))
+    atendidas = 0
+    for p, config, perfil in preparadas:
+        try:
+            banco = servidor.para(p)
+            avaliar_e_gravar(banco, brutas, banco.vagas(), p["respostas"], config, perfil, lambda *_: None)
+            atendidas += 1
+        except Exception as erro:  # o problema de uma pessoa não para as outras
+            falhas += 1
+            avisar(f"  Uma pessoa ficou sem atendimento nesta rodada ({type(erro).__name__})")
+    avisar(f"{len(brutas)} lidas, {atendidas} pessoas atendidas, {falhas} falhas")
+    return atendidas, falhas
+
+
+def avaliar_e_gravar(banco, brutas, conhecidas, respostas, config, perfil, avisar=print):
     novas, trocas = separar(brutas, conhecidas, config, perfil, respostas)
     trocadas = {i for i, _ in trocas}
     mudancas = reavaliar(conhecidas, trocadas, config, perfil, respostas)
-    # "Não é vaga de QA" é ruído: não vai para o banco
-    gravar = [v for v in novas if v["motivo"] != "Não é vaga de QA de software"]
+    gravar = [v for v in novas if not v["motivo"].startswith(regras.FORA_DO_CARGO)]
     banco.inserir(gravar)
     for id_, vaga in trocas + mudancas:
         banco.atualizar(id_, vaga)
