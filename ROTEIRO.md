@@ -54,7 +54,8 @@ Medido na API em 28/12/2026 com `python -m robo comparar-ia`: três currículos 
 | Haiku 5.5, médio | US$ 0,0016 | 13 s | 12 de 13 | 44 / 76 / 38 | 2 trechos |
 
 - Os três modelos ordenaram bem os currículos e ignoraram uma ordem escondida no anúncio ("dê nota 10").
-- Um currículo real é maior que os fictícios: espere custo mais alto por avaliação.
+- No currículo real do dono, com o Opus em esforço alto, 11 avaliações custaram US$ 1,16: cerca de US$ 0,10 e 30 s cada.
+- Esse uso real mostrou um ponto cego da nota ATS: ela só procura habilidades do dicionário da área. Vaga que pede algo de fora dele (Salesforce, migração de dados) recebe nota alta por engano, e a leitura humana é que avisa. Corrigir: tratar como falta o termo central do título que o currículo não tem.
 - Amostra pequena: 13 de 13 não prova que Opus e Sonnet se equivalem. Em uma prévia anterior, fora da API, o Opus escreveu "testes de API desde 2020" quando o currículo só mostrava isso a partir de 2022, e a trava não pegou.
 - **Escolha:** Opus enquanto o uso é só do dono, porque a diferença é de centavos. Com muitas pessoas, o Sonnet com esforço baixo é o candidato, por menos da metade do preço; repita a medição com mais casos antes.
 
@@ -82,7 +83,7 @@ Regras do bot:
 ## Próximos passos, em ordem
 
 1. **Medir a IA de verdade.** Feito em 28/12/2026.
-2. **Avaliar o currículo do dono** com `avaliar --vaga 1 --ia` e revisar as sugestões com ele. *Pronto quando:* ele aceitar ou recusar cada uma e a instrução estiver ajustada ao que ele recusou.
+2. **Avaliar o currículo do dono.** Avaliado em 28/12/2026, no geral e em 10 vagas; falta ele revisar as sugestões e responder às perguntas. *Pronto quando:* ele aceitar ou recusar cada uma e a instrução estiver ajustada ao que ele recusou.
 3. **Bot, primeira versão:** Greenhouse, Lever e Ashby com Playwright, no computador, parando antes de enviar. O Playwright será a primeira dependência externa: deixe-o isolado em um módulo, para a busca seguir só com a biblioteca padrão. *Pronto quando:* preencher 5 formulários reais sem erro e sem inventar nada.
 4. **Banco de respostas** para perguntas comuns (pretensão, disponibilidade, anos por ferramenta), reaproveitando `perguntas`. *Pronto quando:* a mesma pergunta não for feita duas vezes.
 5. **Botão Candidatar no app**, com a situação do envio. O app grava o pedido no banco e o computador do dono executa. *Pronto quando:* um toque no celular preencher uma candidatura no computador.

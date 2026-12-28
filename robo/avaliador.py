@@ -146,7 +146,9 @@ def novidades(sugestao, c, onde=""):
     tem, novo = normalizar(original), normalizar(sugestao)
     palavras = {v for p in tem.split() for v in (p, p + "s", p.removesuffix("s"))}  # "API" e "APIs" são a mesma coisa
     achadas = [n for n in re.findall(r"\d+(?:[.,]\d+)*", sugestao) if n not in re.findall(r"\d+(?:[.,]\d+)*", original)]
-    achadas += [nome for nome, p in _DICIONARIO.items() if p.search(novo) and not p.search(tem)]
+    # "Testes de estresse" não é novidade para quem escreveu "Teste de Estresse": vale se todas as palavras já estão lá.
+    nova = lambda p, texto, base, ditas: any(not set(m[0].split()) <= ditas for m in p.finditer(texto)) and not p.search(base)
+    achadas += [nome for nome, p in _DICIONARIO.items() if nova(p, novo, tem, palavras)]
     empresas = [normalizar(e["empresa"]) for e in c.get("experiencias") or []]
     nos_cargos = normalizar(" ".join(t for o, t in trechos(c) if o.startswith("experiencias")))
     for frase in re.split(r"(?<=[.!?:;])\s+|\n", sugestao):

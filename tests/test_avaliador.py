@@ -85,6 +85,14 @@ class Humana(unittest.TestCase):
         self.assertIn("40", avaliador.novidades("Rodei 40 cenários", self.C, "experiencias.1.texto.0"))
         self.assertEqual(avaliador.novidades("Rodei 40 cenários", self.C, "experiencias.0.itens.0"), [])
 
+    def test_plural_e_ordem_das_palavras_nao_sao_novidade(self):
+        c = copy.deepcopy(self.C)
+        c["experiencias"][1]["itens"] = ["Teste de Estresse", "Técnicas como teste de automação"]
+        onde = "experiencias.1.texto.0"
+        self.assertEqual(avaliador.novidades("Atuei com automação de testes e testes de estresse.", c, onde), [])
+        self.assertIn("Performance", avaliador.novidades("Atuei com testes de carga.", c, onde))
+        self.assertIn("Cypress", avaliador.novidades("Automação de testes com Cypress.", c, onde))
+
     def test_nota_e_calculada_aqui_e_fica_na_escala(self):
         self.assertEqual(avaliador.conferir(resposta(nota=7), self.C)["nota"], 70)
         self.assertEqual(avaliador.conferir(resposta(nota=99), self.C)["nota"], 100)
