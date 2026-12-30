@@ -18,11 +18,11 @@ Requer Python 3.11+. Deixe as duas pastas lado a lado:
 
 ```
 alguma-pasta/
-  vagas-qa/            este repositório
+  filtrampo/           este repositório
   vagas-qa-privado/    config.json e perfil.json (modelos em modelos-privados/)
 ```
 
-Dentro de `vagas-qa` (no Mac e no Linux, use `python3`):
+Dentro de `filtrampo` (no Mac e no Linux, use `python3`):
 
 ```
 python -m unittest
@@ -50,7 +50,7 @@ A escolha de vagas afirmativas pode revelar um dado sensível. Ela fica em uma t
 
 ## 3. App (GitHub Pages)
 
-1. Crie um repositório público e envie **só** a pasta `vagas-qa`, com `git push`. O envio pelo site do GitHub ignora o `.gitignore`.
+1. Crie um repositório público e envie **só** a pasta `filtrampo`, com `git push`. O envio pelo site do GitHub ignora o `.gitignore`.
 2. Em **Settings > Pages**, escolha *Deploy from a branch*, branch `main`, pasta `/docs`.
 3. Abra o endereço no celular e use "Adicionar à tela inicial".
 
