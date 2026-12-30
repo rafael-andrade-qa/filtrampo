@@ -1,4 +1,4 @@
-"""O preenchimento híbrido: quem dirige, o pacote do Muse e as travas das respostas dele. Sem rede."""
+"""O preenchimento híbrido: quem dirige, o pacote do Muse, o que conferir nas respostas dele e o que ele aprende. Sem rede."""
 import contextlib
 import io
 import json
@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from robo import candidatura as c, muse
-from robo.__main__ import candidatar, conferir_muse
+from robo.__main__ import candidatar, registrar_muse
 from robo.banco import Banco
 
 CURRICULO = {"nome": "Pessoa Exemplo da Silva", "titulo": "Analista de QA Pleno",
@@ -59,85 +59,70 @@ class Pacote(unittest.TestCase):
         self.assertNotIn("senha", pacote["dados"])
         self.assertIn({"id": "experiencias.0.itens.0", "texto": "Automação de testes com Cypress"}, pacote["fatos"])
         self.assertTrue(any("não enviar" in limite for limite in pacote["limites"]))
+        self.assertTrue(any("não inventar" in limite for limite in pacote["limites"]))
+        self.assertNotIn("pretensao", pacote["dados"])
+        com_valores = muse.montar_pacote(VAGA, CURRICULO, {"pretensao_pj": "9000", "pretensao_clt": "7000"}, {}, ["regra"], [{"pergunta": "p", "resposta": "r"}])
+        self.assertEqual((com_valores["dados"]["pretensao"], com_valores["orientacoes"], len(com_valores["exemplos"])), ("7000", ["regra"], 1))
 
 
-class Travas(unittest.TestCase):
-    DADOS = {"telefone": "+55 81 90000-0000", "ingles": "Intermediário", "pretensao_pj": "9000", "contrato": "pj", "cidade": "Recife, PE"}
+class Revisao(unittest.TestCase):
+    """O que a pessoa informou é um guia: nada é recusado, só apontado."""
+    DADOS = {"telefone": "+55 81 90000-0000", "ingles": "Intermediário", "pretensao_pj": "9000", "pretensao_clt": "7000", "cidade": "Recife, PE", "origem": "Himalayas"}
 
-    def conferir(self, campos, respostas, dados=DADOS, prontas=None):
-        return muse.conferir_respostas(campos, respostas, CURRICULO, dados, prontas)
+    def conferir(self, campos, respostas, dados=DADOS, prontas=None, ditas=()):
+        return muse.conferir_respostas(campos, respostas, CURRICULO, dados, prontas, ditas)
 
-    def aceita(self, campo_, valor, *fontes, prontas=None, dados=DADOS):
-        return bool(self.conferir([campo_], [{"n": campo_["n"], "valor": valor, "fontes": list(fontes)}], dados, prontas)[0])
+    def achado(self, campo_, valor, *fontes, **resto):
+        """"" quando está tudo certo, "corrigir" ou "revisar"."""
+        feitas, corrigir, revisar, _ = self.conferir([campo_], [{"n": 1, "valor": valor, "fontes": list(fontes)}], **resto)
+        self.assertLessEqual(len(corrigir) + len(revisar), 1)
+        self.assertTrue(feitas or corrigir)
+        return "corrigir" if corrigir else "revisar" if revisar else ""
 
-    def test_o_que_a_pessoa_informou_manda(self):
-        for rotulo, certo, errado in (("Telefone", "(81) 90000-0000", "(81) 91111-1111"), ("Pretensão salarial", "R$ 9.000,00", "R$ 12.000"),
-                                      ("Cidade", "Recife, PE", "Olinda, PE")):
+    def test_piloto_de_verdade_nao_trava(self):
+        """As três perguntas em que as travas antigas pararam a primeira candidatura."""
+        self.assertEqual(self.achado(campo(1, "Pretensão salarial"), "7000", "dados.pretensao_clt"), "")
+        self.assertEqual(self.achado(campo(1, "Onde você encontrou essa vaga? (Opcional)", "lista", ["LinkedIn", "Outro"]), "Outro"), "")
+        self.assertEqual(self.achado(campo(1, "Você trabalha na empresa Exemplo?", "escolha", ["Sim", "Não"], valor="Não"), "Não"), "revisar")
+
+    def test_contradizer_a_pessoa_e_para_corrigir(self):
+        for rotulo, certo, errado in (("Telefone", "(81) 90000-0000", "(81) 91111-1111"), ("Pretensão salarial PJ", "R$ 9.000,00", "R$ 12.000"),
+                                      ("Cidade", "Recife", "Olinda, PE")):
             with self.subTest(rotulo):
-                self.assertTrue(self.aceita(campo(1, rotulo), certo))
-                self.assertFalse(self.aceita(campo(1, rotulo), errado, "titulo"))
-        self.assertFalse(self.aceita(campo(1, "Telefone"), "(81) 90000-0000", "titulo", dados={}))
+                self.assertEqual(self.achado(campo(1, rotulo), certo), "")
+                self.assertEqual(self.achado(campo(1, rotulo), errado, "titulo"), "corrigir")
+        self.assertEqual(self.achado(campo(1, "Telefone"), "(81) 90000-0000", dados={}), "revisar")
+        self.assertEqual(self.achado(campo(1, "Telefone"), "(81) 91111-1111", ditas=["(81) 91111-1111"]), "", "o que ela disse agora vale mais")
         niveis = campo(1, "English level", "lista", ["Basic", "Intermediate", "Advanced"])
-        self.assertTrue(self.aceita(niveis, "Intermediate"))
-        self.assertFalse(self.aceita(niveis, "Advanced", "competencias.1"))
-        self.assertFalse(self.aceita(niveis, "Intermediate", "competencias.1", dados={}))
+        self.assertEqual((self.achado(niveis, "Intermediate"), self.achado(niveis, "Advanced")), ("", "corrigir"))
+        frase = {"por que qa": "Gosto de achar falhas antes do cliente."}
+        self.assertEqual(self.achado(campo(1, "Por que QA?", "longo"), "Acho falhas antes do cliente ver.", prontas=frase), "revisar")
 
-    def test_sim_so_com_prova_e_nao_e_da_pessoa(self):
+    def test_experiencia_inventada_e_para_corrigir(self):
         cypress, java = campo(1, "Você já trabalhou com Cypress?"), campo(1, "Você já trabalhou com Java?", "escolha", ["Sim", "Não"])
-        self.assertTrue(self.aceita(cypress, "Sim", "experiencias.0.itens.0"))
-        self.assertFalse(self.aceita(cypress, "Sim", "titulo"))
-        self.assertFalse(self.aceita(java, "Sim", "experiencias.0.itens.0"))
-        self.assertFalse(self.aceita(java, "Não", "experiencias.0.itens.0"))
-        self.assertFalse(self.aceita(campo(1, "Tem disponibilidade para viajar?"), "Sim", "titulo"))
-        self.assertTrue(self.aceita(campo(1, "Está com o CNPJ aberto?"), "Sim", "respostas_prontas.tem cnpj", prontas={"tem cnpj": "Sim"}))
-        self.assertFalse(self.aceita(campo(1, "Está com o CNPJ aberto?"), "Sim", "respostas_prontas.tem cnpj", prontas={"tem cnpj": "Não"}))
+        self.assertEqual(self.achado(cypress, "Sim", "experiencias.0.itens.0"), "")
+        self.assertEqual((self.achado(java, "Sim", "titulo"), self.achado(java, "Não")), ("corrigir", "revisar"))
+        self.assertEqual(self.achado(java, "Sim", dados=dict(self.DADOS, anos={"java": "2"})), "revisar")
+        projeto = campo(1, "Conte sobre um projeto", "longo")
+        self.assertEqual(self.achado(projeto, "Automatizo testes com Cypress.", "titulo"), "")
+        self.assertEqual(self.achado(projeto, "Automatizo testes com Playwright desde 2019.", "titulo"), "corrigir")
 
-    def test_anos_e_salario_nao_sao_deduzidos(self):
-        self.assertFalse(self.aceita(campo(1, "Quantos anos de experiência com testes?", "numero"), "4", "experiencias.0.itens.0"))
-        self.assertFalse(self.aceita(campo(1, "Nível de senioridade", "lista", ["De 5 a 8 anos"]), "De 5 a 8 anos", "titulo"))
-        self.assertFalse(self.aceita(campo(1, "Último salário recebido"), "9000", "dados.pretensao_pj"))
+    def test_o_que_e_da_pessoa_nem_fica_guardado(self):
+        campos = [campo(1, "CPF"), campo(2, "Li e concordo", "aceite", ["Li e concordo"])]
+        feitas, corrigir, _, faltam = self.conferir(campos, [{"n": n, "valor": "qualquer"} for n in (1, 2)])
+        self.assertEqual((feitas, len(corrigir), len(faltam)), ([], 2, 2))
 
-    def test_resposta_com_fonte_e_opcao_exata_passa(self):
-        campos = [campo(1, "Qual sua vivência com automação?", "longo"),
-                  campo(2, "English level", "lista", ["Basic", "Intermediate", "Advanced"])]
-        aceitas, recusadas, faltam = self.conferir(campos, [
-            {"n": 1, "valor": "Automatizo testes com Cypress.", "fontes": ["experiencias.0.itens.0"]},
-            {"n": 2, "valor": "Intermediate", "fontes": ["dados.ingles"]}])
-        self.assertEqual([a["n"] for a in aceitas], [1, 2])
-        self.assertEqual([a["origem"] for a in aceitas], [muse.MUSE, muse.MUSE])
-        self.assertEqual((recusadas, faltam), ([], []))
-
-    def test_sem_fonte_opcao_inventada_e_fato_novo_sao_recusados(self):
-        campos = [campo(1, "Qual sua vivência com automação?", "longo"),
-                  campo(2, "English level", "lista", ["Basic", "Advanced"]),
-                  campo(3, "Conte sobre um projeto", "longo")]
-        aceitas, recusadas, faltam = self.conferir(campos, [
-            {"n": 1, "valor": "Automatizo testes com Cypress.", "fontes": []},
-            {"n": 2, "valor": "Intermediate", "fontes": ["competencias.1"]},
-            {"n": 3, "valor": "Automatizo testes com Playwright desde 2019.", "fontes": ["experiencias.0.itens.0"]}])
-        self.assertEqual(aceitas, [])
-        self.assertEqual(len(recusadas), 3)
-        self.assertEqual([f["n"] for f in faltam], [1, 2, 3])
-
-    def test_campo_da_pessoa_sensivel_e_ja_preenchido_nao_sao_tocados(self):
-        campos = [campo(1, "CPF"), campo(2, "Li e concordo", "aceite", ["Li e concordo"]),
-                  campo(3, "Currículo", "arquivo"), campo(4, "Nome completo", valor="Pessoa Exemplo")]
-        aceitas, recusadas, _ = self.conferir(campos, [
-            {"n": n, "valor": "qualquer", "fontes": ["titulo"]} for n in (1, 2, 3, 4)])
-        self.assertEqual(aceitas, [])
-        self.assertEqual(len(recusadas), 4)
-
-    def test_campo_que_nao_existe_e_recusado(self):
-        aceitas, recusadas, _ = self.conferir([], [{"n": 9, "valor": "x", "fontes": ["titulo"]}])
-        self.assertEqual((aceitas, len(recusadas)), ([], 1))
+    def test_curriculo_anexado_e_campo_inexistente(self):
+        self.assertEqual(self.achado(campo(1, "Currículo", "arquivo"), "curriculo.pdf"), "")
+        self.assertEqual(self.conferir([], [{"n": 9, "valor": "x"}]), ([], [], [], []))
 
 
-class Conferencia(unittest.TestCase):
-    """O caminho por arquivos: o Muse pede, o robô confere e o app fica sabendo."""
+class Registro(unittest.TestCase):
+    """O caminho por arquivos: o Muse conta o que fez, o robô guarda, aprende e avisa o app."""
     CHAVE = "a" * 32
 
     class BancoFalso:
-        def __init__(self, vaga): self.vaga, self.ditas, self.leituras = vaga, [], 0
+        def __init__(self, vaga): self.vaga, self.ditas, self.leituras, self.perguntas, self.aprendidas = vaga, [], 0, [], {}
         def cadastro(self):
             self.leituras += 1
             return {"curriculo": dict(CURRICULO, ferramentas=[]), "habilidades": [], "bloqueio": [{"nome": "Acme", "contem": ["acme"]}]}, []
@@ -145,6 +130,8 @@ class Conferencia(unittest.TestCase):
         def respostas(self): return {}
         def respostas_prontas(self): return {"dado:telefone": "+55 81 90000-0000"}
         def situar_candidatura(self, id_, **campos): self.ditas.append((campos["situacao"], campos["faltam"], campos["recado"]))
+        def perguntar_no_app(self, linhas): self.perguntas += [l["chave"] for l in linhas]
+        def guardar_aprendidas(self, respostas): self.aprendidas.update(respostas)
 
     def setUp(self):
         pasta = tempfile.TemporaryDirectory()
@@ -152,51 +139,72 @@ class Conferencia(unittest.TestCase):
         self.privado = Path(pasta.name)
         (self.privado / "muse.json").write_text('{"ativo": true}', encoding="utf-8")
         self.banco = self.BancoFalso(dict(VAGA, id="v1", chave=self.CHAVE, status="aprovada", descricao="Testes"))
-        self.trocas = muse.como_conferir(self.privado / "candidaturas", self.banco.vaga)
+        self.trocas = muse.como_registrar(self.privado / "candidaturas", self.banco.vaga)
         self.pedido = Path(self.trocas["grave_em"])
         self.pedido.parent.mkdir(parents=True)
 
     def pedir(self, texto=None, **mudar):
         corpo = {"endereco": "https://carreiras.example.com/vaga/1",
-                 "campos": [campo(1, "Telefone"), campo(2, "Conte sobre um projeto", "longo"), campo(3, "Li e concordo", "aceite", ["Li e concordo"])],
-                 "respostas": [{"n": 1, "valor": "+55 81 90000-0000", "fontes": ["dados.telefone"]},
-                               {"n": 2, "valor": "Lidero testes com Playwright desde 2015.", "fontes": ["titulo"]}], **mudar}
+                 "campos": [campo(1, "Telefone"), campo(2, "Conte sobre um projeto", "longo"), campo(3, "Li e concordo", "aceite", ["Li e concordo"]), campo(4, "Você possui CNPJ ativo?")],
+                 "respostas": [{"n": 1, "valor": "+55 81 90000-0000"}, {"n": 2, "valor": "Lidero testes com Playwright desde 2015.", "fontes": ["titulo"]}], **mudar}
         self.pedido.write_text(texto if texto is not None else json.dumps(corpo), encoding="utf-8")
         self.conferir()
         resultado = Path(self.trocas["leia_em"])
         return json.loads(resultado.read_text(encoding="utf-8")) if resultado.exists() else None
 
     def conferir(self):
-        conferir_muse(self.banco, {}, {}, None, self.privado, lambda *_: None)
+        registrar_muse(self.banco, {}, {}, None, self.privado, lambda *_: None)
 
-    def test_so_volta_como_aceito_o_que_passa(self):
+    def test_guarda_tudo_e_aponta_o_que_olhar(self):
         r = self.pedir()
-        self.assertEqual(([a["n"] for a in r["aceitas"]], [x["n"] for x in r["recusadas"]], [f["n"] for f in r["faltam"]]), ([1], [2], [2, 3]))
+        self.assertEqual(([x["n"] for x in r["corrigir"]], r["revisar"], [f["n"] for f in r["faltam"]]), ([2], [], [3, 4]))
         self.assertFalse(self.pedido.exists())
-        self.assertEqual(self.banco.ditas[0][:2], ("muse", 1))  # o aceite não conta: é sempre da pessoa
+        situacao, faltam, recado = self.banco.ditas[0]
+        self.assertEqual((situacao, faltam), ("muse", 1))  # o aceite não conta: é sempre da pessoa
+        self.assertIn("Conte sobre um projeto", recado)
         registro = c.registros(self.privado / "candidaturas")[0]
-        self.assertEqual(registro["respostas"], [{"pergunta": "Telefone", "resposta": "+55 81 90000-0000", "origem": "muse"}])
+        self.assertEqual(registro["respostas"][0], {"pergunta": "Telefone", "resposta": "+55 81 90000-0000", "origem": "muse"})
+        self.assertIn("revisar", registro["respostas"][1])
         self.assertIsNone(registro["enviada_em"])
+        self.assertEqual(self.banco.perguntas, ["voce possui cnpj ativo"])  # fica no app para ela responder uma vez
 
-    def test_segunda_pagina_soma_no_registro(self):
+    def test_corrigir_troca_a_resposta_e_outra_pagina_soma(self):
         self.pedir()
+        self.assertEqual(self.pedir(respostas=[{"n": 1, "valor": "+55 81 90000-0000"}, {"n": 2, "valor": "Automatizo testes com Cypress.", "fontes": ["titulo"]}])["corrigir"], [])
         self.pedir(campos=[campo(1, "Cargo atual")], respostas=[{"n": 1, "valor": "Analista de QA", "fontes": ["titulo"]}])
-        self.assertEqual([r["pergunta"] for r in c.registros(self.privado / "candidaturas")[0]["respostas"]], ["Telefone", "Cargo atual"])
+        respostas = c.registros(self.privado / "candidaturas")[0]["respostas"]
+        self.assertEqual([r["pergunta"] for r in respostas], ["Telefone", "Conte sobre um projeto", "Cargo atual"])
+        self.assertFalse(any("revisar" in r for r in respostas))
+
+    def test_aprende_o_que_a_pessoa_disse(self):
+        ditas = [{"pergunta": "Você possui CNPJ ativo?", "resposta": "Sim"}, {"pergunta": "Qual seu CPF?", "resposta": "000"},
+                 {"pergunta": "Por que quer trabalhar aqui?", "resposta": "Gosto do produto"}]
+        for _ in range(2):
+            r = self.pedir(respostas=[{"n": 4, "valor": "Sim"}], aprendidas=ditas, orientacoes=["Sem contrato, use a menor pretensão", "Meu CPF é 000", 5])
+        self.assertEqual((r["corrigir"], r["revisar"]), ([], []))
+        self.assertEqual(self.banco.aprendidas, {"voce possui cnpj ativo": "Sim"})
+        self.assertEqual(muse.ler_aprendizado(self.privado)["orientacoes"], ["Sem contrato, use a menor pretensão"])
+
+    def test_exemplos_so_de_candidatura_enviada(self):
+        self.pedir(campos=[campo(1, "Qual sua vivência com automação?"), campo(2, "Por que nossa empresa?"), campo(3, "Prefere manhã ou tarde?")],
+                   respostas=[{"n": 1, "valor": "Uso Cypress.", "fontes": ["titulo"]}, {"n": 2, "valor": "Gosto.", "fontes": ["titulo"]}, {"n": 3, "valor": "Tarde"}])
+        feitas = c.registros(self.privado / "candidaturas")
+        self.assertEqual(muse.exemplos_de_enviadas(feitas, [self.banco.vaga]), [])
+        self.assertEqual(muse.exemplos_de_enviadas(feitas + [{"vaga": {}}], [dict(self.banco.vaga, status="enviada")]),
+                         [{"pergunta": "Qual sua vivência com automação?", "resposta": "Uso Cypress."}])
 
     def test_empresa_bloqueada_e_vaga_que_saiu_param_tudo(self):
         r = self.pedir(endereco="https://carreiras.acme.com/vaga/1")
-        self.assertIn("bloqueada", r["erro"])
-        self.assertEqual((r["aceitas"], self.banco.ditas[0][0]), ([], "parou"))
+        self.assertIn("bloqueada", r["pare"])
+        self.assertEqual((self.banco.ditas[0][0], c.registros(self.privado / "candidaturas")), ("parou", []))
         self.banco.vaga["status"] = "pulada"
-        self.assertIn("não preencha", self.pedir()["erro"])
+        self.assertIn("Para enviar", self.pedir()["pare"])
 
     def test_arquivo_ruim_vira_erro_e_nao_trava(self):
         for mudar in ({"campos": []}, {"campos": [{"n": 1}]}, {"campos": [campo(1, "A b"), campo(1, "C d")]}, {"respostas": "x"}, {"respostas": [{"n": [1]}]},
-                      {"respostas": [{"n": 1, "valor": "x", "fontes": 5}]}, {"endereco": "http://x.com"}, {"campos": [campo(1, "Nome", "senha")]}):
+                      {"respostas": [{"n": 1, "valor": "x", "fontes": 5}]}, {"endereco": "http://x.com"}, {"campos": [campo(1, "Nome", "senha")]}, {"aprendidas": 5}):
             with self.subTest(mudar):
-                r = self.pedir(**mudar)
-                self.assertTrue(r["erro"])
-                self.assertEqual(r["aceitas"], [])
+                self.assertTrue(self.pedir(**mudar)["erro"])
                 self.assertFalse(self.pedido.exists())
 
     def test_espera_o_arquivo_terminar_de_ser_gravado(self):
@@ -212,7 +220,7 @@ class Conferencia(unittest.TestCase):
         self.assertIsNone(self.pedir())
         self.assertEqual(self.banco.leituras, 0)
 
-    def test_o_pacote_ensina_a_pedir_a_conferencia_e_limpa_a_antiga(self):
+    def test_o_pacote_ensina_a_registrar_e_limpa_o_antigo(self):
         self.pedir()
         original, perfil, ditas = dict(CURRICULO, ferramentas=[]), {"habilidades": []}, []
         from robo import curriculo
@@ -222,7 +230,7 @@ class Conferencia(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             candidatar(self.banco, original, perfil, {"bloqueio": []}, self.banco.vaga, self.privado, lambda s, *a, **k: ditas.append(s))
         pacote = json.loads(next((self.privado / "candidaturas").glob("*-pacote.json")).read_text(encoding="utf-8"))
-        self.assertEqual((ditas, pacote["conferencia"]["grave_em"]), (["muse"], str(self.pedido)))
+        self.assertEqual((ditas, pacote["registro"]["grave_em"]), (["muse"], str(self.pedido)))
         self.assertFalse(Path(self.trocas["leia_em"]).exists())
 
     def test_reiniciar_a_busca_mantem_o_pedido_do_muse(self):
@@ -270,7 +278,7 @@ class LigacaoComOApp(unittest.TestCase):
 
     def test_aprendizado_e_roteiro_conhecido(self):
         with tempfile.TemporaryDirectory() as pasta:
-            self.assertEqual(muse.ler_aprendizado(pasta), {"equivalencias": {}, "roteiros": []})
+            self.assertEqual(muse.ler_aprendizado(pasta), {"equivalencias": {}, "roteiros": [], "orientacoes": []})
             Path(pasta, "aprendizado.json").write_text(json.dumps(
                 {"equivalencias": {"voce possui cnpj ativo": "tem cnpj"},
                  "roteiros": [{"site": "carreiras.empresa-exemplo.com", "campos": []}]}), encoding="utf-8")

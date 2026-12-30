@@ -143,16 +143,21 @@ def respostas_prontas(respostas):
     return {c: r.strip() for c, r in (respostas or {}).items() if not c.startswith(DADO) and (r or "").strip()}
 
 
+def menor_pretensao(dados):
+    """Sem saber se é PJ ou CLT, vale o menor valor que a pessoa informou: a ideia é chegar a mais entrevistas."""
+    valores = [v for v in (dados.get("pretensao_pj"), dados.get("pretensao_clt")) if (v or "").isdigit()]
+    return min(valores, key=int, default=None)
+
+
 def dado_pedido(pergunta, dados):
     """(dado, valor) que a pergunta pede, ou (None, None)."""
     for dado, padrao in _CAMPOS.items():
         if padrao.fullmatch(pergunta):
             return dado, dados.get(dado)
     pretensao = _PRETENSAO.fullmatch(pergunta)
-    if pretensao:  # PJ e CLT têm valores diferentes: sem saber qual é, fica para a pessoa
+    if pretensao:
         contrato = pretensao["contrato"] or dados.get("contrato")
-        dado = f"pretensao_{contrato}" if contrato else "pretensao"
-        return dado, dados.get(dado)
+        return (f"pretensao_{contrato}", dados.get(f"pretensao_{contrato}")) if contrato else ("pretensao", menor_pretensao(dados))
     anos = _ANOS.fullmatch(pergunta)
     habilidade = anos and (anos["o_que"] or anos["o_que_en"])
     if habilidade in dados.get("anos", {}):
@@ -200,7 +205,7 @@ _TAMBEM_NOS_EUA = ("al", "ma", "ms", "mt", "pa", "sc")  # "Boston, MA" não é M
 # Onde cada dado pode entrar. O que não está aqui só entra em campo de escrever.
 _TIPOS = {"cidade": ("texto", "longo", "busca", "lista"), "pais": ("texto", "longo", "busca", "lista"),
           "ingles": ("texto", "longo", "busca", "lista", "escolha"), "origem": ("texto", "longo", "busca", "lista", "escolha"),
-          **dict.fromkeys(("anos", "pretensao_pj", "pretensao_clt"), ("texto", "longo", "numero"))}
+          **dict.fromkeys(("anos", "pretensao", "pretensao_pj", "pretensao_clt"), ("texto", "longo", "numero"))}
 
 
 def opcao_do_campo(dado, valor, opcoes):
@@ -418,8 +423,8 @@ def registrar(pasta, vaga, preenchidos, faltam, pdf, enviada=False, agora=None):
     arquivo.parent.mkdir(parents=True, exist_ok=True)
     dados = {"vaga": vaga["titulo"], "empresa": vaga.get("empresa"), "link": vaga["link"], "chave": vaga["chave"], "curriculo": str(pdf),
              "preenchida_em": quando, "enviada_em": quando if enviada else None,
-             # origem: só aparece quando não foi o bot que respondeu
-             "respostas": [{"pergunta": c["rotulo"], "resposta": v, **({"origem": c["origem"]} if c.get("origem") else {})} for c, v in preenchidos],
+             # origem: só aparece quando não foi o bot que respondeu; revisar: o que a pessoa deve olhar
+             "respostas": [{"pergunta": c["rotulo"], "resposta": v, **{x: c[x] for x in ("origem", "revisar") if c.get(x)}} for c, v in preenchidos],
              "faltam": [{"pergunta": c["rotulo"], "obrigatoria": c["obrigatorio"], "opcoes": c["opcoes"]} for c in faltam]}
     arquivo.write_text(json.dumps(dados, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return arquivo

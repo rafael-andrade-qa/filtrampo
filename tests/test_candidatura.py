@@ -99,7 +99,8 @@ class Decisoes(unittest.TestCase):
         self.assertEqual(responder(pergunta, respostas=valores, vaga={"contrato": "CLT"}), ["R$ 7.000"])
         self.assertEqual(responder(campo("Pretensão salarial CLT"), respostas=valores, vaga={"contrato": "PJ"}), ["R$ 7.000"])
         for contrato in ("CLT/PJ", None):
-            self.assertEqual(responder(pergunta, respostas=valores, vaga={"contrato": contrato}), [None])
+            self.assertEqual(responder(pergunta, numero, respostas=valores, vaga={"contrato": contrato}), ["R$ 7.000", "7000"], "sem saber o contrato, vale o menor")
+        self.assertEqual(responder(pergunta, vaga={}), [None])
         for outra in ("What is your salary expectation?", "Pretensão salarial anual", "Pretensão salarial em dólar"):
             self.assertEqual(responder(campo(outra), respostas=valores, vaga={"contrato": "PJ"}), [None], outra)
 

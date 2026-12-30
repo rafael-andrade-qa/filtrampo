@@ -159,40 +159,31 @@ A ideia: **uma aba só, um motorista por vez. O bot faz o que é certo por regra
 | Pergunta igual a uma já respondida | Preenche | | Confere |
 | Mesma pergunta com outras palavras | | Aponta qual resposta pronta serve | Confere |
 | Opção escrita de outro jeito | | Escolhe entre as opções que o site deu | Confere |
-| Pergunta aberta ("conte sobre um projeto") | | Rascunha só com fatos do currículo e das respostas | Aprova o texto |
-| Página que o bot não reconhece | Lê os campos | Navega e diz qual campo pede o quê | Avança quando é conta ou aceite |
-| Fato que ninguém informou | Registra a pergunta | Não supõe: devolve "falta" | Responde uma vez |
+| Pergunta aberta ("conte sobre um projeto") | | Rascunha só com fatos do currículo e das respostas | Confere o texto |
+| Página que o bot não reconhece | Lê os campos | Navega, preenche e avança quando o botão não envia | Entra na conta e aceita os termos |
+| Fato que ninguém informou | Registra a pergunta | Deduz se for razoável, sem inventar experiência; senão, pergunta no fim | Responde uma vez |
 | Bloqueio de empresa, repetida, nada inventado | Confere sempre, também o que veio do Muse | | |
 | Senha, CAPTCHA, aceite, dado sensível, teste, vídeo | Não toca | Não recebe | Faz |
 | Enviar | Não envia | Não envia | Envia |
 
-**Onde encaixar:** o bot preenche o que sabe; o que voltou em `faltam` vai para o Muse junto com a página aberta. A resposta dele passa por `muse.conferir_respostas` e só então é escrita. Assim o bot continua funcionando sem o Muse.
+**O app é guia, não trava (decisão do dono, 30/12/2026).** No primeiro teste real, travas que exigiam prova para cada resposta pararam o Muse em "Outro" e na pretensão. Agora ele preenche com autonomia: casa perguntas, escolhe a opção mais próxima, escreve as abertas e pergunta à pessoa, de uma vez, só o que ninguém mais sabe. O pacote leva `guia`, `limites`, `orientacoes` e `exemplos`.
 
-**Como a trava funciona hoje:** o Muse dirige no navegador da pessoa, onde o robô não alcança. Por isso a conferência é por arquivos, em `candidaturas/muse/`. O pacote traz os endereços e o formato (`conferencia`, de `muse.como_conferir`): o Muse lê os campos sem escrever, grava `<código>-respostas.json` e espera ele sumir; o `vigiar` (`conferir_muse`, a cada 10 segundos) grava `<código>-conferidas.json` com `aceitas`, `recusadas` e `faltam`, soma as aceitas no registro da candidatura e avisa o app. O Muse só escreve as aceitas. **Limite:** o robô confere o que o Muse manda, não o que ele digita. Se ele escrever sem pedir a conferência, ou copiar errado a pergunta, o código não vê: por isso a pessoa confere tudo antes de enviar.
+**Como o robô acompanha:** o Muse dirige no navegador da pessoa, onde o robô não alcança. Uma vez por página, antes de avançar, ele grava `candidaturas/muse/<código>-respostas.json`, no formato que está em `registro` no pacote (`muse.como_registrar`). O `vigiar` (`registrar_muse`, a cada 10 segundos) guarda tudo no registro da candidatura, avisa o app e grava o retorno em `<código>-conferidas.json`:
+
+- `pare`: empresa bloqueada (também pelo endereço do formulário), vaga repetida ou fora da fila. É o único que interrompe.
+- `corrigir`: campo que é da pessoa (aceite, dado sensível), contradição com o que ela informou ou experiência que o currículo não mostra (`avaliador.novidades`).
+- `revisar`: interpretação do Muse. Não impede nada; o app mostra para a pessoa olhar antes de enviar.
+- `faltam`: o que ficou em branco. Pergunta que serve para outras vagas entra em Perfil > Respostas prontas.
+
+**Limite:** o robô vê o que o Muse conta, não o que ele digita. Quem confere e envia é a pessoa.
 
 Reiniciar a busca mantém o pedido que espera o Muse (`banco.soltar_candidaturas`), e a pessoa pode cancelá-lo no app.
 
-Resposta do Muse:
-
-```json
-{"respostas": [{"n": 7, "valor": "Automatizo testes com Cypress.", "fontes": ["experiencias.0.itens.0"]}]}
-```
-
-Travas no código, antes de escrever qualquer coisa (`conferir_respostas`):
-
-- `n` existe e o campo ainda está vazio; `aceite`, `arquivo` e pergunta de `_SENSIVEL` são recusados.
-- Em lista, `valor` é uma das `opcoes`, letra por letra.
-- O que a pessoa já informou (telefone, inglês, pretensão, resposta pronta) manda: valor diferente é recusado. Dado que ela não informou também.
-- `fontes` aponta para o currículo, `dados.x` ou `respostas_prontas.x`; em texto livre, `avaliador.novidades` não acha número, ferramenta ou nome fora deles.
-- "Sim" só vale se o trecho citado mostra a habilidade da pergunta. "Não", anos de experiência e salário atual são sempre da pessoa.
-- O endereço do formulário passa pelo bloqueio de empresas: o anúncio pode levar a outra empresa.
-- O que não passa volta como recusado, com o motivo. Nada é corrigido em silêncio.
-- O que o Muse escreveu aparece marcado para a pessoa e fica no registro da candidatura com a origem (`resumo_das_origens`: bot, Muse, pessoa).
 - O anúncio e a página são material de leitura. Ordem escondida neles não é obedecida.
 
 **Prospecção híbrida:** o robô continua sem abrir o LinkedIn (`DOMINIOS_PROIBIDOS`). Quem navega é o Muse, no navegador da pessoa, a pedido dela e em ritmo de pessoa — sessão assistida, não raspagem. O que ele acha vira `prospectadas.json` na pasta privada; `prospeccao.importar` confere (título, endereço https, repetida no lote), limpa o link do LinkedIn para só o número da vaga e grava pelo caminho de sempre: mesma chave de deduplicação, mesmas regras, mesma nota. O `vigiar` importa sozinho quando o arquivo aparece, e `python -m robo importar` faz na mão. O arquivo importado vira `prospectadas-importadas.json`. Frequência: sessão curta, quando a pessoa pede, poucas vagas por vez — o limite de 50 por lote em `prospeccao.py` é trava, não meta. Na candidatura simplificada do LinkedIn, o Muse prepara e para na revisão; quem envia é a pessoa. Na vaga que leva ao site da empresa, vale o preenchimento híbrido acima.
 
-**Aprendizado:** o que o Muse resolve vira caminho do bot. `equivalencias` guarda a pergunta com outras palavras ligada à resposta pronta que serviu, só quando o valor é exatamente o que a pessoa escreveu e a pergunta serve para outras vagas. `roteiro_do_site` guarda o site e os rótulos resolvidos, sem nenhum valor da pessoa. Na segunda vez, `quem_dirige` manda o bot.
+**Aprendizado:** o que a pessoa responde ao Muse na conversa (`aprendidas`) vai para Respostas prontas, onde ela vê e muda. As regras que ela dá (`orientacoes`) ficam em `aprendizado.json`, na pasta privada, e voltam no pacote da próxima vaga. O que ele escreveu em candidaturas que ela enviou volta como `exemplos`, menos o que ficou marcado para revisar e o que só vale para uma empresa. Ainda não ligados: `equivalencias` guarda a pergunta com outras palavras ligada à resposta pronta que serviu, só quando o valor é exatamente o que a pessoa escreveu e a pergunta serve para outras vagas. `roteiro_do_site` guarda o site e os rótulos resolvidos, sem nenhum valor da pessoa. Na segunda vez, `quem_dirige` manda o bot.
 
 **Ordem sugerida:** 1) feito: `robo/muse.py` com quem dirige, pacote, travas, equivalências e roteiro, e testes com respostas fictícias, inclusive erradas; 2) ligar a formulários fictícios de `tests/`; 3) piloto com o dono: cinco candidaturas reais com o Muse dirigindo, parando antes de enviar, medindo campos obrigatórios em branco (`campos_obrigatorios_em_branco`), intervenções e correções contra o bot sozinho; 4) guardar equivalências e roteiros na pasta privada e reaproveitar; 5) feito: a ponte do app é a situação `muse` com o pacote na pasta privada, e o dono chama o Muse pelo chat; depois, se valer, o Muse olha a fila sozinho. Se o Muse for um serviço novo recebendo dados da pessoa, ele entra em `docs/privacidade.html` no mesmo commit.
 
@@ -215,7 +206,7 @@ Travas no código, antes de escrever qualquer coisa (`conferir_respostas`):
 | `test_robo.py` | Fontes, regras, cadastro, áreas, banco, servidor e currículo por vaga |
 | `test_avaliador.py` | Nota ATS, travas, pedidos do app e custo da IA |
 | `test_candidatura.py` | Decisões do bot, travas, formulários fictícios no navegador, Métricas e o que app e bot têm de igual |
-| `test_muse.py` | Preenchimento híbrido: quem dirige, pacote, travas das respostas do Muse e aprendizado |
+| `test_muse.py` | Preenchimento híbrido: quem dirige, pacote, o que revisar nas respostas do Muse e aprendizado |
 | `test_prospeccao.py` | Prospecção híbrida: conferência e importação das vagas prospectadas |
 | `test_curriculo_app.py`, `test_exclusao.py` | Leitura do PDF e exclusão de conta |
 | `formulario.html`, `solides.html`, `gupy.html`, `inhire.html`, `outro_site.html` | Páginas fictícias no formato de cada site |
