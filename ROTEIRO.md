@@ -1,6 +1,6 @@
 # Roteiro do Filtrampo
 
-Para quem chega agora, pessoa ou IA: aonde queremos chegar, onde estamos e o que vem depois. Leia primeiro o `CLAUDE.md` (regras), depois este arquivo e então o `ARQUITETURA.md` (mapa do código e divisão entre o bot e o Muse). Instalação e comandos ficam no `README.md`; pesquisa de sites e áreas, no `AREAS.md`. Atualizado em 28/12/2026.
+Para quem chega agora, pessoa ou IA: aonde queremos chegar, onde estamos e o que vem depois. Leia primeiro o `CLAUDE.md` (regras), depois este arquivo e então o `ARQUITETURA.md` (mapa do código e divisão entre o bot e o Muse). Instalação e comandos ficam no `README.md`; pesquisa de sites e áreas, no `AREAS.md`; mudar de computador, no `OUTRO-COMPUTADOR.md`. Atualizado em 30/12/2026.
 
 ## Aonde queremos chegar
 
@@ -25,7 +25,7 @@ Para quem chega agora, pessoa ou IA: aonde queremos chegar, onde estamos e o que
 | Nota ATS, leitura humana, melhorias e perguntas | Prontas no app, em Perfil > Nota do currículo. O computador precisa estar ligado para avaliar | `docs/nota.js`, `robo/avaliador.py`, `robo/ia.py`, `supabase/avaliacoes.sql` |
 | Candidatura pelo bot | Pedida pelo botão Candidatar no app, com a situação à vista; o computador, ligado, preenche Greenhouse, Lever, Ashby, InHire e o formulário que reconhecer em outros sites, e para antes de enviar. Na Sólides e na Gupy, completa as páginas depois que a pessoa entra na conta (falta ver com uma conta real) | `docs/app.js`, `robo/candidatura.py`, `robo/navegador.py`, `supabase/candidaturas.sql` |
 | Métricas | Prontas no app, pelo ícone de gráfico em Candidaturas. `metricas.sql` já rodou no Supabase | `docs/metricas.js`, `supabase/metricas.sql` |
-| Bot e Muse juntos | Só o desenho, em `ARQUITETURA.md` | |
+| Bot e Muse juntos | Primeira parte em uso: o bot fica com Greenhouse, Lever, Ashby e InHire; nos outros sites, separa os dados e o app mostra "Esperando o Muse". Vagas achadas pelo Muse entram pelas mesmas regras. Falta o piloto com candidaturas reais | `robo/muse.py`, `robo/prospeccao.py`, `supabase/muse.sql` |
 
 ### Como as peças conversam
 

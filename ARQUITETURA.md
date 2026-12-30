@@ -136,7 +136,7 @@ Ler, decidir e escrever são passos separados. É o que permite trocar ou somar 
 
 `acompanhar` repete isso a cada página nova, só em campo vazio, nos sites com conta (Sólides, Gupy) e nos que o bot não conhece. Empresa bloqueada é conferida antes de abrir, na página do anúncio e no endereço do formulário.
 
-## Bot e Muse trabalhando juntos (proposta)
+## Bot e Muse trabalhando juntos
 
 O dono quer somar outra IA, o Muse, para dividir o preenchimento com o bot. A primeira parte está em código, em `robo/muse.py`, com testes em `tests/test_muse.py`: quem dirige, o pacote e as travas. A ligação com o app também: com `muse.json` ativo na pasta privada, o `vigiar` reconhece o pedido que é do Muse, grava o pacote em `candidaturas/<chave>-pacote.json`, põe a situação `muse` e o app mostra "Esperando o Muse". A pessoa chama o Muse, que lê o pacote no computador dela e dirige a candidatura. O botão Candidatar ainda não chama o Muse sozinho: a ponte é a pessoa abrir o Muse e pedir.
 

@@ -6,8 +6,9 @@ Leia nesta ordem:
 
 1. `CLAUDE.md`: as regras do projeto e as decisões já tomadas. Valem para qualquer IA, apesar do nome.
 2. `ROTEIRO.md`: aonde queremos chegar, o que está pronto e o próximo passo.
-3. `ARQUITETURA.md`: mapa do código, das tabelas e do bot, e a proposta de divisão entre o bot e o Muse.
+3. `ARQUITETURA.md`: mapa do código, das tabelas e do bot, e a divisão entre o bot e o Muse.
 4. `README.md` e `AREAS.md`: consulta, para instalação, comandos, sites e áreas.
+5. `OUTRO-COMPUTADOR.md`: se o projeto acabou de mudar de computador.
 
 O que nunca muda:
 

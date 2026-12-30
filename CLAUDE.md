@@ -2,7 +2,7 @@
 
 Sistema pessoal para buscar vagas de QA, avaliar, aprovar pelo celular e acompanhar candidaturas. O dono é analista de QA. Responda em português do Brasil. O computador é Windows: use `python`, não `python3`.
 
-Leia o `ROTEIRO.md` para saber aonde o projeto quer chegar, onde está e o próximo passo, o `ARQUITETURA.md` para o mapa do código e a divisão entre o bot e o Muse, e o `README.md` para a instalação. Mudou como as peças se ligam? Atualize o `ARQUITETURA.md`. Terminou um passo? Atualize o `ROTEIRO.md` no mesmo commit.
+Leia o `ROTEIRO.md` para saber aonde o projeto quer chegar, onde está e o próximo passo, o `ARQUITETURA.md` para o mapa do código e a divisão entre o bot e o Muse, e o `README.md` para a instalação. Mudou de computador? Siga o `OUTRO-COMPUTADOR.md`. Mudou como as peças se ligam? Atualize o `ARQUITETURA.md`. Terminou um passo? Atualize o `ROTEIRO.md` no mesmo commit.
 
 ## Regras que não mudam
 
@@ -46,13 +46,15 @@ Pronto e em uso: busca com vagas reais (Sólides, Lever, Greenhouse, Ashby, InHi
 
 Ainda não testado: leitor de alerta da Gupy (formato presumido). Falta escrever o leitor do Indeed, quando chegar o primeiro alerta com vagas.
 
-O projeto em uso fica em `%USERPROFILE%\filtrampo`, um clone comum: `git pull` e `git push` funcionam direto, e o `vigiar` roda de lá. A cópia em Documentos (`candidaturas\vagas-qa`, com o Git em `%USERPROFILE%\vagas-qa-git`) está parada: não a edite nem a apague. O motivo da mudança é que o Windows pode impedir programas de gravar em Documentos. A pasta privada em uso é a da variável `VAGAS_PRIVADO`.
+O projeto em uso fica em `%USERPROFILE%\filtrampo`, um clone comum: `git pull` e `git push` funcionam direto, e o `vigiar` roda de lá. A cópia em Documentos (`candidaturas\vagas-qa`, com o Git em `%USERPROFILE%\vagas-qa-git`) existe só no primeiro computador e está parada: não a edite nem a apague. O motivo da mudança é que o Windows pode impedir programas de gravar em Documentos. A pasta privada em uso é a da variável `VAGAS_PRIVADO`.
 
 O leitor de PDF (`docs/pdfjs/`, pdf.js 6.5.438 da Mozilla, Apache 2.0) fica no repositório. Não o carregue de outro site: a página guarda a sessão da pessoa.
 
 Avaliador de currículo (`robo/avaliador.py`, `robo/ia.py`): nota ATS sem IA e leitura humana pela API da Anthropic, por HTTP direto. Sugestão da IA só entra se a pessoa aceitar, e a trava `novidades` segura fato que não está no currículo. Nome e contato não vão para a IA. A chave é do dono: nunca a leia nem peça no chat, e nunca a ponha no app. Na nota ATS, o assunto do título que o currículo não tem (`assunto`) conta como falta, mesmo fora do dicionário da área. Mudou a instrução ou o modelo? Rode `comparar-ia` (gasta dinheiro: avise antes) e anote o resultado no `ROTEIRO.md`. No app (`docs/nota.js`, em Perfil > Nota do currículo), o botão só grava um pedido em `avaliacoes`; o `vigiar`, no computador do dono, avalia e grava. O que a pessoa responde às perguntas vale como fato para a trava.
 
 Bot de candidatura (botão Candidatar no app ou `python -m robo candidatar`): o app grava o pedido em `candidaturas`, e o `vigiar` atende um por vez (`atender_candidatura`) e grava a situação; situação nova entra no SQL, no robô e em `docs/app.js`, e há teste para isso. Ele preenche Greenhouse, Lever e Ashby e nunca envia; quem confere e envia é a pessoa. Na Sólides e na Gupy (`acompanhar`), a pessoa entra na conta e avança, e o bot só completa campo vazio, sem clicar em botão nenhum: na Sólides, "Quero me candidatar" pode já enviar. As telas depois da entrada foram deduzidas do código público dos sites e faltam ser vistas com conta real. Himalayas, LinkedIn e Indeed (`ANUNCIO_FORA`) abrem no navegador da pessoa, nunca na janela do bot, que só recebe o endereço do formulário colado por ela. Em site desconhecido (`outro_site`), o bot completa o formulário de candidatura que reconhecer, nunca uma página com senha. Meta do dono: toda vaga da busca precisa poder ser preenchida. As decisões ficam em `robo/candidatura.py` e o navegador em `robo/navegador.py`. Para testar em formulário real, use pessoa fictícia e corte tudo que não for GET: anexar o currículo já o manda para alguns sites. Telefone, cidade, pretensão e respostas ficam na tabela `respostas` e no app em Perfil > Respostas prontas (`docs/respostas.js`). Nunca pergunte o que o cadastro ou o currículo já dizem: `jaInformado` (app) e `ja_informado` (bot) reaproveitam, e mudam juntos. O bot acrescenta as perguntas que encontrar, menos as sensíveis (raça, gênero, saúde, documentos) e as que só valem para uma empresa: regra nova nesses filtros pede a pergunta real no teste `BancoDeRespostas`.
+
+Muse (outra IA, `robo/muse.py` e `robo/prospeccao.py`): com `{"ativo": true}` em `muse.json`, na pasta privada, `quem_dirige` deixa Greenhouse, Lever, Ashby e InHire com o bot e o resto com o Muse. O bot grava o pacote em `candidaturas/`, a situação vira `muse` e o dono chama o Muse, que preenche e para antes de enviar. Sem o `muse.json`, tudo segue com o bot. O Muse também manda commits para a `main`: dê `git pull` antes de mexer e leia o que veio antes de rodar.
 
 ## Próximos passos
 

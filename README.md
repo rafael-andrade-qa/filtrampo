@@ -10,7 +10,7 @@ robô (seu computador) ──> Supabase (banco com login) <── app (GitHub Pa
 
 O repositório é público, então nenhum dado pessoal pode entrar aqui.
 
-Aonde o projeto quer chegar, o que já funciona e o que vem depois: [ROTEIRO.md](ROTEIRO.md). Como o código é organizado: [ARQUITETURA.md](ARQUITETURA.md). É uma IA? Comece por [AGENTS.md](AGENTS.md).
+Aonde o projeto quer chegar, o que já funciona e o que vem depois: [ROTEIRO.md](ROTEIRO.md). Como o código é organizado: [ARQUITETURA.md](ARQUITETURA.md). É uma IA? Comece por [AGENTS.md](AGENTS.md). Vai mudar de computador? [OUTRO-COMPUTADOR.md](OUTRO-COMPUTADOR.md).
 
 ## 1. Testar o robô (sem conta nenhuma)
 
@@ -65,6 +65,7 @@ Sem `docs/config.js` preenchido, o app abre com dados de exemplo.
 Para manter a caixa limpa, crie no Gmail um filtro que mande os alertas para um marcador chamado `Vagas`. O robô lê a caixa de entrada e essa pasta.
 
 O robô consulta apenas mensagens dos remetentes listados e não as marca como lidas. A senha de app, porém, dá acesso à caixa toda: guarde o arquivo com cuidado.
+
 ## 5. Deixar rodando
 
 Abra `iniciar.bat` (Windows) ou `./iniciar.sh` (Mac/Linux). Busca a cada 2 horas enquanto a janela estiver aberta e o computador acordado.
@@ -124,6 +125,8 @@ python -m robo candidatar --link https://...  uma vaga que não está no app
 - Pergunta sem resposta fica em branco e aparece no terminal. Aceite de termos nunca é marcado.
 - Ao anexar o currículo, alguns sites já o recebem, antes do envio da candidatura.
 - O que foi escrito em cada vaga fica em `candidaturas/`, na pasta privada. Quando o site confirma o envio, a vaga aprovada passa para "Enviada" no app.
+
+Com o Muse ligado (`muse.json` na pasta privada, modelo em `modelos-privados/`), o bot fica com Greenhouse, Lever, Ashby e InHire. Nas outras vagas, ele separa os dados em `candidaturas/`, o app mostra "Esperando o Muse" e você pede ao Muse para atender. As vagas que o Muse achar entram sozinhas por `prospectadas.json`, ou com `python -m robo importar`.
 
 ## De onde vêm as vagas
 
