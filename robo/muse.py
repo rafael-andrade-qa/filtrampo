@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import avaliador, candidatura
+from . import avaliador, candidatura, fila, sob_medida
 from .texto import normalizar
 
 BOT = "bot"
@@ -91,7 +91,7 @@ def montar_pacote(vaga, curriculo, dados, prontas, orientacoes=(), exemplos=()):
             "pergunta aberta: escreva um texto curto e convincente, com base nos fatos",
             "dados.contratos, modelos, niveis, cargo e anos vêm do cadastro: respondem se aceita PJ ou CLT, trabalho remoto e anos de experiência",
             "esta vaga veio da busca do Filtrampo: em pergunta sobre indicação, conhecido na empresa ou instituição que encaminhou, responda Não",
-            "pergunta sem resposta no pacote: deduza se for razoável; se só a pessoa pode saber, junte as dúvidas e pergunte todas de uma vez, no fim",
+            "pergunta sem resposta no pacote: deduza se for razoável; se só a pessoa pode saber, junte as dúvidas: na conversa, pergunte todas de uma vez; sozinho, mande em 'duvidas'",
         ],
         "limites": [
             "não inventar experiência, ferramenta, anos, formação ou nível de inglês que a pessoa não tem",
@@ -365,22 +365,30 @@ def como_registrar(pasta, vaga):
             "formato": {"endereco": "https:// da página do formulário",
                         "campos": [{"n": 1, "rotulo": "a pergunta como está na página", "tipo": " | ".join(_TIPOS), "opcoes": [], "obrigatorio": True, "valor": "o que já estava escrito"}],
                         "respostas": [{"n": 1, "valor": "o que você escreveu", "fontes": ["opcional: dados.telefone, respostas_prontas.<pergunta> ou o id de um fato"], "da_pessoa": False}],
+                        "situacao": "opcional: comecei | esperando | revisao | travou",
+                        "duvidas": [{"pergunta": "opcional: o que só a PESSOA pode responder, como está na página", "tipo": "texto | longo | numero | lista | escolha", "opcoes": []}],
+                        "erros": ["opcional: o que não funcionou no Filtrampo ou no site, para consertar depois"],
                         "aprendidas": [{"pergunta": "opcional: pergunta que a PESSOA respondeu na conversa", "resposta": "o que ela disse"}],
                         "orientacoes": ["opcional: regra que a PESSOA deu na conversa e vale para as próximas vagas"]},
-            "passos": ["leia a página e preencha com autonomia, seguindo o guia",
+            "passos": ["ao pegar a vaga, grave só {\"situacao\": \"comecei\"}",
+                       "leia a página e preencha com autonomia, seguindo o guia",
                        "respostas que a PESSOA deu na conversa: marque da_pessoa true. Em dado sensível ou aceite, deixe também o valor vazio no arquivo: ele não é guardado",
                        "antes de avançar ou anexar o currículo, grave o arquivo em grave_em, uma vez por página",
                        "ele some em segundos, e o retorno fica em leia_em. Se passar de um minuto, siga e avise a pessoa no fim",
                        "se vier 'pare', não siga: é empresa bloqueada, vaga repetida ou vaga que saiu da fila",
                        "acerte o que vier em 'corrigir'. O que vier em 'revisar' não impede nada: só conte à pessoa no fim",
                        "se vier 'erro', acerte o arquivo uma vez e siga",
-                       "avance só em botão que não envia a candidatura; em cada página nova, repita"]}
+                       "avance só em botão que não envia a candidatura; em cada página nova, repita",
+                       "se faltar algo que só a pessoa sabe e não der para avançar, grave as 'duvidas' com situacao 'esperando' e deixe a página aberta. Ela responde no app, e a vaga volta na fila como 'continuar', com 'respostas_da_pessoa'. Onde vier 'decida', escolha você; se for dado sensível, use 'prefiro não informar' ou deixe em branco",
+                       "ao chegar na revisão, grave situacao 'revisao' e deixe a página aberta para ela conferir e enviar",
+                       "se não houver como seguir (site fora do ar, vaga fechada, erro que se repete), grave situacao 'travou' com o motivo em 'erros'"]}
 
 
 def limpar_conferencia(pasta, vaga):
     """Pedido novo começa sem resultado antigo."""
     for fim in (_PEDIDO, _RESULTADO):
         (Path(pasta) / "muse" / f"{vaga['chave'][:12]}{fim}").unlink(missing_ok=True)
+    fila.recomecar(pasta, vaga["chave"][:12])
     (Path(pasta) / "muse").mkdir(parents=True, exist_ok=True)
 
 
@@ -428,13 +436,20 @@ def registrar_pedido(arquivo, vagas, curriculo, dados_da_vaga, bloqueio, pdf_da_
             if time.time() - arquivo.stat().st_mtime < _ESPERA_DO_ARQUIVO:
                 return None
             raise ValueError("o arquivo não é um JSON válido") from None
-        if not isinstance(pedido, dict) or not isinstance(pedido.get("respostas"), list) or not all(isinstance(r, dict) for r in pedido["respostas"]):
+        if not isinstance(pedido, dict) or pedido.get("situacao") not in (None, "", "comecei", "esperando", "revisao", "travou"):
+            raise ValueError("situacao precisa ser comecei, esperando, revisao ou travou")
+        if pedido.get("situacao") or pedido.get("duvidas") or pedido.get("erros"):  # um aviso pode vir sem página nenhuma
+            pedido = {"respostas": [], **pedido}
+        if not isinstance(pedido.get("respostas"), list) or not all(isinstance(r, dict) for r in pedido["respostas"]):
             raise ValueError("faltam as respostas, em uma lista")
         vaga = next((v for v in vagas if v["chave"][:12] == codigo and v["status"] == "aprovada"), None)
         if not vaga:
             devolver(pare="a vaga não está em Para enviar no app")
             return "a vaga não está em Para enviar no app"
-        endereco = str(pedido.get("endereco") or "")
+        if not isinstance(pedido.get("erros") or [], list):
+            raise ValueError("erros precisa ser uma lista")
+        so_aviso = not pedido["respostas"] and not pedido.get("campos")
+        endereco = str(pedido.get("endereco") or "") or (vaga["link"] if so_aviso else "")
         if urlsplit(endereco).scheme != "https" or not urlsplit(endereco).hostname:
             raise ValueError("falta o endereco da página, com https://")
         # O anúncio pode levar a outra empresa: o bloqueio vale também para a página do formulário.
@@ -444,26 +459,47 @@ def registrar_pedido(arquivo, vagas, curriculo, dados_da_vaga, bloqueio, pdf_da_
             contar(vaga, "parou", 0, f"Parei: {motivo}.")
             devolver(pare=f"{motivo}: feche a página sem salvar")
             return f"parou ({motivo})"
-        campos = ler_campos(pedido.get("campos"))
+        campos = [] if so_aviso else ler_campos(pedido.get("campos"))
         dados, prontas = dados_da_vaga(vaga)
         contadas = [a for a in pedido.get("aprendidas") or [] if isinstance(a, dict) and a.get("pergunta") and a.get("resposta")]
         novas, corrigir, revisar, faltam = conferir_respostas(campos, pedido["respostas"], curriculo, dados, prontas, contadas)
-        perguntas, respondidas = _aprender(pedido, campos, faltam, vaga, dados)
+        duvidas = fila.linhas_das_duvidas(vaga["id"], pedido.get("duvidas"))
+        perguntadas = {candidatura.pergunta_limpa(d["pergunta"]) for d in duvidas}  # já vão para o app, na própria vaga
+        perguntas, respondidas = _aprender(pedido, campos, [f for f in faltam if candidatura.pergunta_limpa(f["rotulo"]) not in perguntadas], vaga, dados)
     except (ValueError, TypeError, AttributeError, KeyError) as erro:
         erro = erro if type(erro) is ValueError else "o arquivo não está no formato combinado"
         devolver(erro=str(erro))
         return f"registro com erro ({erro})"
+    fila.anotar_erros(pasta, vaga, pedido.get("erros"))
+    situacao = pedido.get("situacao")
+    if situacao == "travou":
+        fila.marcar(pasta, codigo, fila.TRAVOU)
+        motivo = next((" ".join(e.split()) for e in pedido.get("erros") or [] if isinstance(e, str) and e.strip()), "não deu para seguir")
+        contar(vaga, "parou", 0, f"O Muse parou: {motivo}")
+        devolver()
+        return f"travou ({motivo[:80]})"
     antigo = next((f for f in feitos if f.get("chave") == vaga["chave"] and not f.get("enviada_em")), {})
     rotulos = {campo["rotulo"] for campo in campos}  # a mesma página, contada de novo, troca o que havia
     anteriores = [{"rotulo": r["pergunta"], "origem": r.get("origem"), "revisar": r.get("revisar"), "valor": r["resposta"]}
                   for r in antigo.get("respostas") or [] if r["pergunta"] not in rotulos]
     todas = anteriores + novas
-    candidatura.registrar(pasta, vaga, [(r, r["valor"]) for r in todas], faltam, pdf_da_vaga(vaga))
-    aprender(perguntas, respondidas)
+    if campos:
+        candidatura.registrar(pasta, vaga, [(r, r["valor"]) for r in todas], faltam, pdf_da_vaga(vaga))
+    aprender(perguntas + duvidas, respondidas)
+    fila.marcar(pasta, codigo, {"esperando": fila.ESPERANDO, "revisao": fila.REVISAO}.get(situacao, fila.COM_O_MUSE))
     regras = guardar_orientacoes(pasta.parent, pedido.get("orientacoes"))
     em_branco, olhar = campos_obrigatorios_em_branco(faltam), [r["rotulo"].strip()[:60] for r in todas if r.get("revisar")]
-    contar(vaga, "muse", em_branco, f"O Muse preencheu {len(todas)} {'campo' if len(todas) == 1 else 'campos'}. "
+    if situacao == "comecei":
+        contar(vaga, "muse", 0, "O Muse está preenchendo. Você não precisa fazer nada agora.")
+        devolver()
+        return "começou"
+    if situacao == "esperando":
+        contar(vaga, "muse", len(duvidas), f"O Muse tem {'1 pergunta' if len(duvidas) == 1 else f'{len(duvidas)} perguntas'}. Responda aqui, e ele continua.")
+        devolver(corrigir=corrigir, revisar=revisar)
+        return f"{len(duvidas)} dúvidas para a pessoa"
+    do_curriculo = sob_medida.resumo_da_vaga(pdf_da_vaga(vaga)) if situacao == "revisao" else ""
+    contar(vaga, "muse", em_branco, (" ".join(filter(None, ("Pronta para você conferir.", sob_medida.aviso_de_gasto(pasta.parent)))) + " " if situacao == "revisao" else "") + f"O Muse preencheu {len(todas)} {'campo' if len(todas) == 1 else 'campos'}. "
            + (f"{'Falta 1 obrigatório' if em_branco == 1 else f'Faltam {em_branco} obrigatórios'}. " if em_branco else "")
-           + (f"Olhe com atenção: {'; '.join(olhar[:3])}{f' e mais {len(olhar) - 3}' if len(olhar) > 3 else ''}. " if olhar else "") + "Confira antes de enviar.")
+           + (f"Olhe com atenção: {'; '.join(olhar[:3])}{f' e mais {len(olhar) - 3}' if len(olhar) > 3 else ''}. " if olhar else "") + ("Confira e envie no computador. " + do_curriculo if situacao == "revisao" else "Confira antes de enviar."))
     devolver(corrigir=corrigir, revisar=revisar, faltam=[{"n": c["n"], "rotulo": c["rotulo"], "obrigatorio": c["obrigatorio"]} for c in faltam])
     return f"{len(novas)} respostas, {len(corrigir)} para corrigir, {len(revisar)} para a pessoa olhar" + (f", {len(respondidas) + regras} aprendidas" if respondidas or regras else "")

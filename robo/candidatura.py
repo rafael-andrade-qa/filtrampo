@@ -143,8 +143,8 @@ def dados_da_pessoa(curriculo, respostas=None, vaga=None, anos=None, config=None
 
 
 def respostas_prontas(respostas):
-    """As respostas a perguntas de formulário, pela pergunta já limpa."""
-    return {c: r.strip() for c, r in (respostas or {}).items() if not c.startswith(DADO) and (r or "").strip()}
+    """As respostas a perguntas de formulário, pela pergunta já limpa. A dúvida de uma vaga só ("vaga:") não serve para as outras."""
+    return {c: r.strip() for c, r in (respostas or {}).items() if not c.startswith((DADO, "vaga:")) and (r or "").strip()}
 
 
 def menor_pretensao(dados):

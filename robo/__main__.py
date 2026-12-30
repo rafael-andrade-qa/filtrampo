@@ -13,7 +13,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import avaliador, cadastro, candidatura, ciclo, configurar, curriculo, empresas, ia, muse, navegador, prospeccao, regras
+from . import avaliador, cadastro, candidatura, ciclo, configurar, curriculo, empresas, fila, ia, muse, navegador, prospeccao, regras, retornos, sob_medida
 from .banco import Banco, Servidor
 
 PADRAO = Path(__file__).resolve().parents[2] / "vagas-qa-privado"
@@ -215,9 +215,7 @@ def candidatar(banco, original, perfil, config, vaga, privado, contar=lambda sit
     aprendizado = muse.ler_aprendizado(privado)
     quem, motivo = muse.quem_dirige(vaga["link"], muse.roteiro_conhecido(aprendizado, vaga["link"]))
     if quem == muse.MUSE and muse.ativo(privado):
-        pdf = curriculo.caminho_do_pdf(privado / "curriculos", original, vaga)
-        if not pdf.exists():
-            curriculo.imprimir_pdf(curriculo.em_html(curriculo.adaptar(original, vaga, perfil)), pdf)
+        pdf = sob_medida.preparar(privado, original, vaga, perfil, config)
         exemplos = muse.exemplos_de_enviadas(candidatura.registros(guardadas), banco.vagas())
         pacote = muse.montar_pacote(vaga, original, dados, prontas, aprendizado["orientacoes"], exemplos)
         pacote["curriculo_pdf"] = str(pdf)
@@ -225,9 +223,11 @@ def candidatar(banco, original, perfil, config, vaga, privado, contar=lambda sit
         pacote["registro"] = muse.como_registrar(guardadas, vaga)
         muse.limpar_conferencia(guardadas, vaga)
         arquivo = muse.guardar_pacote(guardadas, vaga, pacote)
-        contar("muse", recado="Esperando o Muse. Abra o Muse no computador e peça para atender esta candidatura.")
+        contar("muse", recado=" ".join(filter(None, ("Esperando o Muse. A vaga já está na fila dele.", sob_medida.aviso_de_gasto(privado), sob_medida.resumo_da_vaga(pdf)))))
+        if sob_medida.aviso_de_gasto(privado):
+            print(f"  {sob_medida.aviso_de_gasto(privado)}")
         print(f"Esta fica com o Muse ({motivo}). Pacote guardado em {arquivo}.")
-        print("Abra o Muse e peça para atender. Ele preenche e para antes de enviar; quem envia é você.")
+        print("Ele preenche e para antes de enviar; quem envia é você. Sem tarefa agendada, peça ao Muse para atender a fila (MUSE.md).")
         return
     try:
         with navegador.Janela(privado / "navegador") as janela:
@@ -238,10 +238,7 @@ def candidatar(banco, original, perfil, config, vaga, privado, contar=lambda sit
                     conferir(vaga)
 
             def pdf_da_vaga():
-                destino = curriculo.caminho_do_pdf(privado / "curriculos", original, vaga)
-                if not destino.exists():
-                    curriculo.imprimir_pdf(curriculo.em_html(curriculo.adaptar(original, vaga, perfil)), destino)
-                return destino
+                return sob_medida.preparar(privado, original, vaga, perfil, config)
 
             conhecido, conta = candidatura.site_do_formulario(vaga["link"]), candidatura.site_com_conta(vaga["link"])
             if candidatura.anuncio_fora(vaga["link"]):
@@ -338,6 +335,12 @@ def registrar_muse(banco, config, perfil, do_arquivo, privado, avisar=print):
                                       lambda vaga: curriculo.caminho_do_pdf(privado / "curriculos", original, vaga), contar, aprender)
         if resumo:
             avisar(f"Muse: {resumo}.")
+
+
+def atender_fila(banco, privado):
+    """Deixa em candidaturas/fila/fila.json o que o Muse pode atender agora, já com o que a pessoa respondeu no app."""
+    if muse.ativo(privado):
+        fila.atualizar(banco, privado / "candidaturas")
 
 
 def gravar(arquivo, dados):
@@ -472,7 +475,7 @@ def main():
         if resumo and not resumo.get("erro"):
             print(f"Prospecção do Muse: {resumo['novas']} vagas novas, {resumo['descartadas']} descartadas.")
 
-    atender = lambda banco: (atender_app(banco, config, lambda: ia.ler_chave(a.privado)), registrar_muse(banco, config, perfil, do_arquivo, a.privado), importar_prospectadas(banco))
+    atender = lambda banco: (atender_app(banco, config, lambda: ia.ler_chave(a.privado)), registrar_muse(banco, config, perfil, do_arquivo, a.privado), atender_fila(banco, a.privado), importar_prospectadas(banco))
     soltou = []
 
     def candidatar_pelo_app(banco):
@@ -481,8 +484,20 @@ def main():
             soltou.append(True)
         atender_candidatura(banco, config, perfil, do_arquivo, a.privado)
 
+    proxima_leitura = [0]
+
+    def ler_retornos(banco):
+        """A cada 15 minutos. Falha no e-mail não derruba a espera: tenta na próxima."""
+        if time.monotonic() < proxima_leitura[0]:
+            return
+        proxima_leitura[0] = time.monotonic() + 900
+        try:
+            retornos.procurar(banco, config.get("email"), a.privado)
+        except Exception as erro:
+            print(f"  Retornos por e-mail: não deu para ler ({erro})")
+
     # A candidatura tem a sua própria espera, porque a janela fica aberta até a pessoa enviar.
-    for atendente in (atender, candidatar_pelo_app):
+    for atendente in (atender, candidatar_pelo_app, ler_retornos):
         threading.Thread(target=esperar_atendendo, args=(float("inf"), entrar, atendente), daemon=True).start()
     while True:
         try:

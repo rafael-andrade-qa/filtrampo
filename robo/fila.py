@@ -1,0 +1,155 @@
+"""A fila que o Muse atende sozinho e as dúvidas que a pessoa responde no app. Sem rede: quem fala com o banco é o `banco` recebido.
+
+O Filtrampo fica no centro: o Muse lê `fila.json`, trabalha em uma vaga por vez e conta o que fez por arquivo. A dúvida que só a
+pessoa resolve vira pergunta no app, na própria vaga; quando ela responde, a vaga volta para a fila com as respostas.
+Os arquivos levam só dados. As ordens que o Muse segue são as que a pessoa deu a ele (veja MUSE.md).
+"""
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from . import candidatura
+
+# No banco, a dúvida é uma linha de `respostas` com este começo: vaga:<id da vaga>:<pergunta limpa>. O app usa o mesmo (docs/dados.js).
+DUVIDA = "vaga:"
+NOVA, COM_O_MUSE, ESPERANDO, CONTINUAR, REVISAO, TRAVOU = "nova", "com_o_muse", "esperando_a_pessoa", "continuar", "em_revisao", "travou"
+_PARADO = timedelta(minutes=30)  # sem notícia por esse tempo, o Muse foi interrompido: a vaga volta para a fila
+_LIMITE_DE_DUVIDAS = 15
+_TIPOS = {"longo": "longo", "numero": "numero", "lista": "escolha", "escolha": "escolha"}
+
+
+def chave_da_duvida(vaga_id, pergunta):
+    return f"{DUVIDA}{vaga_id}:{candidatura.pergunta_limpa(pergunta)}"[:400]
+
+
+def linhas_das_duvidas(vaga_id, duvidas):
+    """As perguntas do Muse prontas para a tabela `respostas`. O que não dá para entender fica de fora."""
+    linhas = {}
+    for duvida in duvidas if isinstance(duvidas, list) else []:
+        pergunta = " ".join(str(duvida.get("pergunta") or "").split())[:400] if isinstance(duvida, dict) else ""
+        if not candidatura.pergunta_limpa(pergunta):
+            continue
+        opcoes = [str(o)[:200] for o in duvida.get("opcoes") or [] if str(o).strip()] if isinstance(duvida.get("opcoes") or [], list) else []
+        opcoes = list(dict.fromkeys(opcoes)) if 1 < len(opcoes) <= 40 else []
+        tipo = "escolha" if opcoes else _TIPOS.get(duvida.get("tipo"), "texto")
+        chave = chave_da_duvida(vaga_id, pergunta)
+        linhas.setdefault(chave, {"chave": chave, "pergunta": pergunta, "opcoes": opcoes, "tipo": "texto" if tipo == "escolha" and not opcoes else tipo})
+    return list(linhas.values())[:_LIMITE_DE_DUVIDAS]
+
+
+# ---------- Em que ponto está cada vaga, na pasta privada ----------
+
+def _arquivo(pasta, codigo):
+    return Path(pasta) / "muse" / f"{codigo}-estado.json"
+
+
+def _gravar(arquivo, dados):
+    """De uma vez, para o Muse nunca ler pela metade."""
+    arquivo.parent.mkdir(parents=True, exist_ok=True)
+    provisorio = arquivo.with_suffix(".tmp")
+    provisorio.write_text(json.dumps(dados, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    provisorio.replace(arquivo)
+
+
+def _ler(arquivo):
+    try:
+        dados = json.loads(arquivo.read_text(encoding="utf-8"))
+        return dados if isinstance(dados, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def marcar(pasta, codigo, estado, agora=None):
+    _gravar(_arquivo(pasta, codigo), {"estado": estado, "desde": (agora or datetime.now(timezone.utc)).isoformat()})
+
+
+def recomecar(pasta, codigo):
+    """Pedido novo começa do zero."""
+    _arquivo(pasta, codigo).unlink(missing_ok=True)
+
+
+def estado(pasta, codigo, duvidas=(), agora=None):
+    """duvidas: as linhas desta vaga no banco. Respondidas todas, a vaga volta para o Muse."""
+    guardado = _ler(_arquivo(pasta, codigo))
+    atual = guardado.get("estado") or NOVA
+    if atual == ESPERANDO:
+        return CONTINUAR if all(d.get("resposta") or d.get("dispensada") for d in duvidas) else ESPERANDO
+    if atual == COM_O_MUSE and (agora or datetime.now(timezone.utc)) - datetime.fromisoformat(guardado["desde"]) > _PARADO:
+        return CONTINUAR
+    return atual
+
+
+def montar(pasta, vagas, duvidas, agora=None):
+    """O conteúdo de fila.json. vagas: as que esperam o Muse, da mais antiga para a mais nova.
+
+    `proxima` fica vazia enquanto ele trabalha em uma: uma vaga por vez, mesmo que duas tarefas agendadas se cruzem."""
+    itens = []
+    for vaga in vagas:
+        codigo = vaga["chave"][:12]
+        pacote = Path(pasta) / f"{codigo}-pacote.json"
+        if not pacote.exists():
+            continue
+        dela = [d for d in duvidas if d["chave"].startswith(f"{DUVIDA}{vaga['id']}:")]
+        ponto = estado(pasta, codigo, dela, agora)
+        item = {"codigo": codigo, "titulo": vaga["titulo"], "empresa": vaga.get("empresa"), "estado": ponto, "pacote": str(pacote)}
+        if ponto in (CONTINUAR, COM_O_MUSE) and dela:
+            item["respostas_da_pessoa"] = [{"pergunta": d["pergunta"], "resposta": d["resposta"]} if d.get("resposta")
+                                           else {"pergunta": d["pergunta"], "decida": True} for d in dela if d.get("resposta") or d.get("dispensada")]
+        itens.append(item)
+    ocupado = any(i["estado"] == COM_O_MUSE for i in itens)
+    # Quem já respondeu está esperando: a vaga que continua passa na frente da nova.
+    livres = sorted((i for i in itens if i["estado"] in (CONTINUAR, NOVA)), key=lambda i: i["estado"] != CONTINUAR)
+    return {"proxima": livres[0]["codigo"] if livres and not ocupado else None, "vagas": itens}
+
+
+def guardar(pasta, fila):
+    """Só grava se mudou. Devolve True se gravou."""
+    arquivo = Path(pasta) / "fila" / "fila.json"
+    if _ler(arquivo) == fila:
+        return False
+    _gravar(arquivo, fila)
+    return True
+
+
+def anotar_erros(pasta, vaga, erros, agora=None):
+    """O que o Muse contou que não funcionou, para quem conserta o Filtrampo ler depois. Devolve quantos entraram."""
+    textos = [" ".join(e.split())[:500] for e in erros if isinstance(e, str) and e.strip()] if isinstance(erros, list) else []
+    if textos:
+        arquivo = Path(pasta) / "fila" / "erros.json"
+        antigos = _ler(arquivo).get("erros") or []
+        quando = (agora or datetime.now(timezone.utc)).isoformat()
+        _gravar(arquivo, {"erros": (antigos + [{"em": quando, "vaga": f"{vaga['titulo']} · {vaga.get('empresa') or ''}", "erro": t} for t in textos])[-100:]})
+    return len(textos)
+
+
+def aprender(respondidas, vaga):
+    """{chave: linha} das dúvidas respondidas que servem para outras vagas. As sensíveis e as só desta vaga não entram."""
+    linhas = {}
+    for d in respondidas:
+        chave = d.get("resposta") and candidatura.chave_da_resposta({"rotulo": d["pergunta"], "tipo": "texto", "opcoes": []}, vaga, {})
+        if chave and not chave.startswith(candidatura.DADO):
+            linhas[chave] = {"chave": chave, "pergunta": d["pergunta"], "tipo": d.get("tipo") or "texto", "opcoes": d.get("opcoes") or [], "resposta": d["resposta"]}
+    return linhas
+
+
+def atualizar(banco, pasta, agora=None):
+    """Junta o banco e os arquivos em fila.json. Apaga a dúvida que já serviu: ela pode ter dado sensível."""
+    ids = banco.candidaturas_do_muse()
+    duvidas = banco.duvidas()
+    if not ids and not duvidas:
+        guardar(pasta, {"proxima": None, "vagas": []})
+        return
+    por_id = {v["id"]: v for v in banco.vagas_por_id(ids) if v["status"] == "aprovada"}
+    vagas = [por_id[i] for i in ids if i in por_id]
+    guardar(pasta, montar(pasta, vagas, duvidas, agora))
+    for id_ in {d["chave"].split(":")[1] for d in duvidas}:
+        vaga, dela = por_id.get(id_), [d for d in duvidas if d["chave"].startswith(f"{DUVIDA}{id_}:")]
+        if vaga is None:  # enviada, cancelada ou recusada
+            banco.apagar_duvidas(id_)
+            continue
+        if estado(pasta, vaga["chave"][:12], dela, agora) == REVISAO:
+            novas = aprender(dela, vaga)
+            if novas:
+                banco.perguntar_no_app([{c: v for c, v in l.items() if c != "resposta"} for l in novas.values()])
+                banco.guardar_aprendidas({c: l["resposta"] for c, l in novas.items()})
+            banco.apagar_duvidas(id_)

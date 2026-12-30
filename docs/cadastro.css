@@ -14,11 +14,6 @@ progress::-moz-progress-bar{background:var(--lima)}
 fieldset{border:0;margin:0;padding:0;min-width:0}
 fieldset .suave,p.suave{margin:0}
 legend{padding:0;margin-bottom:6px;font-size:15px;line-height:20px;font-weight:700}
-.opcoes{display:flex;flex-wrap:wrap;gap:8px 6px}
-.opcao{position:relative;display:inline-flex;align-items:center;min-height:36px;padding:2px 12px;border:1px solid var(--borda);border-radius:18px;background:var(--papel);font-size:14px;font-weight:600;cursor:pointer}
-.opcao input{position:absolute;inset:-4px 0;width:100%;height:calc(100% + 8px);margin:0;opacity:0;cursor:pointer}
-.opcao:has(:checked){background:var(--azul);border-color:var(--azul);color:#fff}
-.opcao:has(:focus-visible){outline:3px solid #6f8bff;outline-offset:2px}
 .aceite{display:flex;gap:4px;align-items:center;margin:0 0 0 -10px}
 .par{display:grid;grid-template-columns:1fr auto;gap:8px}
 .alerta:empty{display:none}

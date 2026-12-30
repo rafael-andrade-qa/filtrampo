@@ -3,7 +3,7 @@ import { SUPABASE_URL, SUPABASE_CHAVE_PUBLICA } from "./config.js";
 
 const CHAVE_SESSAO = "vagas-qa-sessao";
 // A data de docs/privacidade.html. Ao mudar, o app pede o aceite de novo a todos.
-const POLITICA = "2027-01-01";
+const POLITICA = "2027-01-02";
 // O que o cadastro e o currículo já respondem, para não perguntar de novo. As regras são as de ja_informado, em robo/candidatura.py.
 const INGLES_DO_CADASTRO = { nao: "Não falo", le: "Intermediário", conversa: "Intermediário" };
 export function jaInformado({ pisos, ingles, cidade, niveis, contato, formacao, competencias } = {}) {
@@ -26,6 +26,9 @@ export function jaInformado({ pisos, ingles, cidade, niveis, contato, formacao, 
 export const ESSENCIAIS = ["dado:telefone", "dado:cidade"];
 export const faltamRespostas = (linhas, sabido) => linhas.filter((l) => !l.resposta && !l.dispensada && !sabido[l.chave]).length
   + ESSENCIAIS.filter((c) => !sabido[c] && !linhas.some((l) => l.chave === c)).length;
+// A pergunta do Muse sobre uma vaga só: "vaga:<id>:<pergunta>". O começo é o mesmo de robo/fila.py. Não é resposta pronta.
+const eDuvida = (l) => l.chave.startsWith("vaga:");
+export const duvidasDe = (lista, id) => lista.filter((l) => l.chave.startsWith(`vaga:${id}:`) && !l.resposta && !l.dispensada);
 export const grave = (v) => v.avisos.find((a) => a.grave);
 // Vaga que já pode vir marcada para aprovar: nota alta, anúncio lido e nenhum alerta grave.
 const NOTA_ALTA = 4;
@@ -137,14 +140,14 @@ class Supabase {
       this.#pedir("GET", "perguntas?select=*&anos=is.null&order=habilidade"),
       this.#pedir("GET", "robo?select=*"),
       this.#pedir("GET", "avaliacoes?select=perguntas:resultado-%3Eperguntas,respostas"),
-      this.respostasProntas(),
+      this.#respostas(),
       this.candidaturas(),
       this.#pedir("GET", "cadastros?select=pisos,ingles,cidade,niveis,contato:curriculo-%3Econtato,formacao:curriculo-%3Eformacao,competencias:curriculo-%3Ecompetencias"),
     ]);
     const faltaNaNota = (nota?.perguntas ?? []).some((p) => !nota.respostas.some((x) => x.pergunta === p.pergunta));
     // vaga encerrada e vaga afirmativa de grupo que a pessoa não marcou não aparecem em lugar nenhum
     const oculta = (v) => v.status === "descartada" && /^Vaga (exclusiva|afirmativa|encerrada)\b/.test(v.motivo ?? "");
-    return { vagas: vagas.filter((v) => !oculta(v)), perguntas, falta: faltaNaNota || faltamRespostas(prontas, jaInformado(cadastro)) > 0, candidaturas, robo: robo[0] ?? { pausado: false } };
+    return { vagas: vagas.filter((v) => !oculta(v)), perguntas, falta: faltaNaNota || faltamRespostas(prontas.filter((l) => !eDuvida(l)), jaInformado(cadastro)) > 0, candidaturas, duvidas: prontas.filter(eDuvida), robo: robo[0] ?? { pausado: false } };
   }
   mudar(ids, campos) { return this.#pedir("PATCH", `vagas?id=in.(${ids.map(encodeURIComponent).join(",")})`, campos); }
   // O computador da busca atende o pedido, preenche e conta em que ponto está (robo/__main__.py, atender_candidatura).
@@ -155,7 +158,12 @@ class Supabase {
   cancelarCandidatura(id) { return this.#pedir("DELETE", `candidaturas?vaga_id=eq.${encodeURIComponent(id)}&situacao=in.(pedida,muse)`); }
   perguntas() { return this.#pedir("GET", "perguntas?select=id,habilidade,anos&order=habilidade"); }
   responder(id, anos) { return this.#pedir("PATCH", `perguntas?id=eq.${encodeURIComponent(id)}`, { anos }); }
-  respostasProntas() { return this.#pedir("GET", "respostas?select=chave,pergunta,tipo,opcoes,resposta,dispensada&order=criada_em"); }
+  async respostasProntas() { return (await this.#respostas()).filter((l) => !eDuvida(l)); }
+  // Sem resposta, quem decide é o Muse.
+  async responderDuvidas(linhas) {
+    await Promise.all(linhas.map(({ chave, resposta }) => this.#pedir("PATCH", `respostas?chave=eq.${encodeURIComponent(chave)}`, { resposta, dispensada: !resposta })));
+  }
+  #respostas() { return this.#pedir("GET", "respostas?select=chave,pergunta,tipo,opcoes,resposta,dispensada&order=criada_em"); }
   guardarRespostaPronta(linha) { return this.#pedir("POST", "respostas?on_conflict=user_id,chave", [linha], "resolution=merge-duplicates,return=minimal"); }
   // A análise roda no computador da busca (robo/avaliador.py); aqui só entram o pedido e as respostas.
   async avaliacao() { return (await this.#pedir("GET", "avaliacoes?select=*"))[0] ?? { situacao: "nenhuma", respostas: [] }; }
@@ -176,7 +184,9 @@ class Exemplo {
       id: String(id), titulo, empresa, contrato, canal, status, link: "https://example.com/vaga", nota: 4.2, motivo: "", local: "Remoto",
       requisitos: [], avisos: [], publicada_em: h(-5), criada_em: h(-2), ...resto });
     this.d = {
-      candidaturas: [],
+      candidaturas: [{ vaga_id: "6", situacao: "muse", faltam: 2, recado: "O Muse tem 2 perguntas. Responda aqui, e ele continua.", pedida_em: h(-1) }],
+      duvidas: [{ chave: "vaga:6:tem cnpj ativo", pergunta: "Tem CNPJ ativo?", tipo: "escolha", opcoes: ["Sim", "Não"], resposta: null, dispensada: false },
+        { chave: "vaga:6:por que quer trabalhar aqui", pergunta: "Por que quer trabalhar aqui?", tipo: "longo", opcoes: [], resposta: null, dispensada: false }],
       robo: { pausado: false, ultima_rodada: h(-0.6), resumo: { lidas: 64, novas: 5, descartadas: 11 } },
       perguntas: [{ id: "p1", habilidade: "Cypress" }, { id: "p2", habilidade: "K6" }],
       vagas: [
@@ -204,6 +214,7 @@ class Exemplo {
   async candidaturas() { return structuredClone(this.d.candidaturas); }
   async pedirCandidatura(id) { await this.cancelarCandidatura(id); this.d.candidaturas.push({ vaga_id: id, situacao: "pedida", faltam: 0, recado: null, pedida_em: new Date().toISOString() }); }
   async cancelarCandidatura(id) { this.d.candidaturas = this.d.candidaturas.filter((c) => c.vaga_id !== id); }
+  async responderDuvidas(linhas) { for (const { chave, resposta } of linhas) Object.assign(this.d.duvidas.find((d) => d.chave === chave), { resposta, dispensada: !resposta }); }
   async responder(id, anos) { this.d.perguntas.find((p) => p.id === id).anos = anos; }
   async pausar(pausado) { this.d.robo.pausado = pausado; }
 }

@@ -62,6 +62,9 @@ O formato comum da vaga: `titulo`, `empresa`, `link`, `canal`, `local`, `pais`, 
 | `ia.py` | Único arquivo que chama a API da Anthropic; custo e chave |
 | `candidatura.py` | **Decide** o que vai em cada campo. Sem navegador |
 | `muse.py` | Preenchimento híbrido: quem dirige, o pacote do Muse e as travas das respostas dele. Sem navegador e sem rede |
+| `fila.py` | A fila que o Muse atende sozinho e as dúvidas que a pessoa responde no app |
+| `sob_medida.py` | O currículo de cada vaga reescrito com IA, com a trava de fatos e teto de gasto |
+| `retornos.py` | As respostas das empresas por e-mail: entrevista ou recusa |
 | `prospeccao.py` | Prospecção híbrida: confere e importa as vagas que o Muse achou navegando com a pessoa |
 | `navegador.py` | **Lê e escreve** na página. Único que usa o Playwright |
 | `configurar.py` | Guarda senhas na pasta privada, pelos comandos de instalação |
@@ -175,6 +178,8 @@ A ideia: **uma aba só, um motorista por vez. O bot faz o que é certo por regra
 - `revisar`: interpretação do Muse, como dizer que nenhuma instituição encaminhou a pessoa. Não impede nada; o app mostra para a pessoa olhar antes de enviar.
 - `faltam`: o que ficou em branco. Pergunta que serve para outras vagas entra em Perfil > Respostas prontas.
 
+**Fila e dúvidas (desde 30/12/2026):** ninguém leva recado entre as IAs. A cada 10 segundos, `fila.atualizar` junta o banco e os arquivos em `candidaturas/fila/fila.json`. O caminho de uma vaga: `nova` → `com_o_muse` → (`esperando_a_pessoa` → `continuar`) → `em_revisao`. A dúvida vira uma linha em `respostas` (`vaga:<id>:<pergunta>`), sem tabela nova; o app mostra na vaga e grava a resposta; a vaga volta para a fila na frente das novas. Enquanto ela espera a pessoa, o Muse atende outra. No fim, o que serve para outras vagas vai para Respostas prontas e o resto é apagado. Um teste de conversa livre entre Claude e Muse por arquivos foi barrado pela segurança do Muse, com razão: por isso os arquivos levam só dados, e as ordens ficam nos textos de `MUSE.md`, que a pessoa dá a ele.
+
 **Limite:** o robô vê o que o Muse conta, não o que ele digita. Quem confere e envia é a pessoa.
 
 Reiniciar a busca mantém o pedido que espera o Muse (`banco.soltar_candidaturas`), e a pessoa pode cancelá-lo no app.
@@ -206,6 +211,9 @@ Reiniciar a busca mantém o pedido que espera o Muse (`banco.soltar_candidaturas
 | `test_robo.py` | Fontes, regras, cadastro, áreas, banco, servidor e currículo por vaga |
 | `test_avaliador.py` | Nota ATS, travas, pedidos do app e custo da IA |
 | `test_candidatura.py` | Decisões do bot, travas, formulários fictícios no navegador, Métricas e o que app e bot têm de igual |
+| `test_fila.py` | Fila do Muse, dúvidas no app e limpeza do dado sensível |
+| `test_sob_medida.py` | Currículo por vaga com IA: trava, teto e falhas |
+| `test_retornos.py` | Respostas das empresas, com caixa de entrada fictícia |
 | `test_muse.py` | Preenchimento híbrido: quem dirige, pacote, o que revisar nas respostas do Muse e aprendizado |
 | `test_prospeccao.py` | Prospecção híbrida: conferência e importação das vagas prospectadas |
 | `test_curriculo_app.py`, `test_exclusao.py` | Leitura do PDF e exclusão de conta |

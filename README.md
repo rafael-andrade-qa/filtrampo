@@ -126,7 +126,11 @@ python -m robo candidatar --link https://...  uma vaga que não está no app
 - Ao anexar o currículo, alguns sites já o recebem, antes do envio da candidatura.
 - O que foi escrito em cada vaga fica em `candidaturas/`, na pasta privada. Quando o site confirma o envio, a vaga aprovada passa para "Enviada" no app.
 
-Com o Muse ligado (`muse.json` na pasta privada, modelo em `modelos-privados/`), o bot fica com Greenhouse, Lever, Ashby e InHire. Nas outras vagas, ele separa os dados em `candidaturas/`, o app mostra "Esperando o Muse" e você pede ao Muse para atender. As vagas que o Muse achar entram sozinhas por `prospectadas.json`, ou com `python -m robo importar`.
+Com o Muse ligado (`muse.json` na pasta privada, modelo em `modelos-privados/`), o bot fica com Greenhouse, Lever, Ashby e InHire. Nas outras vagas, ele separa os dados em `candidaturas/`, o app mostra "Esperando o Muse" e o Muse atende a fila: os textos para dar a ele estão no `MUSE.md`. O que ele não souber aparece no app, na própria vaga. As vagas que o Muse achar entram sozinhas por `prospectadas.json`, ou com `python -m robo importar`.
+
+Com `ia.json` na pasta privada (modelo em `modelos-privados/`), cada candidatura leva um currículo reescrito para a vaga, só com fatos seus. Usa a chave da API e para no teto mensal, em dólar; a partir de `avisar_em`, o app avisa quanto já foi gasto. O antes e o depois ficam em `adaptacao.json`, junto do PDF.
+
+Com o e-mail configurado, a busca também lê as respostas das empresas em que você se candidatou e muda a etapa da vaga. Para desligar, ponha `"retornos": false` na parte `email` do `config.json`.
 
 ## De onde vêm as vagas
 

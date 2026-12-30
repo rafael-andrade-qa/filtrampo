@@ -115,6 +115,10 @@ class Banco:
         self._pedir("PATCH", f"/rest/v1/vagas?id=eq.{urllib.parse.quote(id_)}&status=eq.aprovada",
                     {"status": "enviada", "enviada_em": quando}, "return=minimal")
 
+    def atualizar_andamento(self, id_, campos):
+        """O que a empresa respondeu por e-mail. Só em candidatura que ainda espera resposta."""
+        self._pedir("PATCH", f"/rest/v1/vagas?id=eq.{urllib.parse.quote(id_)}&status=in.(enviada,em_analise,entrevista)", campos, "return=minimal")
+
     def atualizar(self, id_, vaga):
         """Só altera se você ainda não decidiu sobre a vaga."""
         self._pedir("PATCH", f"/rest/v1/vagas?id=eq.{urllib.parse.quote(id_)}&status=in.(nova,descartada)",
@@ -128,6 +132,20 @@ class Banco:
     def respostas_prontas(self):
         """{chave: resposta} do que a pessoa já respondeu para candidaturas."""
         return {l["chave"]: l["resposta"] for l in self._pedir("GET", "/rest/v1/respostas?select=chave,resposta&resposta=not.is.null")}
+
+    def candidaturas_do_muse(self):
+        """As vagas que esperam o Muse, do pedido mais antigo para o mais novo."""
+        return [l["vaga_id"] for l in self._pedir("GET", "/rest/v1/candidaturas?select=vaga_id&situacao=eq.muse&order=pedida_em")]
+
+    def vagas_por_id(self, ids):
+        return self._pedir("GET", f"/rest/v1/vagas?select=*&id=in.({','.join(map(urllib.parse.quote, ids))})") if ids else []
+
+    def duvidas(self):
+        """As perguntas do Muse sobre uma vaga, respondidas ou não (robo/fila.py)."""
+        return self._pedir("GET", "/rest/v1/respostas?select=chave,pergunta,tipo,opcoes,resposta,dispensada&chave=like.vaga:*&order=criada_em")
+
+    def apagar_duvidas(self, vaga_id):
+        self._pedir("DELETE", f"/rest/v1/respostas?chave=like.vaga:{urllib.parse.quote(vaga_id)}:*", None, "return=minimal")
 
     def perguntar_no_app(self, linhas):
         """Pergunta que já está lá, respondida ou não, fica como está."""

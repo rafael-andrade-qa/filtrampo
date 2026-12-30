@@ -14,6 +14,8 @@ O código, a documentação e o histórico estão no GitHub. As vagas, o cadastr
 | `config.json`, `perfil.json`, `curriculo.json` | Sim, sem eles a busca não roda |
 | `chave-anthropic.txt` | Sim, para a nota do currículo com IA |
 | `muse.json` | Sim, liga o Muse |
+| `ia.json` | Se existir: liga o currículo por vaga com IA e guarda o teto de gasto |
+| `retornos.json`, `gastos-ia.json` | Se existirem: e-mails já lidos e gasto do mês |
 | `aprendizado.json`, `prospectadas.json` | Sim, se existirem |
 | `curriculos/`, `candidaturas/`, `avaliacoes/`, `avaliacao.json`, `curriculo-*.json` | Opcional: é o histórico |
 | `navegador/` | Não. São as entradas nos sites, presas ao computador antigo; você entra de novo quando precisar |

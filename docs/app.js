@@ -1,4 +1,4 @@
-import { confiavel, dados, grave, PrecisaEntrar } from "./dados.js";
+import { confiavel, dados, duvidasDe, grave, PrecisaEntrar } from "./dados.js";
 import { abrirFolha, avisar, fecharFolha, h, icone, menu, paginar, porta, quantosCabem, redesenharFolha, redondo, simbolo } from "./elemento.js";
 import { contar, VISOES } from "./metricas.js";
 
@@ -112,11 +112,14 @@ const NA_JANELA = ["preenchendo", "abrir", "conferir"];
 const andando = (c) => ["pedida", "muse"].includes(c?.situacao) || NA_JANELA.includes(c?.situacao);
 const pedidoDe = (v) => v.status === "aprovada" ? est.d.candidaturas.find((c) => c.vaga_id === v.id) : null;
 const RESUMO = { pedida: "Esperando o computador", preenchendo: "Preenchendo", abrir: "Aberta no computador", conferir: "Falta enviar no computador", muse: "Esperando o Muse" };
-const resumoDoPedido = (c) => c && (RESUMO[c.situacao] ?? "Não foi enviada");
+// Do Muse, a primeira frase do recado já é o resumo.
+const resumoDoPedido = (c) => c && (c.situacao === "muse" && c.recado?.split(".")[0] || (RESUMO[c.situacao] ?? "Não foi enviada"));
 function textoDoPedido(c) {
   if (c.situacao === "pedida") return est.d.candidaturas.some((x) => NA_JANELA.includes(x.situacao)) ? "Na fila. Há outra vaga aberta no computador."
     : Date.now() - Date.parse(c.pedida_em) > 60e3 ? "Esperando o computador. Confira se ele está ligado, com a busca aberta." : "Abrindo no computador...";
-  if (c.situacao === "muse") return c.recado || "Esperando o Muse. Abra o Muse no computador e peça para atender esta candidatura.";
+  // respondidas, o recado antigo ainda pede resposta até o computador atualizar
+  if (c.situacao === "muse" && /^O Muse tem/.test(c.recado ?? "") && !duvidasDe(est.d.duvidas, c.vaga_id).length) return "Respostas enviadas. O Muse continua daqui a pouco.";
+  if (c.situacao === "muse") return c.recado || "Esperando o Muse. A vaga já está na fila dele.";
   if (c.situacao === "preenchendo") return "Preenchendo no computador...";
   if (c.situacao === "abrir") return c.recado || "Aberta no computador. Vá até o formulário, que eu preencho.";
   if (c.situacao === "conferir") return c.faltam ? `Preenchida. ${c.faltam === 1 ? "Falta 1 resposta" : `Faltam ${c.faltam} respostas`}: complete e envie no computador.` : "Preenchida. Confira e envie no computador.";
@@ -128,10 +131,27 @@ function candidatar(v) {
     await dados.pedirCandidatura(v.id);
   }, "Pedido enviado ao computador");
 }
+// O que o Muse não soube responder. O botão envia tudo de uma vez, para ele não continuar pela metade.
+function responderAoMuse(v) {
+  const duvidas = duvidasDe(est.d.duvidas, v.id), ditas = new Map();
+  const campos = duvidas.map((d) => {
+    const anotar = (texto) => ditas.set(d.chave, texto.trim());
+    return h("div", { class: "duvida" }, h("div", { class: "forte" }, d.pergunta), d.opcoes.length
+      ? h("div", { class: "opcoes", role: "radiogroup", "aria-label": d.pergunta }, d.opcoes.map((o) => h("label", { class: "opcao" }, h("input", { type: "radio", name: d.chave, onchange: () => anotar(o) }), o)))
+      : h(d.tipo === "longo" ? "textarea" : "input", { class: "campo", type: d.tipo === "longo" ? null : "text", inputmode: d.tipo === "numero" ? "numeric" : null, maxlength: "1500", autocomplete: "off", "aria-label": d.pergunta, oninput: (e) => anotar(e.target.value) }));
+  });
+  abrirFolha("Perguntas do Muse", () => [...campos,
+    h("div", { class: "suave" }, "Em branco, ele decide. O que for só desta vaga é apagado quando ele terminar."),
+    h("button", { type: "button", class: "btn cheio grande", onclick: () => {
+      fecharFolha();
+      agir(() => dados.responderDuvidas(duvidas.map((d) => ({ chave: d.chave, resposta: ditas.get(d.chave) || null }))), "Respostas enviadas ao Muse");
+    } }, "Enviar respostas")]);
+}
 function blocoCandidatar(v) {
-  const c = pedidoDe(v), segue = andando(c);
+  const c = pedidoDe(v), segue = andando(c), duvidas = c?.situacao === "muse" ? duvidasDe(est.d.duvidas, v.id) : [];
   return h("div", { class: "papel corpo" },
     c ? h("div", { role: "status" }, comIcone(segue ? c.situacao === "conferir" ? "editar" : "relogio" : "alerta", textoDoPedido(c), segue ? "" : "alerta")) : null,
+    duvidas.length ? h("button", { type: "button", class: "btn cheio grande", "aria-haspopup": "dialog", onclick: () => responderAoMuse(v) }, icone("editar"), `Responder ${plural(duvidas.length, "pergunta", "perguntas")}`) : null,
     h("div", { class: "par" },
       h("button", { type: "button", class: "btn neutro grande", onclick: () => enviei(v) }, icone("feito"), "Já enviei"),
       !segue ? h("button", { type: "button", class: "btn cheio grande", onclick: () => candidatar(v) }, icone("enviar"), c ? "Tentar de novo" : "Candidatar")
@@ -152,7 +172,9 @@ function acompanhar() {
       if (!document.hidden && !est.ocupado && !editando()) {
         const agora = await dados.candidaturas();
         const enviada = agora.some((c) => c.situacao === "enviada" && vivos.some((x) => x.vaga_id === c.vaga_id));
-        const novo = enviada ? await dados.carregar() : { ...d, candidaturas: agora };
+        // recado novo do Muse pode trazer pergunta nova
+        const recados = (lista) => lista.filter((c) => c.situacao === "muse").map((c) => c.vaga_id + c.recado).sort().join();
+        const novo = enviada || recados(agora) !== recados(d.candidaturas) ? await dados.carregar() : { ...d, candidaturas: agora };
         if (est.d === d && !est.ocupado && !editando()) { // nada mudou por aqui enquanto a resposta vinha
           est.d = novo;
           if (enviada) avisar("Candidatura enviada");
@@ -281,6 +303,12 @@ function telaVaga() {
       h("button", { class: "btn cheio grande", onclick: () => candidatar(v) }, icone("enviar"), "Candidatar")) : barra(),
   ];
 }
+// Abre o Google Agenda já preenchido; quem salva é a pessoa. Nada vai para o Google antes do toque.
+export function enderecoDaAgenda(v) {
+  const hora = (ms) => new Date(ms).toISOString().replace(/[-:]|\.\d+/g, ""), inicio = Date.parse(v.compromisso_em);
+  return `https://calendar.google.com/calendar/render?${new URLSearchParams({ action: "TEMPLATE", text: `Entrevista: ${v.titulo} · ${nomeEmpresa(v)}`,
+    dates: `${hora(inicio)}/${hora(inicio + 3600e3)}`, details: [v.proximo, linkSeguro(v.link)].filter(Boolean).join("\n") })}`;
+}
 function decidir(v, status, texto) { recuar(); mudar([v.id], { status }, texto, { status: "nova" }); }
 
 function andamento(v) {
@@ -319,7 +347,8 @@ function andamento(v) {
     if (!await mudar([v.id], campos, `Etapa: ${ETAPAS[campos.status]}`, guardados(campos))) etapa.value = v.status;
   });
   return h("section", {}, h("div", { class: "cabeca" }, h("h2", {}, "Andamento"), situacao), h("div", { class: "papel corpo" },
-    h("div", { class: "dupla" }, h("label", {}, "Etapa", etapa), h("label", {}, "Data e hora", data)), passo));
+    h("div", { class: "dupla" }, h("label", {}, "Etapa", etapa), h("label", {}, "Data e hora", data)), passo,
+    v.compromisso_em && Date.parse(v.compromisso_em) > Date.now() ? h("a", { class: "btn neutro", href: enderecoDaAgenda(v), target: "_blank", rel: "noopener noreferrer" }, icone("relogio"), "Pôr na agenda") : null));
 }
 
 function telaPipeline() {

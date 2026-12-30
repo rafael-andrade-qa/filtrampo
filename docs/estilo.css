@@ -152,3 +152,10 @@ body:has(.porta){background:var(--azul)}
 /* Com o teclado aberto, só a marca fica em cima e o formulário inteiro cabe no que sobra. */
 @media(pointer:coarse){.digitando .palco{flex:none;padding-top:calc(10px + env(safe-area-inset-top));padding-bottom:12px}.digitando .lema,.digitando .figura{display:none}.digitando .entrar{flex:1}}
 @media(min-width:560px) and (min-height:640px){.porta{width:420px;margin:0 auto;justify-content:center}.palco{flex:0 1 460px;padding-inline:0}.entrar{border-radius:24px}}
+/* escolhas em pastilhas e as perguntas do Muse */
+.opcoes{display:flex;flex-wrap:wrap;gap:8px 6px}
+.opcao{position:relative;display:inline-flex;align-items:center;min-height:36px;padding:2px 12px;border:1px solid var(--borda);border-radius:18px;background:var(--papel);font-size:14px;font-weight:600;cursor:pointer}
+.opcao input{position:absolute;inset:-4px 0;width:100%;height:calc(100% + 8px);margin:0;opacity:0;cursor:pointer}
+.opcao:has(:checked){background:var(--azul);border-color:var(--azul);color:#fff}
+.opcao:has(:focus-visible){outline:3px solid #6f8bff;outline-offset:2px}
+.duvida{display:grid;gap:8px}
