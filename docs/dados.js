@@ -26,6 +26,11 @@ export function jaInformado({ pisos, ingles, cidade, niveis, contato, formacao, 
 export const ESSENCIAIS = ["dado:telefone", "dado:cidade"];
 export const faltamRespostas = (linhas, sabido) => linhas.filter((l) => !l.resposta && !l.dispensada && !sabido[l.chave]).length
   + ESSENCIAIS.filter((c) => !sabido[c] && !linhas.some((l) => l.chave === c)).length;
+export const grave = (v) => v.avisos.find((a) => a.grave);
+// Vaga que já pode vir marcada para aprovar: nota alta, anúncio lido e nenhum alerta grave.
+const NOTA_ALTA = 4;
+export const confiavel = (v) => v.status === "nova" && !v.preliminar && v.nota >= NOTA_ALTA && !grave(v);
+
 export class PrecisaEntrar extends Error {}
 const buscar = (endereco, opcoes) => fetch(endereco, opcoes).catch(() => { throw new Error("Sem conexão. Tente de novo."); });
 

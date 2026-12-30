@@ -218,6 +218,80 @@ class Nota(unittest.TestCase):
         self.assertEqual(regras.perguntas_pendentes(v, PERFIL, {"Java": 2}), ["Cypress"])
 
 
+class Assunto(unittest.TestCase):
+    """O que o título tem de próprio e o anúncio repete precisa estar no currículo."""
+    CONHECE = dict(PERFIL, palavras=set("analista de testes na empresa ficticia com kafka".split()))
+
+    def nota(self, titulo, extra, perfil=None, respostas=None):
+        return regras.avaliar(vaga(titulo=titulo, descricao=f"{vaga()['descricao']}\n{extra}"), CONFIG, perfil or self.CONHECE, respostas, (), AGORA)
+
+    def test_assunto_fora_do_curriculo_perde_um_ponto_e_avisa(self):
+        cheia = self.nota("QA Pleno", "Uso de Salesforce.")["nota"]
+        r = self.nota("QA Pleno Salesforce", "Uso de Salesforce.")
+        self.assertAlmostEqual(r["nota"], cheia - 1)
+        self.assertTrue(any(a["grave"] and "centrada em Salesforce" in a["texto"] for a in r["avisos"]))
+
+    def test_nao_perde_quando_conhece_ou_nao_da_para_saber(self):
+        cheia = self.nota("QA Pleno", "Uso de Salesforce.")["nota"]
+        sem_curriculo = dict(PERFIL, palavras=set())
+        casos = [("QA Pleno Kafka", "Uso de Kafka.", None), ("QA Pleno - Segmento Financeiro", "Clientes do setor financeiro.", None),
+                 ("QA Pleno Salesforce", "Outra coisa.", None), ("QA Pleno Salesforce", "Uso de Salesforce.", sem_curriculo)]
+        for titulo, extra, perfil in casos:
+            with self.subTest(titulo, extra=extra):
+                self.assertEqual(self.nota(titulo, extra, perfil)["nota"], cheia)
+
+    def test_habilidade_do_cadastro_ou_resposta_vale_como_conhecer(self):
+        avisa = lambda r: any("centrada em" in a["texto"] for a in r["avisos"])
+        self.assertTrue(avisa(self.nota("QA Pleno AWS", "Uso de AWS.")))
+        self.assertFalse(avisa(self.nota("QA Pleno AWS", "Uso de AWS.", respostas={"AWS": 2})))
+        self.assertFalse(avisa(self.nota("QA Pleno Cypress", "Uso de Cypress.")))
+
+    def test_palavras_vem_do_trabalho_e_nao_do_contato(self):
+        palavras = cadastro.palavras_do_curriculo(dict(Curriculo.ORIGINAL, nome="Fulano Salesforce", contato=["salesforce@example.com"], resumo=["Testes com Kafka."]))
+        self.assertIn("kafka", palavras)
+        self.assertNotIn("salesforce", palavras)
+        self.assertEqual(cadastro.palavras_do_curriculo(None), set())
+
+
+class AnuncioInteiro(unittest.TestCase):
+    LONGO = "Contratação PJ.\n" + "Buscamos alguém organizado para o nosso time de produto.\n" * 10
+
+    def test_nivel_dito_no_texto(self):
+        base = vaga()["descricao"]
+        for linha in ("Senioridade: Júnior", "Nível: Estágio", "Nível da vaga: Jr"):
+            with self.subTest(linha):
+                self.assertIn("Nível", avaliar(titulo="Analista de QA", descricao=f"{base}\n{linha}")["motivo"])
+        self.assertEqual(avaliar(titulo="Analista de QA", descricao=f"{base}\nSenioridade: Pleno")["nivel"], "pleno")
+        # o título manda, e frase que só cita o nível não conta
+        self.assertEqual(avaliar(titulo="QA Pleno", descricao=f"{base}\nSenioridade: Júnior")["status"], "nova")
+        self.assertEqual(avaliar(titulo="Analista de QA", descricao=f"{base}\nApoiar analistas de nível júnior do time.")["status"], "nova")
+
+    def test_banco_de_talentos_gera_alerta_grave(self):
+        base = vaga()["descricao"]
+        tem = lambda r: any(a["grave"] and "Banco de talentos" in a["texto"] for a in r["avisos"])
+        for campos in ({"titulo": "[Banco de Talentos] QA Pleno"}, {"titulo": "Pool de Talentos - QA Pleno"}, {"descricao": base + "\nEstamos formando um banco de talentos."}):
+            with self.subTest(campos):
+                self.assertTrue(tem(avaliar(**campos)))
+        self.assertFalse(tem(avaliar(descricao=base + "\nSe não for agora, você fica no nosso banco de talentos.")))
+
+    def test_anuncio_longo_com_um_requisito_que_falta_nao_ganha_o_minimo(self):
+        r = avaliar(descricao=self.LONGO + "Experiência com AWS.")
+        self.assertEqual((r["status"], r["preliminar"]), ("descartada", False))
+        self.assertIn("abaixo da mínima", r["motivo"])
+
+    def test_poucos_requisitos_nao_chegam_ao_topo(self):
+        dois = avaliar(descricao=self.LONGO + "Testes de API e E2E.")["nota"]
+        cinco = avaliar({"Cypress": 3, "Java": 3, "C#": 3}, descricao=self.LONGO + "Testes de API, E2E, Cypress, Java e C#.")["nota"]
+        self.assertLess(dois, cinco)
+
+    def test_anuncio_longo_sem_requisito_reconhecido_fica_para_conferir(self):
+        r = avaliar(descricao=self.LONGO)
+        self.assertEqual((r["status"], r["nota"], r["preliminar"]), ("nova", 3.0, True))
+        textos = [a["texto"] for a in r["avisos"]]
+        self.assertTrue(any("Não reconheci" in t for t in textos))
+        self.assertFalse(any("curta demais" in t for t in textos))
+
+
 class Repetidas(unittest.TestCase):
     def test_canal_direto_vence_o_linkedin(self):
         novas, _ = ciclo.separar([vaga(canal="LinkedIn", descricao=""), vaga(canal="Gupy")], [], CONFIG, PERFIL, {}, AGORA)

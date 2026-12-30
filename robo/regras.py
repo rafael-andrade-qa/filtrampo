@@ -259,6 +259,83 @@ def titulo_limpo(titulo):
     return normalizar(_FLEXAO.sub("", titulo))
 
 
+# ---------- O assunto do título ----------
+
+_LIGA = frozenset("de da do das dos e em para com a o the of and for in with na no".split())
+# Palavras de título que não dizem o assunto da vaga: função, nível, modelo, contrato e chamada.
+_GENERICA = frozenset("""analista analistas especialista tecnico tecnica engenheiro engenheira engineer analyst specialist desenvolvedor desenvolvedora developer consultor consultora assistente auxiliar
+    coordenador coordenadora lider lead tech pessoa profissional junior jr pleno pl senior sr i ii iii iv mid level middle estagio trainee remoto remota remote hibrido hibrida hybrid presencial home office
+    anywhere brasil brazil latam clt pj cooperado freelancer temporario temporaria contract full part time vaga vagas banco talentos talento pool oportunidade afirmativa exclusiva pcd pessoas deficiencia mulheres urgente novo nova
+    squad area projeto projetos cliente segmento portugues portuguese qa quality assurance qualidade teste testes test testing tester software sistema sistemas ti
+    automacao automation automatizado automatizada automatizados automatizador automatizadora manual manuais funcional funcionais""".split())
+
+
+def assunto(vaga, area):
+    """O que o título tem de próprio e o anúncio repete: "QA Salesforce" -> ["salesforce"]. É o centro da vaga, mesmo fora do dicionário da área."""
+    partes = re.split(r"[()|,;:/]|\s[-–—]\s", re.sub(r"\[[^\]]*\]|\([ao]s?\)", " ", vaga.get("titulo") or ""))
+    titulo = " | ".join(titulo_limpo(p) for p in partes)
+    for padrao in padroes_do_titulo(None, area):
+        titulo = padrao.sub(" | ", titulo)
+    fora = _GENERICA | set(normalizar(f"{vaga.get('empresa') or ''} {vaga.get('local') or ''}").split())
+    anuncio, grupos = set(normalizar(vaga.get("descricao")).split()), [[]]
+    for palavra in titulo.split():
+        if palavra in _LIGA:
+            if grupos[-1]:
+                grupos[-1].append(palavra)
+        elif palavra in fora or palavra.isdigit() or len(palavra) < 2 or palavra not in anuncio:
+            grupos.append([])
+        else:
+            grupos[-1].append(palavra)
+    achados = []
+    for grupo in grupos:
+        while grupo and grupo[-1] in _LIGA:
+            grupo.pop()
+        if grupo:
+            achados.append(" ".join(grupo))
+    return list(dict.fromkeys(achados))
+
+
+def _como_no_titulo(termo, titulo):
+    """O termo com as maiúsculas e os acentos do título."""
+    palavras, n = titulo.split(), len(termo.split())
+    return next((" ".join(palavras[i:i + n]).strip("()[],;:|/-") for i in range(len(palavras)) if normalizar(" ".join(palavras[i:i + n])) == termo), termo)
+
+
+# Ramo do cliente: conhecer ajuda, mas não é o que a vaga exige de quem testa.
+_RAMO = frozenset("""financeiro financeira financas bancario bancaria banking varejo varejista mineracao saude hospitalar seguros seguradora educacao educacional industria industrial agro agronegocio
+    logistica telecom telecomunicacoes energia governo publico juridico imobiliario ecommerce pagamentos""".split())
+
+
+def assunto_que_falta(vaga, area, perfil, respostas):
+    """O centro da vaga, com as letras do título, se nada dele está no currículo. Sem currículo, não dá para dizer."""
+    if not perfil.get("palavras"):
+        return []
+    centrais = [t for t in assunto(vaga, area) if not set(t.split()) - _LIGA <= _RAMO]
+    tem = [padrao_da_habilidade(h) for h in perfil["habilidades"]
+           if not h.get("desligada") and (h["situacao"] != "falta" or (respostas.get(h["nome"]) or 0) > 0)]
+    faltam = [t for t in centrais if not set(t.split()) - _LIGA <= perfil["palavras"] and not any(p.search(t) for p in tem)]
+    return [_como_no_titulo(t, vaga["titulo"]) for t in faltam] if len(faltam) == len(centrais) else []
+
+
+# ---------- Avaliação ----------
+
+_RESERVA = re.compile(r"\b(banco|pool|pipe|pipeline) de (talentos|curriculos)\b|\btalent pool\b")
+_FORMANDO_RESERVA = re.compile(r"\b(formando|criando|montando|construindo|para (o )?nosso) (um |o |nosso )?(novo )?(banco|pool|pipe|pipeline) de (talentos|curriculos)\b")
+_NIVEL_NO_TEXTO = re.compile(r"(?:senioridade|nivel(?: da vaga| do cargo| de senioridade| hierarquico)?) (?=(?:estagi|trainee|jr|junior|pl|pleno|sr|senior|especialista))(.+)")
+DESCONTO_DO_ASSUNTO = 1.0
+TEXTO_CURTO = 400  # letras; abaixo disso o anúncio não diz o bastante para julgar
+POUCOS_REQUISITOS = 3
+
+
+def nivel_no_texto(descricao, aceitos=_NIVEIS_PADRAO):
+    """O nível de uma linha como "Senioridade: Júnior". Vale só quando o título não diz."""
+    for frase in frases(descricao):
+        achado = _NIVEL_NO_TEXTO.fullmatch(normalizar(frase))
+        if achado and len(achado[1].split()) <= 4:
+            return nivel_da_vaga(achado[1], aceitos)
+    return None
+
+
 def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
     """Devolve a vaga com status, nota, motivo, requisitos e avisos."""
     respostas = respostas or {}
@@ -275,7 +352,7 @@ def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
     cargo = cargo_de(config)
     certo, talvez = padroes_do_titulo(config.get("termos"), cargo)
     fala_da_area = cargo["contexto"].search(normalizar(descricao))
-    nivel = nivel_da_vaga(vaga["titulo"], aceitos)
+    nivel = nivel_da_vaga(vaga["titulo"], aceitos) or nivel_no_texto(descricao, aceitos)
     contratos = contratos_da_vaga(tudo)
     maximo = vaga.get("salario_max") or maior_salario(descricao)
     modalidade = modalidade_da_vaga(vaga)
@@ -343,6 +420,8 @@ def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
         avisos.append({"grave": True, "texto": "Vaga afirmativa. Confira para qual grupo."})
     if not normalizar(vaga.get("empresa")):
         avisos.append({"grave": True, "texto": "Empresa não informada. Confira o bloqueio antes de enviar."})
+    if _RESERVA.search(titulo) or _FORMANDO_RESERVA.search(normalizar(descricao)):
+        avisos.append({"grave": True, "texto": "Banco de talentos: pode não haver vaga aberta agora."})
     # Alerta sem descrição não perde ponto: a falta de informação é do e-mail, não da vaga.
     desconto = 0
     if modalidade is None and modelos != ["remoto"]:
@@ -353,6 +432,10 @@ def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
             desconto = DESCONTO_SEM_MODALIDADE
             texto = f"Não diz se é remota e cita {vaga['local'].strip()}. Perdeu 1 ponto."
         avisos.append({"grave": True, "texto": texto})
+    falta_o_assunto = assunto_que_falta(vaga, cargo, perfil, respostas)
+    if falta_o_assunto:
+        desconto += DESCONTO_DO_ASSUNTO
+        avisos.append({"grave": True, "texto": f"Vaga centrada em {', '.join(falta_o_assunto)}, que não está no seu currículo. Perdeu 1 ponto."})
     if de_onde == "mundo":
         avisos.append({"grave": False, "texto": "Vaga de fora do Brasil que aceita quem mora aqui." + (" O anúncio é em espanhol." if idioma(descricao) == "es" else "")})
     if ingles == "talvez":
@@ -365,14 +448,19 @@ def avaliar(vaga, config, perfil, respostas=None, conhecidas=(), agora=None):
     requisitos = _requisitos(descricao, perfil, respostas)
     saida["requisitos"] = requisitos
     bonus = (0.4 if "PJ" in contratos else 0) + (0.3 if nivel else 0) + (0.3 if _recente(vaga, agora) else 0)
-    if len(requisitos) >= 2:
+    if requisitos and all(r["situacao"] == "falta" for r in requisitos):
+        bonus = 0  # PJ, nível e data não salvam a vaga em que nada combina
+    curto = len(descricao.strip()) < TEXTO_CURTO
+    if len(requisitos) >= 2 or (requisitos and not curto):
         pesos = [0.5 if r["desejavel"] else 1.0 for r in requisitos]
-        cobertura = sum(p * _VALOR[r["situacao"]] for p, r in zip(pesos, requisitos)) / sum(pesos)
+        # Em anúncio longo, poucos requisitos reconhecidos provam pouco: o que falta para o mínimo conta pela metade.
+        duvida = 0 if curto else max(0, POUCOS_REQUISITOS - sum(pesos))
+        cobertura = (sum(p * _VALOR[r["situacao"]] for p, r in zip(pesos, requisitos)) + 0.5 * duvida) / (sum(pesos) + duvida)
         nota = 1 + 3 * cobertura + bonus
     else:
         saida["preliminar"] = True
-        nota = 3.0 + bonus
-        avisos.append({"grave": False, "texto": "Descrição curta demais. A nota é preliminar."})
+        nota = 3.0 + (bonus if curto else 0)
+        avisos.append({"grave": False, "texto": "Descrição curta demais. A nota é preliminar." if curto else "Não reconheci o que a vaga pede. A nota é preliminar: leia o anúncio."})
     saida["nota"] = round(max(min(nota, 5) - desconto, 0), 1)
 
     if saida["nota"] < config["nota_minima"]:

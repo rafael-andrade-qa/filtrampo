@@ -34,7 +34,7 @@ O `vigiar` tem três linhas de trabalho ao mesmo tempo, para uma não segurar a 
 ## O caminho de uma vaga
 
 1. **Coletar**: `ciclo.coletar` chama as fontes de `fontes.py`. Cada leitor `ler_*` só traduz a resposta do site para o formato comum, sem rede, e por isso tem teste. Cada `buscar_*` faz os pedidos.
-2. **Avaliar**: `regras.avaliar` descarta com motivo ou dá nota de 1 a 5. As escolhas da pessoa chegam por `cadastro.aplicar`.
+2. **Avaliar**: `regras.avaliar` descarta com motivo ou dá nota de 1 a 5, comparando o anúncio com as habilidades e o assunto do título com o currículo. As escolhas da pessoa chegam por `cadastro.aplicar`.
 3. **Gravar**: `banco.inserir`. A `chave` da vaga evita repetição.
 4. **Decidir**: a pessoa aprova, pula ou toca em Candidatar no app. `status` vira `aprovada`.
 5. **Currículo**: `curriculo.gerar_aprovadas` monta o PDF da vaga, só reordenando e omitindo trechos.

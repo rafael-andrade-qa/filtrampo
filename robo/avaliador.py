@@ -11,7 +11,7 @@ from collections import Counter
 
 from . import ia
 from .cadastro import CARGOS, cargo_de, padroes_do_titulo
-from .regras import _requisitos, padrao_da_habilidade, titulo_limpo
+from .regras import _LIGA, _como_no_titulo, _requisitos, assunto, padrao_da_habilidade, titulo_limpo
 from .texto import normalizar
 
 PESOS_ATS = {"palavras": 60, "titulo": 15, "estrutura": 25}
@@ -52,46 +52,6 @@ def _estrutura(c):
         (bool(c.get("competencias") or c.get("ferramentas")), "Inclua uma lista de competências ou ferramentas."),
         (bool(c.get("formacao")), "Inclua a formação."),
     ]
-
-
-_LIGA = frozenset("de da do das dos e em para com a o the of and for in with na no".split())
-# Palavras de título que não dizem o assunto da vaga: função, nível, modelo, contrato e chamada.
-_GENERICA = frozenset("""analista analistas especialista tecnico tecnica engenheiro engenheira engineer analyst specialist desenvolvedor desenvolvedora developer consultor consultora assistente auxiliar
-    coordenador coordenadora lider lead tech pessoa profissional junior jr pleno pl senior sr i ii iii iv mid level middle estagio trainee remoto remota remote hibrido hibrida hybrid presencial home office
-    anywhere brasil brazil latam clt pj cooperado freelancer temporario temporaria contract full part time vaga vagas banco talentos talento pool oportunidade afirmativa exclusiva pcd pessoas deficiencia mulheres urgente novo nova
-    squad area projeto projetos cliente segmento portugues portuguese qa quality assurance qualidade teste testes test testing tester software sistema sistemas ti
-    automacao automation automatizado automatizada automatizados automatizador automatizadora manual manuais funcional funcionais""".split())
-
-
-def assunto(vaga, area):
-    """O que o título tem de próprio e o anúncio repete: "QA Salesforce" -> ["salesforce"]. É o centro da vaga, mesmo fora do dicionário da área."""
-    partes = re.split(r"[()|,;:/]|\s[-–—]\s", re.sub(r"\[[^\]]*\]|\([ao]s?\)", " ", vaga.get("titulo") or ""))
-    titulo = " | ".join(titulo_limpo(p) for p in partes)
-    for padrao in padroes_do_titulo(None, area):
-        titulo = padrao.sub(" | ", titulo)
-    fora = _GENERICA | set(normalizar(f"{vaga.get('empresa') or ''} {vaga.get('local') or ''}").split())
-    anuncio, grupos = set(normalizar(vaga.get("descricao")).split()), [[]]
-    for palavra in titulo.split():
-        if palavra in _LIGA:
-            if grupos[-1]:
-                grupos[-1].append(palavra)
-        elif palavra in fora or palavra.isdigit() or len(palavra) < 2 or palavra not in anuncio:
-            grupos.append([])
-        else:
-            grupos[-1].append(palavra)
-    achados = []
-    for grupo in grupos:
-        while grupo and grupo[-1] in _LIGA:
-            grupo.pop()
-        if grupo:
-            achados.append(" ".join(grupo))
-    return list(dict.fromkeys(achados))
-
-
-def _como_no_titulo(termo, titulo):
-    """O termo com as maiúsculas e os acentos do título."""
-    palavras, n = titulo.split(), len(termo.split())
-    return next((" ".join(palavras[i:i + n]).strip("()[],;:|/-") for i in range(len(palavras)) if normalizar(" ".join(palavras[i:i + n])) == termo), termo)
 
 
 def ats(c, vaga=None, config=None):

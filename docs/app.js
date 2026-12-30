@@ -1,4 +1,4 @@
-import { dados, PrecisaEntrar } from "./dados.js";
+import { confiavel, dados, grave, PrecisaEntrar } from "./dados.js";
 import { abrirFolha, avisar, fecharFolha, h, icone, menu, paginar, porta, quantosCabem, redesenharFolha, redondo, simbolo } from "./elemento.js";
 import { contar, VISOES } from "./metricas.js";
 
@@ -46,7 +46,6 @@ const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 const linkSeguro = (u) => { try { return new URL(u).protocol === "https:" ? u : null; } catch { return null; } };
 const nomeEmpresa = (v) => v.empresa || "Empresa não informada";
 const linhaMeta = (v) => [nomeEmpresa(v), v.contrato, v.canal].filter(Boolean).join(" · ");
-const grave = (v) => v.avisos.find((a) => a.grave);
 
 function ha(iso) {
   const min = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
@@ -80,8 +79,8 @@ async function agir(acao, texto, desfazer) {
 }
 const mudar = (ids, campos, texto, antes) => agir(() => dados.mudar(ids, campos), texto, antes && (() => agir(() => dados.mudar(ids, antes), "Desfeito")));
 
-// Vagas com alerta grave e descartadas começam desmarcadas.
-const selecionada = (v) => est.marcadas.has(v.id) || (v.status === "nova" && !grave(v) && !est.desmarcadas.has(v.id));
+// Só a vaga confiável começa marcada. As outras aparecem desmarcadas, com o motivo.
+const selecionada = (v) => est.marcadas.has(v.id) || (confiavel(v) && !est.desmarcadas.has(v.id));
 function alternar(v) {
   const estava = selecionada(v);
   est.marcadas.delete(v.id); est.desmarcadas.delete(v.id);
@@ -244,7 +243,8 @@ function telaHoje() {
             h("button", { class: "texto", onclick: () => abrir(v) },
               h("span", { class: "lado" }, h("span", { class: "forte uma" }, v.titulo), v.nota == null ? null : h("span", { class: "nota" }, `${v.preliminar ? "~" : ""}${numero(v.nota)}`)),
               h("span", { class: "suave uma" }, linhaMeta(v)),
-              v.status === "descartada" ? comIcone("bloqueio", v.motivo, "suave") : grave(v) ? comIcone("alerta", grave(v).texto, "alerta") : null));
+              v.status === "descartada" ? comIcone("bloqueio", v.motivo, "suave") : grave(v) ? comIcone("alerta", grave(v).texto, "alerta")
+                : confiavel(v) ? null : h("span", { class: "suave uma" }, v.preliminar ? "Nota preliminar: leia o anúncio" : v.motivo)));
           return linha;
         }) : h("div", { class: "vazio" }, fora ? `Nada neste filtro. ${plural(fora, "vaga ficou", "vagas ficaram")} de fora.` : "Tudo em dia. As próximas vagas aparecem aqui.")),
         fatia.length ? h("div", { class: "rodape" }, botoes, aprovar) : null)),

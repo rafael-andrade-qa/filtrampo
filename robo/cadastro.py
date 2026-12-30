@@ -87,6 +87,18 @@ def padroes_do_titulo(termos=None, cargo=CARGOS[CARGO_PADRAO]):
     return tuple(re.compile(rf"\b({'|'.join(p)})(?![a-z0-9])") if p else _NADA for p in (certos, talvez))
 
 
+def palavras_do_curriculo(curriculo):
+    """As palavras do que a pessoa escreveu sobre o trabalho dela, para saber se o assunto de uma vaga é conhecido. Nome e contato ficam fora."""
+    def textos(x):
+        if isinstance(x, str):
+            yield x
+        elif isinstance(x, (list, dict)):
+            for item in x.values() if isinstance(x, dict) else x:
+                yield from textos(item)
+    campos = ("titulo", "resumo", "competencias", "ferramentas", "experiencias", "formacao")
+    return set(normalizar(" ".join(textos([(curriculo or {}).get(c) for c in campos]))).split())
+
+
 def aplicar(linha, grupos, config, perfil, curriculo=None):
     """O cadastro do banco vale mais que os arquivos. Sem cadastro, valem os arquivos."""
     if not linha:
@@ -94,7 +106,7 @@ def aplicar(linha, grupos, config, perfil, curriculo=None):
     habilidades = [dict(h, situacao="falta", prova="Você desmarcou no cadastro") if h.get("desligada") else h
                    for h in linha["habilidades"]]
     return (dict(config, grupos=grupos, **{c: linha[c] for c in _REGRAS if c in linha}),
-            {"habilidades": habilidades}, linha.get("curriculo") or curriculo)
+            {"habilidades": habilidades, "palavras": palavras_do_curriculo(linha.get("curriculo") or curriculo)}, linha.get("curriculo") or curriculo)
 
 
 def dos_arquivos(config, perfil, curriculo=None):

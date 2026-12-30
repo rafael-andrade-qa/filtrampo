@@ -207,6 +207,15 @@ class JaInformado(unittest.TestCase):
                              {k: v for k, v in bot.items() if v and k in ("telefone", "cidade", "github", "ingles", "pretensao_pj", "pretensao_clt")})
 
 
+class Marcadas(unittest.TestCase):
+    def test_so_comeca_marcada_nota_alta_lida_e_sem_alerta_grave(self):
+        base = {"status": "nova", "nota": 4, "preliminar": False, "avisos": [{"grave": False, "texto": "Salário não informado."}]}
+        casos = [base, {**base, "nota": 3.9}, {**base, "nota": None}, {**base, "preliminar": True}, {**base, "status": "descartada"},
+                 {**base, "avisos": [{"grave": True, "texto": "x"}]}]
+        self.assertEqual(no_app(self, "async (v) => (await import('/dados.js')).confiavel && v.map((await import('/dados.js')).confiavel)", casos),
+                         [True, False, False, False, False, False])
+
+
 class Metricas(unittest.TestCase):
     def test_conta_envios_respostas_e_entrevistas_por_grupo(self):
         dia = "2026-12-28T15:00:00Z"
