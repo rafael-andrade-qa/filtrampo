@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from robo import candidatura as c, muse
+from robo import candidatura as c, fila, muse
 from robo.__main__ import candidatar, registrar_muse
 from robo.banco import Banco
 
@@ -165,7 +165,7 @@ class Revisao(unittest.TestCase):
         self.assertEqual(self.conferir([], [{"n": 9, "valor": "x"}]), ([], [], [], []))
 
 
-class Registro(unittest.TestCase):
+class ComRegistro(unittest.TestCase):
     """O caminho por arquivos: o Muse conta o que fez, o robô guarda, aprende e avisa o app."""
     CHAVE = "a" * 32
 
@@ -178,6 +178,10 @@ class Registro(unittest.TestCase):
         def respostas(self): return {}
         def respostas_prontas(self): return {"dado:telefone": "+55 81 90000-0000"}
         def situar_candidatura(self, id_, **campos): self.ditas.append((campos["situacao"], campos["faltam"], campos["recado"]))
+        def candidaturas_do_muse(self): return ["v1"]
+        def duvidas(self): return []
+        def guardar_resumo(self, id_, resumo): self.resumo = resumo
+        def marcar_enviada(self, id_, quando): self.vaga["status"] = "enviada"
         def perguntar_no_app(self, linhas): self.perguntas += [l["chave"] for l in linhas]
         def guardar_aprendidas(self, respostas): self.aprendidas.update(respostas)
 
@@ -203,6 +207,8 @@ class Registro(unittest.TestCase):
     def conferir(self):
         registrar_muse(self.banco, {}, {}, None, self.privado, lambda *_: None)
 
+
+class Registro(ComRegistro):
     def test_guarda_tudo_e_aponta_o_que_olhar(self):
         r = self.pedir()
         self.assertEqual(([x["n"] for x in r["corrigir"]], r["revisar"], [f["n"] for f in r["faltam"]]), ([2], [], [3, 4]))
@@ -211,7 +217,7 @@ class Registro(unittest.TestCase):
         self.assertEqual((situacao, faltam), ("muse", 1))  # o aceite não conta: é sempre da pessoa
         self.assertIn("Conte sobre um projeto", recado)
         registro = c.registros(self.privado / "candidaturas")[0]
-        self.assertEqual(registro["respostas"][0], {"pergunta": "Telefone", "resposta": "+55 81 90000-0000", "origem": "muse"})
+        self.assertEqual(registro["respostas"][0], {"pergunta": "Telefone", "resposta": "+55 81 90000-0000", "origem": "muse", "fonte": "perfil"})
         self.assertIn("revisar", registro["respostas"][1])
         self.assertIsNone(registro["enviada_em"])
         self.assertEqual(self.banco.perguntas, ["voce possui cnpj ativo"])  # fica no app para ela responder uma vez
@@ -297,6 +303,123 @@ class Registro(unittest.TestCase):
         # como ele não some sozinho, a pessoa precisa poder cancelar
         app = (Path(__file__).parents[1] / "docs" / "dados.js").read_text(encoding="utf-8")
         self.assertRegex(app, r"cancelarCandidatura\(id\).*in\.\(pedida,muse\)")
+
+
+class Envio(ComRegistro):
+    """Com "enviar" ligado, o toque em Candidatar autoriza o Muse a enviar, mas só o que está inteiro e sem nada a conferir."""
+    CNPJ, PCD = "Você possui CNPJ ativo?", "Você é uma pessoa com deficiência (PcD)?"
+
+    def setUp(self):
+        super().setUp()
+        (self.privado / "muse.json").write_text('{"ativo": true, "enviar": true}', encoding="utf-8")
+        self.duvidas, self.pedidos = [], ["v1"]
+        self.banco.duvidas = lambda: self.duvidas
+        self.banco.candidaturas_do_muse = lambda: self.pedidos
+        self.banco.perguntar_no_app = lambda linhas: self.duvidas.extend(dict(l, resposta=None, dispensada=False) for l in linhas if l["chave"].startswith("vaga:"))
+        self.inteira = dict(campos=[campo(1, "Telefone"), campo(2, "Li e aceito a política de privacidade", "aceite", ["Sim"])],
+                            respostas=[{"n": 1, "valor": "+55 81 90000-0000"}, {"n": 2, "valor": "Sim"}])
+
+    def avisar(self, situacao, **mais):
+        return self.pedir(json.dumps({"situacao": situacao, **mais}))
+
+    def ponto(self):
+        return fila.guardado(self.privado / "candidaturas", self.CHAVE[:12])
+
+    def registro(self):
+        return c.registros(self.privado / "candidaturas")[0]
+
+    def test_inteira_e_liberada_uma_vez_e_marcada_quando_o_site_confirma(self):
+        self.pedir(**self.inteira)
+        self.assertEqual((self.avisar("revisao")["liberada"], self.ponto()), (True, "enviando"))
+        self.assertIn("enviando", self.banco.ditas[-1][2])
+        de_novo = self.avisar("revisao")
+        self.assertFalse(de_novo["liberada"], "enviar duas vezes duplicaria a candidatura")
+        self.assertEqual(self.banco.vaga["status"], "aprovada")
+        self.avisar("enviada")
+        self.assertEqual((self.banco.vaga["status"], self.banco.ditas[-1][0]), ("enviada", "enviada"))
+        self.assertTrue(self.registro()["enviada_em"])
+        self.assertEqual([(r["pergunta"], r["resposta"], r["de"]) for r in self.banco.resumo["respostas"]],
+                         [("Telefone", "+55 81 90000-0000", "perfil"), ("Li e aceito a política de privacidade", "Aceito", "muse")])
+
+    def test_nao_libera_com_algo_faltando_ou_errado(self):
+        casos = (dict(self.inteira, respostas=self.inteira["respostas"][:1]),
+                 dict(self.inteira, respostas=[{"n": 1, "valor": "11 11111-1111"}, {"n": 2, "valor": "Sim"}]),
+                 dict(campos=[campo(1, "Aceito receber novidades e os termos", "aceite", ["Sim"])], respostas=[{"n": 1, "valor": "Sim"}]),
+                 dict(campos=[campo(1, self.PCD)], respostas=[{"n": 1, "valor": "Não"}]),
+                 dict(campos=[campo(1, "Currículo", "arquivo")], respostas=[]))
+        for caso in casos:
+            with self.subTest(caso):
+                muse.limpar_conferencia(self.privado / "candidaturas", self.banco.vaga)
+                self.pedir(**caso)
+                r = self.avisar("revisao")
+                self.assertEqual((r["liberada"], len(r["falta_para_enviar"]), self.ponto()), (False, 1, "em_revisao"))
+                self.assertIn("Confira e envie", self.banco.ditas[-1][2])
+
+    def test_o_que_falta_em_uma_pagina_vale_na_revisao_da_ultima(self):
+        self.pedir(campos=[campo(1, self.CNPJ)], respostas=[])
+        self.pedir(**self.inteira)
+        self.assertEqual(self.avisar("revisao")["falta_para_enviar"], [f"{self.CNPJ}: falta responder"])
+        self.pedir(campos=[campo(1, self.CNPJ)], respostas=[{"n": 1, "valor": "Sim", "da_pessoa": True}])
+        self.assertTrue(self.avisar("revisao")["liberada"])
+
+    def test_sem_pagina_contada_pedido_cancelado_ou_desligado_nao_libera(self):
+        self.assertFalse(self.avisar("revisao")["liberada"])
+        self.pedir(**self.inteira)
+        self.pedidos.clear()
+        self.assertNotIn("liberada", self.avisar("revisao"))
+        self.pedidos.append("v1")
+        (self.privado / "muse.json").write_text('{"ativo": true}', encoding="utf-8")
+        self.assertNotIn("liberada", self.avisar("revisao"))
+
+    def test_deducao_vira_pergunta_para_confirmar(self):
+        turno = campo(1, "Prefere manhã ou tarde?")
+        for resposta, liberada in (("Tarde", True), (None, True), ("Manhã", False)):
+            with self.subTest(resposta):
+                self.duvidas.clear()
+                muse.limpar_conferencia(self.privado / "candidaturas", self.banco.vaga)
+                self.pedir(campos=[turno], respostas=[{"n": 1, "valor": "Tarde"}])
+                self.assertEqual((self.avisar("revisao")["confirmar"], self.ponto()), ([turno["rotulo"]], "esperando_a_pessoa"))
+                self.assertEqual([d["opcoes"] for d in self.duvidas], [["Tarde"]], "o app mostra a resposta dele já escrita")
+                self.duvidas[0].update(resposta=resposta, dispensada=not resposta)
+                r = self.avisar("revisao")
+                self.assertEqual(r["liberada"], liberada)
+        self.pedir(campos=[turno], respostas=[{"n": 1, "valor": "Manhã"}])
+        self.assertTrue(self.avisar("revisao")["liberada"], "trocou pela resposta dela")
+
+    def test_falha_ao_enviar_pede_para_conferir_no_site(self):
+        self.pedir(**self.inteira)
+        self.avisar("revisao")
+        self.avisar("travou", erros=["Apareceu um CAPTCHA"])
+        self.assertEqual(self.banco.ditas[-1][0], "parou")
+        self.assertIn("Confira no site se foi enviada", self.banco.ditas[-1][2])
+
+    def test_o_pacote_so_fala_em_enviar_se_estiver_ligado(self):
+        ligado, desligado = (json.dumps([muse.montar_pacote(VAGA, CURRICULO, {}, {}, enviar=e)["limites"], muse.como_registrar("x", self.banco.vaga, e)["passos"]], ensure_ascii=False) for e in (True, False))
+        self.assertIn("liberada", ligado)
+        self.assertNotIn("liberada", desligado)
+        self.assertIn("não enviar: parar", desligado)
+
+
+class PaginaRecontada(ComRegistro):
+    def test_resposta_que_nao_veio_de_novo_continua_no_registro(self):
+        """O caso real: o Muse voltou depois da dúvida e contou a mesma página só com o que mudou."""
+        pcd = "1. Você é uma pessoa com deficiência (PcD)? *"
+        campos = [campo(1, pcd, "escolha", ["Sim", "Não"]), campo(2, "Aceita viajar a trabalho?"), campo(3, "Alguma observação?", obrigatorio=False)]
+        self.pedir(campos=campos, respostas=[{"n": 2, "valor": "Sim"}])
+        self.banco.duvidas = lambda: [{"chave": "vaga:v1:x", "pergunta": pcd, "resposta": "Não", "dispensada": False}]
+        self.pedir(campos=campos, respostas=[{"n": 3, "valor": "Nenhuma"}])
+        registro = c.registros(self.privado / "candidaturas")[0]
+        self.assertEqual({r["pergunta"]: (r["resposta"], r["origem"]) for r in registro["respostas"]},
+                         {"Aceita viajar a trabalho?": ("Sim", "muse"), "Alguma observação?": ("Nenhuma", "muse"), pcd: ("Não", "pessoa")})
+        self.assertEqual(registro["faltam"], [])
+        self.pedir(json.dumps({"situacao": "revisao"}))
+        self.assertEqual({r["pergunta"]: r["de"] for r in self.banco.resumo["respostas"]}[pcd], "voce")
+
+    def test_pedido_novo_nao_mistura_com_o_registro_antigo(self):
+        self.pedir()
+        muse.limpar_conferencia(self.privado / "candidaturas", self.banco.vaga)
+        self.assertEqual(c.registros(self.privado / "candidaturas"), [])
+        self.assertEqual(len(list((self.privado / "candidaturas" / "antigas").iterdir())), 1, "o antigo fica guardado")
 
 
 class AprendizadoEResumo(unittest.TestCase):

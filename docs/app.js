@@ -1,3 +1,4 @@
+import { resumirAnuncio } from "./anuncio.js";
 import { confiavel, dados, duvidasDe, grave, PrecisaEntrar } from "./dados.js";
 import { abrirFolha, avisar, fecharFolha, h, icone, menu, paginar, porta, quantosCabem, redesenharFolha, redondo, simbolo } from "./elemento.js";
 import { contar, VISOES } from "./metricas.js";
@@ -136,9 +137,13 @@ function responderAoMuse(v) {
   const duvidas = duvidasDe(est.d.duvidas, v.id), ditas = new Map();
   const campos = duvidas.map((d) => {
     const anotar = (texto) => ditas.set(d.chave, texto.trim());
-    return h("div", { class: "duvida" }, h("div", { class: "forte" }, d.pergunta), d.opcoes.length
-      ? h("div", { class: "opcoes", role: "radiogroup", "aria-label": d.pergunta }, d.opcoes.map((o) => h("label", { class: "opcao" }, h("input", { type: "radio", name: d.chave, onchange: () => anotar(o) }), o)))
-      : h(d.tipo === "longo" ? "textarea" : "input", { class: "campo", type: d.tipo === "longo" ? null : "text", inputmode: d.tipo === "numero" ? "numeric" : null, maxlength: "1500", autocomplete: "off", "aria-label": d.pergunta, oninput: (e) => anotar(e.target.value) }));
+    // uma opção só é a resposta do Muse, para confirmar ou mudar
+    const sugestao = d.opcoes.length === 1 ? d.opcoes[0] : "", opcoes = sugestao ? [] : d.opcoes;
+    const campo = opcoes.length ? null : h(d.tipo === "longo" || sugestao.length > 40 ? "textarea" : "input", { class: "campo", type: d.tipo === "longo" || sugestao.length > 40 ? null : "text", inputmode: d.tipo === "numero" ? "numeric" : null, maxlength: "1500", autocomplete: "off", "aria-label": d.pergunta, oninput: (e) => anotar(e.target.value) });
+    if (sugestao) { campo.value = sugestao; anotar(sugestao); }
+    return h("div", { class: "duvida" }, h("div", { class: "forte" }, d.pergunta), opcoes.length
+      ? h("div", { class: "opcoes", role: "radiogroup", "aria-label": d.pergunta }, opcoes.map((o) => h("label", { class: "opcao" }, h("input", { type: "radio", name: d.chave, onchange: () => anotar(o) }), o)))
+      : campo, sugestao ? h("span", { class: "suave" }, "O Muse escreveu isto. Mude se precisar.") : null);
   });
   abrirFolha("Perguntas do Muse", () => [...campos,
     h("div", { class: "suave" }, "Fica em Respostas prontas para as próximas vagas. Em branco, ele decide."),
@@ -147,6 +152,53 @@ function responderAoMuse(v) {
       agir(() => dados.responderDuvidas(duvidas.map((d) => ({ chave: d.chave, resposta: ditas.get(d.chave) || null }))), "Respostas enviadas ao Muse");
     } }, "Enviar respostas")]);
 }
+// O que foi respondido em nome da pessoa: serve para conferir e para reler antes da entrevista.
+const DE = { perfil: "Do seu perfil", voce: "Resposta sua", muse: "Escrita pelo Muse", site: "Já estava no site" };
+function verResumo(v) {
+  let r, falhou = "", aba = "respostas", pagina = 0;
+  const trocar = (campos) => { ({ aba = aba, pagina = 0 } = campos); redesenharFolha(); };
+  const abas = () => [["respostas", "Respostas", r.respostas.length], ["curriculo", "Currículo", r.curriculo?.mudancas.length ?? 0]].map(([k, nome, n]) =>
+    h("button", { type: "button", class: "etapa", "aria-pressed": String(k === aba), onclick: () => trocar({ aba: k }) }, nome, h("b", {}, String(n))));
+  const corpo = () => {
+    if (falhou) return h("div", { class: "alerta" }, falhou);
+    if (r === undefined) return h("div", { class: "suave", role: "status" }, "Abrindo...");
+    if (!r) return h("div", { class: "suave" }, "Ainda não há resumo desta candidatura.");
+    const itens = aba === "respostas" ? r.respostas : r.curriculo?.mudancas ?? [];
+    const { fatia, botoes } = paginar("resumo", itens, pagina, aba === "respostas" ? 4 : 2, (n) => trocar({ pagina: n }));
+    return [
+      h("div", { class: "suave" }, [v.enviada_em ? `Enviada em ${diaHora(v.enviada_em)}` : "Ainda não enviada", r.site].filter(Boolean).join(" · ")),
+      r.faltam.length ? comIcone("alerta", `Sem resposta: ${r.faltam.join("; ")}`, "alerta") : null,
+      h("div", { class: "etapas" }, abas()),
+      aba === "curriculo" ? h("div", { class: "suave" }, r.curriculo ? `Trechos escritos para esta vaga. Nota ATS: ${r.curriculo.antes} antes, ${r.curriculo.depois} depois.` : "Foi o seu currículo, sem trechos novos.") : null,
+      fatia.map((x) => aba === "respostas"
+        ? h("div", { class: "resposta" }, h("span", { class: "suave" }, x.pergunta), h("span", { class: "forte" }, x.resposta || "Respondida por você, sem guardar aqui"),
+          x.conferir ? comIcone("alerta", `Confira: ${x.conferir}`, "alerta") : h("small", { class: "suave" }, DE[x.de] ?? DE.perfil))
+        : h("div", { class: "resposta" }, h("span", { class: "forte" }, x.depois), h("span", { class: "suave" }, `Antes: ${x.antes}`))),
+      botoes ? h("div", { class: "centro" }, botoes) : null];
+  };
+  abrirFolha("Resumo da candidatura", corpo);
+  dados.resumo(v.id).then((x) => { r = x; }, (e) => { falhou = navigator.onLine ? "Não deu para abrir o resumo. Tente de novo." : "Sem internet. O resumo não abriu."; if (e instanceof PrecisaEntrar) telaEntrar(); }).finally(redesenharFolha);
+}
+const botaoResumo = (v) => {
+  const c = est.d.candidaturas.find((x) => x.vaga_id === v.id);
+  return c && c.situacao !== "pedida" ? h("button", { type: "button", class: "btn neutro", "aria-haspopup": "dialog", "data-foco": "resumo", onclick: () => verResumo(v) }, icone("conversa"), "Ver o que foi respondido") : null;
+};
+
+// O anúncio sem a propaganda (docs/anuncio.js). Uma parte por vez, para não esticar a tela.
+const PARTES = { faz: "O que você faz", pede: "O que pedem", extra: "Conta pontos", oferece: "O que oferecem", condicoes: "Condições" };
+function blocoAnuncio(v) {
+  const partes = resumirAnuncio(v.descricao), tem = Object.keys(PARTES).filter((k) => partes[k].length);
+  if (!tem.length) return v.status === "descartada" ? null : h("section", {}, h("div", { class: "cabeca" }, h("h2", {}, "A vaga")),
+    h("div", { class: "papel corpo suave" }, v.descricao ? "Este anúncio não separa tarefas e requisitos. Leia no site." : "O site não enviou o texto do anúncio. Leia no site."));
+  const parte = tem.includes(est.parte) ? est.parte : tem[0];
+  const { fatia, botoes } = emPaginas("anuncio", partes[parte], 5);
+  return h("section", {}, h("div", { class: "cabeca" }, h("h2", {}, "A vaga"), botoes),
+    h("div", { class: "etapas" }, tem.map((k) => h("button", { type: "button", class: "etapa", "aria-pressed": String(k === parte), "data-foco": `parte-${k}`, onclick: () => {
+      est.parte = k; est.paginas.anuncio = 0; desenhar(); app.querySelector(`[data-foco="parte-${k}"]`)?.focus({ preventScroll: true });
+    } }, PARTES[k]))),
+    h("ul", { class: "papel topicos" }, fatia.map((t) => h("li", {}, t))));
+}
+
 function blocoCandidatar(v) {
   const c = pedidoDe(v), segue = andando(c), duvidas = c?.situacao === "muse" ? duvidasDe(est.d.duvidas, v.id) : [];
   return h("div", { class: "papel corpo" },
@@ -155,7 +207,9 @@ function blocoCandidatar(v) {
     h("div", { class: "par" },
       h("button", { type: "button", class: "btn neutro grande", onclick: () => enviei(v) }, icone("feito"), "Já enviei"),
       !segue ? h("button", { type: "button", class: "btn cheio grande", onclick: () => candidatar(v) }, icone("enviar"), c ? "Tentar de novo" : "Candidatar")
-        : ["pedida", "muse"].includes(c.situacao) ? h("button", { type: "button", class: "btn neutro grande", onclick: () => agir(() => dados.cancelarCandidatura(v.id), "Pedido cancelado") }, icone("tirar"), "Cancelar") : null));
+        : ["pedida", "muse"].includes(c.situacao) ? h("button", { type: "button", class: "btn neutro grande", onclick: () => agir(() => dados.cancelarCandidatura(v.id), "Pedido cancelado") }, icone("tirar"), "Cancelar") : null),
+    c && botaoResumo(v),
+    segue ? null : h("button", { type: "button", class: "simples", onclick: () => { recuar(); mudar([v.id], { status: "pulada" }, "Vaga retirada", { status: "aprovada" }); } }, "Desistir desta vaga"));
 }
 // Enquanto há pedido em andamento, a tela segue a situação sozinha, menos no meio de uma edição.
 const editando = () => Boolean(pendente || document.querySelector("dialog[open]") || document.activeElement?.matches("input:not([type=checkbox]),select"));
@@ -290,13 +344,14 @@ function telaVaga() {
         h("button", { class: "btn", onclick: () => mudar([v.id], { status: "aprovada" }, "Vaga recuperada", { status: "descartada" }) }, "Recuperar mesmo assim")) : null,
       v.status === "aprovada" ? blocoCandidatar(v) : null,
       v.avisos.length ? h("div", { class: "papel corpo" }, [...v.avisos].sort((a, b) => Number(b.grave) - Number(a.grave)).map((a) => comIcone(a.grave ? "alerta" : "info", a.texto, a.grave ? "alerta" : ""))) : null,
-      v.requisitos.length ? h("section", {}, h("div", { class: "cabeca" }, h("h2", {}, "O que a vaga pede"), requisitos.botoes),
+      !nova && !["descartada", "aprovada"].includes(v.status) ? andamento(v) : null,
+      blocoAnuncio(v),
+      v.requisitos.length ? h("section", {}, h("div", { class: "cabeca" }, h("h2", {}, "Seu currículo e a vaga"), requisitos.botoes),
         h("div", { class: "papel" }, requisitos.fatia.map((r) => {
           const situacao = SITUACOES[r.situacao] ? r.situacao : "falta", [figura, nome] = SITUACOES[situacao];
           return h("div", { "data-lista": "", class: "requisito" }, h("span", { class: situacao, role: "img", "aria-label": nome, title: nome }, icone(figura)),
             h("span", { class: "forte" }, r.nome, r.desejavel ? h("span", { class: "suave" }, " desejável") : null), h("span", { class: "suave" }, r.prova));
-        }))) : null,
-      !nova && v.status !== "descartada" ? andamento(v) : null),
+        }))) : null),
     nova ? h("div", { class: "acoes tres" },
       h("button", { class: "btn neutro grande", onclick: () => decidir(v, "pulada", "Vaga pulada") }, icone("tirar"), "Pular"),
       h("button", { class: "btn neutro grande", onclick: () => decidir(v, "aprovada", "Vaga aprovada") }, icone("feito"), "Aprovar"),
@@ -311,10 +366,14 @@ export function enderecoDaAgenda(v) {
 }
 function decidir(v, status, texto) { recuar(); mudar([v.id], { status }, texto, { status: "nova" }); }
 
+const RESPOSTA = {
+  enviada: "Esperando a empresa. Se ela responder por e-mail, a etapa muda sozinha. Se chamar por outro meio, mude aqui.",
+  em_analise: "A empresa respondeu. Anote o que vem agora.", entrevista: "Anote o dia e a hora para não perder a entrevista.",
+  proposta: "Você recebeu uma proposta. Anote até quando responder.", encerrada: "Este processo terminou." };
 function andamento(v) {
   const local = v.compromisso_em ? new Date(new Date(v.compromisso_em) - new Date(v.compromisso_em).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
-  const etapa = h("select", { class: "campo" }, Object.entries(ETAPAS).filter(([k]) => k !== "descartada").map(([k, n]) => h("option", { value: k, selected: k === v.status }, n)));
-  const passo = h("input", { class: "campo", maxlength: "200", placeholder: "Próximo passo", "aria-label": "Próximo passo" }); passo.value = v.proximo ?? "";
+  const etapa = h("select", { class: "campo" }, Object.entries(ETAPAS).filter(([k]) => k !== "descartada" && k !== "aprovada").map(([k, n]) => h("option", { value: k, selected: k === v.status }, n)));
+  const passo = h("input", { class: "campo", maxlength: "200", placeholder: "Ex.: entrevista com a líder de QA" }); passo.value = v.proximo ?? "";
   const data = h("input", { class: "campo", type: "datetime-local" }); data.value = local;
   const situacao = h("span", { class: "suave", role: "status" });
   const ler = () => {
@@ -346,8 +405,12 @@ function andamento(v) {
     const campos = ler();
     if (!await mudar([v.id], campos, `Etapa: ${ETAPAS[campos.status]}`, guardados(campos))) etapa.value = v.status;
   });
-  return h("section", {}, h("div", { class: "cabeca" }, h("h2", {}, "Andamento"), situacao), h("div", { class: "papel corpo" },
-    h("div", { class: "dupla" }, h("label", {}, "Etapa", etapa), h("label", {}, "Data e hora", data)), passo,
+  return h("section", {}, h("div", { class: "cabeca" }, h("h2", {}, "Resposta da empresa"), situacao), h("div", { class: "papel corpo" },
+    h("div", { class: "suave" }, RESPOSTA[v.status] ?? ""),
+    h("label", { class: "rotulo" }, "Etapa", etapa),
+    // antes de a empresa chamar, não há compromisso para anotar
+    v.status === "enviada" && !v.compromisso_em && !v.proximo ? null : [h("label", { class: "rotulo" }, "Próximo passo", passo), h("label", { class: "rotulo" }, "Dia e hora", data)],
+    botaoResumo(v),
     v.compromisso_em && Date.parse(v.compromisso_em) > Date.now() ? h("a", { class: "btn neutro", href: enderecoDaAgenda(v), target: "_blank", rel: "noopener noreferrer" }, icone("relogio"), "Pôr na agenda") : null));
 }
 

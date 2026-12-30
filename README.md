@@ -34,7 +34,7 @@ python -m robo testar
 ## 2. Banco (Supabase)
 
 1. Crie um projeto em supabase.com.
-2. No **SQL Editor**, rode, nesta ordem, `esquema.sql`, `cadastro.sql`, `excluir_conta.sql`, `aceites.sql`, `areas.sql`, `avaliacoes.sql`, `respostas.sql`, `candidaturas.sql`, `muse.sql` e `metricas.sql`, da pasta `supabase`. Os arquivos `testar_*.sql` conferem a exclusão, o aceite, a avaliação, as respostas, os pedidos de candidatura e as datas das métricas com contas fictícias e desfazem tudo no fim.
+2. No **SQL Editor**, rode, nesta ordem, `esquema.sql`, `cadastro.sql`, `excluir_conta.sql`, `aceites.sql`, `areas.sql`, `avaliacoes.sql`, `respostas.sql`, `candidaturas.sql`, `muse.sql`, `metricas.sql` e `resumo.sql`, da pasta `supabase`. Os arquivos `testar_*.sql` conferem a exclusão, o aceite, a avaliação, as respostas, os pedidos de candidatura e as datas das métricas com contas fictícias e desfazem tudo no fim.
 3. Em **Authentication**, crie o seu usuário (e-mail e senha) e **desative novos cadastros**.
 4. Nas chaves de API do projeto, copie a URL e a chave **pública** (publishable ou anon). Nunca use a chave secreta.
 5. Preencha `docs/config.js` com a URL e a chave pública.
@@ -127,6 +127,8 @@ python -m robo candidatar --link https://...  uma vaga que não está no app
 - O que foi escrito em cada vaga fica em `candidaturas/`, na pasta privada. Quando o site confirma o envio, a vaga aprovada passa para "Enviada" no app.
 
 Com o Muse ligado (`muse.json` na pasta privada, modelo em `modelos-privados/`), o bot fica com Greenhouse, Lever, Ashby e InHire. Nas outras vagas, ele separa os dados em `candidaturas/`, o app mostra "Esperando o Muse" e o Muse atende a fila: os textos para dar a ele estão no `MUSE.md`. O que ele não souber aparece no app, na própria vaga. As vagas que o Muse achar entram sozinhas por `prospectadas.json`, ou com `python -m robo importar`.
+
+Para o Muse também enviar, ponha `"enviar": true` no `muse.json` e use o texto com envio do `MUSE.md`. Tocar em Candidatar passa a autorizar o envio daquela vaga, que só sai com tudo respondido. Candidatura enviada não tem volta.
 
 Com `ia.json` na pasta privada (modelo em `modelos-privados/`), cada candidatura leva um currículo reescrito para a vaga, só com fatos seus. Usa a chave da API e para no teto mensal, em dólar; a partir de `avisar_em`, o app avisa quanto já foi gasto. O antes e o depois ficam em `adaptacao.json`, junto do PDF.
 

@@ -167,8 +167,12 @@ def candidatar(banco, original, perfil, config, vaga, privado, contar=lambda sit
         if motivo:
             raise candidatura.Parou(f"Parei: {motivo}.")
 
+    def registrar(*o_que, **mais):
+        candidatura.registrar(*o_que, **mais)
+        mandar_resumo(banco, guardadas, vaga, o_que[-1])
+
     def concluir(feitos, faltam, pdf, perguntadas, escritos):
-        candidatura.registrar(guardadas, vaga, feitos, faltam, pdf, enviada=True)
+        registrar(guardadas, vaga, feitos, faltam, pdf, enviada=True)
         if vaga.get("id"):
             banco.marcar_enviada(vaga["id"], datetime.now(timezone.utc).isoformat())
         contar("enviada")
@@ -197,7 +201,7 @@ def candidatar(banco, original, perfil, config, vaga, privado, contar=lambda sit
             feitos.extend(escritos)
             faltam.extend(vazios)
             perguntadas.extend(novas)
-            candidatura.registrar(guardadas, vaga, feitos, faltam, pdf)
+            registrar(guardadas, vaga, feitos, faltam, pdf)
             if novas:
                 banco.perguntar_no_app(novas)
             if escritos or obrigatorios:
@@ -217,17 +221,19 @@ def candidatar(banco, original, perfil, config, vaga, privado, contar=lambda sit
     if quem == muse.MUSE and muse.ativo(privado):
         pdf = sob_medida.preparar(privado, original, vaga, perfil, config)
         exemplos = muse.exemplos_de_enviadas(candidatura.registros(guardadas), banco.vagas()) + fila.anteriores(guardadas)
-        pacote = muse.montar_pacote(vaga, original, dados, prontas, aprendizado["orientacoes"], exemplos)
+        pacote = muse.montar_pacote(vaga, original, dados, prontas, aprendizado["orientacoes"], exemplos, muse.envia(privado))
         pacote["curriculo_pdf"] = str(pdf)
         pacote["equivalencias"] = aprendizado["equivalencias"]
-        pacote["registro"] = muse.como_registrar(guardadas, vaga)
+        pacote["registro"] = muse.como_registrar(guardadas, vaga, muse.envia(privado))
         muse.limpar_conferencia(guardadas, vaga)
         arquivo = muse.guardar_pacote(guardadas, vaga, pacote)
-        contar("muse", recado=" ".join(filter(None, ("Esperando o Muse. A vaga já está na fila dele.", sob_medida.aviso_de_gasto(privado), sob_medida.resumo_da_vaga(pdf)))))
+        if vaga.get("id"):
+            banco.guardar_resumo(vaga["id"], None)  # pedido refeito não mostra o resumo do anterior
+        contar("muse", recado=" ".join(filter(None, ("Esperando o Muse. A vaga já está na fila dele.", "Ele envia quando tudo estiver respondido." if muse.envia(privado) else "", sob_medida.aviso_de_gasto(privado), sob_medida.resumo_da_vaga(pdf)))))
         if sob_medida.aviso_de_gasto(privado):
             print(f"  {sob_medida.aviso_de_gasto(privado)}")
         print(f"Esta fica com o Muse ({motivo}). Pacote guardado em {arquivo}.")
-        print("Ele preenche e para antes de enviar; quem envia é você. Sem tarefa agendada, peça ao Muse para atender a fila (MUSE.md).")
+        print(("Ele preenche e envia quando tudo estiver respondido." if muse.envia(privado) else "Ele preenche e para antes de enviar; quem envia é você.") + " Sem tarefa agendada, peça ao Muse para atender a fila (MUSE.md).")
         return
     try:
         with navegador.Janela(privado / "navegador") as janela:
@@ -268,7 +274,7 @@ def candidatar(banco, original, perfil, config, vaga, privado, contar=lambda sit
             contar("preenchendo")
             print("Preenchendo...")
             feitos, faltam = navegador.preencher(quadro, dados, prontas, pdf)
-            candidatura.registrar(guardadas, vaga, feitos, faltam, pdf)
+            registrar(guardadas, vaga, feitos, faltam, pdf)
             print(f"\nPreenchi {len(feitos)}: {', '.join(c['rotulo'] for c, _ in feitos)}")
             obrigatorios = [c for c in faltam if c["obrigatorio"]]
             contar("conferir", sum(not c["valor"] for c in obrigatorios))
@@ -313,6 +319,13 @@ def atender_candidatura(banco, config, perfil, do_arquivo, privado, fazer=candid
     return True
 
 
+def mandar_resumo(banco, guardadas, vaga, pdf):
+    """O resumo da candidatura para o app. Vaga fora do app não tem onde mostrar."""
+    registro = next((r for r in candidatura.registros(guardadas) if r.get("chave") == vaga["chave"]), None)
+    if vaga.get("id") and registro:
+        banco.guardar_resumo(vaga["id"], muse.resumo_para_o_app(registro, pdf))
+
+
 def registrar_muse(banco, config, perfil, do_arquivo, privado, avisar=print):
     """Guarda o que o Muse preencheu, aprende e aponta o que conferir. Sem arquivo dele, nem consulta o banco."""
     guardadas = privado / "candidaturas"
@@ -324,7 +337,14 @@ def registrar_muse(banco, config, perfil, do_arquivo, privado, avisar=print):
         return
     vagas, respostas, anos = banco.vagas(), banco.respostas_prontas(), banco.respostas()
     dados_da_vaga = lambda vaga: (candidatura.dados_da_pessoa(original, respostas, vaga, anos, meu_config), candidatura.respostas_prontas(respostas))
-    contar = lambda vaga, situacao, faltam, recado: banco.situar_candidatura(vaga["id"], situacao=situacao, faltam=faltam, recado=recado[:300])
+    pdf_da_vaga = lambda vaga: curriculo.caminho_do_pdf(privado / "curriculos", original, vaga)
+    autorizada = lambda vaga: muse.envia(privado) and vaga["id"] in banco.candidaturas_do_muse()
+    duvidas_da_vaga = lambda vaga: [d for d in banco.duvidas() if d["chave"].startswith(f"{fila.DUVIDA}{vaga['id']}:")]
+    marcar_enviada = lambda vaga: banco.marcar_enviada(vaga["id"], datetime.now(timezone.utc).isoformat())
+
+    def contar(vaga, situacao, faltam, recado):
+        mandar_resumo(banco, guardadas, vaga, pdf_da_vaga(vaga))
+        banco.situar_candidatura(vaga["id"], situacao=situacao, faltam=faltam, recado=recado[:300])
 
     def aprender(perguntas, novas):
         banco.perguntar_no_app(perguntas)
@@ -332,7 +352,7 @@ def registrar_muse(banco, config, perfil, do_arquivo, privado, avisar=print):
 
     for arquivo in pedidos:
         resumo = muse.registrar_pedido(arquivo, vagas, original, dados_da_vaga, meu_config["bloqueio"],
-                                      lambda vaga: curriculo.caminho_do_pdf(privado / "curriculos", original, vaga), contar, aprender)
+                                      pdf_da_vaga, contar, aprender, autorizada, duvidas_da_vaga, marcar_enviada)
         if resumo:
             avisar(f"Muse: {resumo}.")
 

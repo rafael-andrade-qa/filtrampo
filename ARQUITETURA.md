@@ -166,8 +166,10 @@ A ideia: **uma aba só, um motorista por vez. O bot faz o que é certo por regra
 | Página que o bot não reconhece | Lê os campos | Navega, preenche e avança quando o botão não envia | Entra na conta e aceita os termos |
 | Fato que ninguém informou | Registra a pergunta | Deduz se for razoável, sem inventar experiência; senão, pergunta no fim | Responde uma vez |
 | Bloqueio de empresa, repetida, nada inventado | Confere sempre, também o que veio do Muse | | |
-| Senha, CAPTCHA, aceite, dado sensível, teste, vídeo | Não toca | Não recebe | Faz |
-| Enviar | Não envia | Não envia | Envia |
+| Senha, CAPTCHA, teste, vídeo | Não toca | Não recebe | Faz |
+| Dado sensível | Não toca | Só com a resposta que ela já deu | Responde uma vez |
+| Aceite obrigatório de termos | Não toca | Aceita, se o envio estiver ligado | Os outros aceites |
+| Enviar | Não envia | Envia, se ligado e liberado | Envia o resto |
 
 **O app é guia, não trava (decisão do dono, 30/12/2026).** No primeiro teste real, travas que exigiam prova para cada resposta pararam o Muse em "Outro" e na pretensão. Agora ele preenche com autonomia: casa perguntas, escolhe a opção mais próxima, escreve as abertas e pergunta à pessoa, de uma vez, só o que ninguém mais sabe. O pacote leva `guia`, `limites`, `orientacoes` e `exemplos`, e em `dados` também o que o cadastro já responde: contratos, modelo de trabalho, níveis, cargo e anos de experiência.
 
@@ -180,7 +182,11 @@ A ideia: **uma aba só, um motorista por vez. O bot faz o que é certo por regra
 
 **Fila e dúvidas (desde 30/12/2026):** ninguém leva recado entre as IAs. A cada 10 segundos, `fila.atualizar` junta o banco e os arquivos em `candidaturas/fila/fila.json`. O caminho de uma vaga: `nova` → `com_o_muse` → (`esperando_a_pessoa` → `continuar`) → `em_revisao`. A dúvida vira uma linha em `respostas` (`vaga:<id>:<pergunta>`), sem tabela nova; o app mostra na vaga e grava a resposta; a vaga volta para a fila na frente das novas. Enquanto ela espera a pessoa, o Muse atende outra. Assim que ela responde, o que serve para outras vagas vai para Respostas prontas, inclusive o sensível, menos documento; o que só vale para uma vaga fica em `fila/anteriores.json` e segue como exemplo no próximo pacote. A dúvida é apagada no fim. Um teste de conversa livre entre Claude e Muse por arquivos foi barrado pela segurança do Muse, com razão: por isso os arquivos levam só dados, e as ordens ficam nos textos de `MUSE.md`, que a pessoa dá a ele.
 
-**Limite:** o robô vê o que o Muse conta, não o que ele digita. Quem confere e envia é a pessoa.
+**Envio (desde 30/12/2026):** com `"enviar": true` em `muse.json`, o toque em Candidatar autoriza a vaga. O Muse grava `revisao`; o robô devolve `liberada: true` (ponto `enviando`), `falta_para_enviar` ou `confirmar`, em que as respostas deduzidas viram perguntas no app. Confirmado pelo site, ele grava `enviada`, e a vaga vai para Enviada. Sem confirmação em 30 minutos, o ponto vira `sem_confirmacao`, e o app pede para conferir no site.
+
+**Resumo:** `_juntar` soma as páginas em um registro só; `resumo_para_o_app` leva ao app perguntas, respostas, origem e as mudanças do currículo.
+
+**Limite:** o robô vê o que o Muse conta, não o que ele digita. Por isso a liberação confere o que foi contado, e não a página.
 
 Reiniciar a busca mantém o pedido que espera o Muse (`banco.soltar_candidaturas`), e a pessoa pode cancelá-lo no app.
 
@@ -211,6 +217,7 @@ Reiniciar a busca mantém o pedido que espera o Muse (`banco.soltar_candidaturas
 | `test_robo.py` | Fontes, regras, cadastro, áreas, banco, servidor e currículo por vaga |
 | `test_avaliador.py` | Nota ATS, travas, pedidos do app e custo da IA |
 | `test_candidatura.py` | Decisões do bot, travas, formulários fictícios no navegador, Métricas e o que app e bot têm de igual |
+| `test_anuncio.py` | Anúncio direto ao ponto, resumo da candidatura e resposta da empresa |
 | `test_fila.py` | Fila do Muse, dúvidas no app e o que se guarda das respostas |
 | `test_sob_medida.py` | Currículo por vaga com IA: trava, teto e falhas |
 | `test_retornos.py` | Respostas das empresas, com caixa de entrada fictícia |

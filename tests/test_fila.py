@@ -21,6 +21,7 @@ class BancoFalso:
         self.situacoes = []
     def candidaturas_do_muse(self): return list(self.ids)
     def vagas_por_id(self, ids): return [v for v in self.linhas if v["id"] in ids]
+    def situar_candidatura(self, id_, **campos): self.situacoes.append((campos["situacao"], campos["faltam"], campos["recado"]))
     def duvidas(self): return [d for ch, d in self.respostas.items() if ch.startswith("vaga:")]
     def respostas_prontas(self): return {ch: d["resposta"] for ch, d in self.respostas.items() if d["resposta"]}
     def apagar_duvidas(self, id_): self.respostas = {ch: d for ch, d in self.respostas.items() if not ch.startswith(f"vaga:{id_}:")}
@@ -78,6 +79,14 @@ class Fila(unittest.TestCase):
         self.marcar("b", fila.COM_O_MUSE)
         self.assertIsNone(self.ler(AGORA + timedelta(minutes=29))["proxima"])
         self.assertEqual(self.ler(AGORA + timedelta(minutes=31))["proxima"], "b" * 12, "a que já começou passa na frente")
+
+    def test_envio_sem_confirmacao_nunca_volta_para_a_fila(self):
+        self.marcar("a", fila.ENVIANDO)
+        self.assertIsNone(self.ler(AGORA + timedelta(minutes=29))["proxima"], "uma por vez também ao enviar")
+        for minutos in (31, 90):
+            self.assertEqual(self.ler(AGORA + timedelta(minutes=minutos))["proxima"], "b" * 12)
+        self.assertEqual(len(self.banco.situacoes), 1, "avisa uma vez só")
+        self.assertIn("Confira no site", self.banco.situacoes[0][2])
 
     def test_duvida_vai_para_o_app_e_a_resposta_volta(self):
         self.contar("a", situacao="comecei")
@@ -162,7 +171,7 @@ class Fila(unittest.TestCase):
 
 class NoApp(unittest.TestCase):
     def test_responder_as_perguntas_na_vaga(self):
-        """O app de verdade, com os dados de exemplo: responde uma, deixa a outra com o Muse e vê a confirmação."""
+        """O app de verdade, com os dados de exemplo: responde uma, confirma a que o Muse escreveu e vê o recado."""
         docs = Path(__file__).parents[1] / "docs"
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as pasta, \
                 http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quieto, directory=docs)) as servidor:
@@ -180,7 +189,7 @@ class NoApp(unittest.TestCase):
                     pagina.get_by_text("O Muse continua daqui a pouco").wait_for()
                     self.assertEqual(pagina.get_by_role("button", name="Responder").count(), 0)
                     duvidas = pagina.evaluate("import('./dados.js').then((m) => m.dados.carregar()).then((d) => d.duvidas.map((x) => [x.resposta, x.dispensada]))")
-                    self.assertEqual(duvidas, [["Sim", False], [None, True]])
+                    self.assertEqual(duvidas, [["Sim", False], ["Gosto de produtos usados todos os dias.", False]], "a do Muse já vem escrita, e enviar confirma")
             except navegador.SemNavegador as erro:
                 self.skipTest(str(erro))
             finally:

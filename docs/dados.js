@@ -3,7 +3,7 @@ import { SUPABASE_URL, SUPABASE_CHAVE_PUBLICA } from "./config.js";
 
 const CHAVE_SESSAO = "vagas-qa-sessao";
 // A data de docs/privacidade.html. Ao mudar, o app pede o aceite de novo a todos.
-const POLITICA = "2027-01-03";
+const POLITICA = "2027-01-04";
 // O que o cadastro e o currículo já respondem, para não perguntar de novo. As regras são as de ja_informado, em robo/candidatura.py.
 const INGLES_DO_CADASTRO = { nao: "Não falo", le: "Intermediário", conversa: "Intermediário" };
 export function jaInformado({ pisos, ingles, cidade, niveis, contato, formacao, competencias } = {}) {
@@ -152,6 +152,8 @@ class Supabase {
   mudar(ids, campos) { return this.#pedir("PATCH", `vagas?id=in.(${ids.map(encodeURIComponent).join(",")})`, campos); }
   // O computador da busca atende o pedido, preenche e conta em que ponto está (robo/__main__.py, atender_candidatura).
   candidaturas() { return this.#pedir("GET", "candidaturas?select=vaga_id,situacao,faltam,recado,pedida_em"); }
+  // O que foi respondido e o que mudou no currículo. Só é lido quando a pessoa abre.
+  async resumo(id) { return (await this.#pedir("GET", `candidaturas?select=resumo&vaga_id=eq.${encodeURIComponent(id)}`))[0]?.resumo ?? null; }
   pedirCandidatura(id) {
     return this.#pedir("POST", "candidaturas?on_conflict=vaga_id", [{ vaga_id: id, situacao: "pedida", faltam: 0, recado: null, pedida_em: new Date().toISOString() }], "resolution=merge-duplicates,return=minimal");
   }
@@ -183,23 +185,32 @@ class Exemplo {
     const v = (id, titulo, empresa, contrato, canal, status, resto = {}) => ({
       id: String(id), titulo, empresa, contrato, canal, status, link: "https://example.com/vaga", nota: 4.2, motivo: "", local: "Remoto",
       requisitos: [], avisos: [], publicada_em: h(-5), criada_em: h(-2), ...resto });
+    const anuncio = `Somos apaixonados por transformar vidas.\nResponsabilidades\nPlanejar e executar testes manuais e automatizados;\nCriar testes de API e acompanhar as entregas;\nRegistrar falhas e validar as correções com o time.\nRequisitos\nExperiência com testes de API;\nVivência com Cypress ou Playwright;\nProatividade e dinamismo.\nDiferenciais\nConhecimento em AWS.\nBenefícios\nPlano de saúde;\nVale-refeição;\nHorário: segunda a sexta, das 9h às 18h`;
     this.d = {
-      candidaturas: [{ vaga_id: "6", situacao: "muse", faltam: 2, recado: "O Muse tem 2 perguntas. Responda aqui, e ele continua.", pedida_em: h(-1) }],
+      candidaturas: [{ vaga_id: "6", situacao: "muse", faltam: 2, recado: "O Muse tem 2 perguntas. Responda aqui, e ele continua.", pedida_em: h(-1) },
+        { vaga_id: "8", situacao: "enviada", faltam: 0, recado: "Enviada pelo Muse.", pedida_em: h(-31) }],
+      resumos: { 8: { site: "example.com", faltam: [], respostas: [
+        { pergunta: "Telefone", resposta: "+55 81 90000-0000", de: "perfil" },
+        { pergunta: "Aceita contratação CLT?", resposta: "Sim", de: "perfil" },
+        { pergunta: "Você é uma pessoa com deficiência (PcD)?", resposta: "Não", de: "voce" },
+        { pergunta: "Conte sobre um projeto em que você melhorou a qualidade.", resposta: "Na Empresa A, automatizei os testes de API da área de pagamentos e passei a rodá-los a cada entrega.", de: "muse" },
+        { pergunta: "Li e aceito a política de privacidade", resposta: "Aceito", de: "muse" }],
+        curriculo: { antes: 78, depois: 86, mudancas: [{ antes: "Fiz testes de API.", depois: "Testes de API de pagamentos, com contrato e regressão." }] } } },
       duvidas: [{ chave: "vaga:6:tem cnpj ativo", pergunta: "Tem CNPJ ativo?", tipo: "escolha", opcoes: ["Sim", "Não"], resposta: null, dispensada: false },
-        { chave: "vaga:6:por que quer trabalhar aqui", pergunta: "Por que quer trabalhar aqui?", tipo: "longo", opcoes: [], resposta: null, dispensada: false }],
+        { chave: "vaga:6:por que quer trabalhar aqui", pergunta: "Por que quer trabalhar aqui?", tipo: "longo", opcoes: ["Gosto de produtos usados todos os dias."], resposta: null, dispensada: false }],
       robo: { pausado: false, ultima_rodada: h(-0.6), resumo: { lidas: 64, novas: 5, descartadas: 11 } },
       perguntas: [{ id: "p1", habilidade: "Cypress" }, { id: "p2", habilidade: "K6" }],
       vagas: [
         v(1, "QA Sênior", "Empresa A", "PJ", "Gupy", "nova", { nota: 4.7, motivo: "Você comprova Testes de API, Testes de contrato, CI/CD; falta AWS",
           requisitos: [req("Testes de API", "atende", "Empresa atual, desde 2025"), req("Testes de contrato", "atende", "Empresa anterior, 2022 a 2024"), req("CI/CD", "atende", "Empresa anterior, 2022 a 2024"), req("Cypress", "parcial", "Só na lista de ferramentas"), req("AWS", "falta", "Não consta no currículo", true)],
-          avisos: [{ grave: false, texto: "Salário não informado." }] }),
+          avisos: [{ grave: false, texto: "Salário não informado." }], descricao: anuncio }),
         v(2, "QA Automação Pleno", "Empresa B", "PJ", "Site da empresa", "nova", { nota: 4.5, salario_max: 9500, motivo: "Você comprova Testes E2E, Automação de testes" }),
         v(3, "Analista de Testes Sr.", "Empresa C", "CLT", "Gupy", "nova", { nota: 4.2, motivo: "Você comprova Performance, Acessibilidade" }),
         v(4, "QA Pleno", "Consultoria E", null, "Site da empresa", "nova", { nota: 3.9, motivo: "Você comprova Testes manuais", avisos: [{ grave: true, texto: "O texto cita uma empresa bloqueada. Pode ser para ela." }] }),
         v(5, "QA Engineer Sênior", "Empresa F", null, "LinkedIn", "nova", { nota: 3.6, preliminar: true, motivo: "Abra para conferir os detalhes", avisos: [{ grave: false, texto: "Descrição curta demais. A nota é preliminar." }] }),
         v(6, "Analista de QA Pleno", "Empresa G", "PJ", "LinkedIn", "aprovada", { nota: 4.1 }),
         v(7, "QA Sênior", "Empresa D", "PJ", "Site da empresa", "entrevista", { compromisso_em: amanha.toISOString(), proximo: "Conversa com a líder de QA", enviada_em: h(-200), entrevista_em: h(-20) }),
-        v(8, "QA Pleno", "Empresa H", "CLT", "Gupy", "enviada", { enviada_em: h(-30) }),
+        v(8, "QA Pleno", "Empresa H", "CLT", "Gupy", "enviada", { enviada_em: h(-30), descricao: anuncio }),
         v(9, "QA Automação Sr.", "Empresa I", "PJ", "Site da empresa", "enviada", { enviada_em: h(-50) }),
         v(10, "Analista de Testes", "Empresa J", "PJ", "LinkedIn", "em_analise", { enviada_em: h(-90), proximo: "Teste técnico" }),
         v(11, "QA Pleno", "Empresa K", "CLT", "Gupy", "descartada", { nota: null, motivo: "Exige inglês" }),
@@ -212,6 +223,7 @@ class Exemplo {
   async carregar() { const d = structuredClone(this.d); return { ...d, perguntas: d.perguntas.filter((p) => p.anos == null) }; }
   async mudar(ids, campos) { this.d.vagas.forEach((v) => ids.includes(v.id) && Object.assign(v, campos)); }
   async candidaturas() { return structuredClone(this.d.candidaturas); }
+  async resumo(id) { return structuredClone(this.d.resumos[id] ?? null); }
   async pedirCandidatura(id) { await this.cancelarCandidatura(id); this.d.candidaturas.push({ vaga_id: id, situacao: "pedida", faltam: 0, recado: null, pedida_em: new Date().toISOString() }); }
   async cancelarCandidatura(id) { this.d.candidaturas = this.d.candidaturas.filter((c) => c.vaga_id !== id); }
   async responderDuvidas(linhas) { for (const { chave, resposta } of linhas) Object.assign(this.d.duvidas.find((d) => d.chave === chave), { resposta, dispensada: !resposta }); }

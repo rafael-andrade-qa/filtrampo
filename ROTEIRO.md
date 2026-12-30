@@ -89,7 +89,7 @@ Regras do bot:
 - Usa só fatos do cadastro e do currículo. Pergunta sem resposta para a candidatura e vai para "falta sua resposta".
 - Senha, CAPTCHA, teste técnico e vídeo são da pessoa.
 - Empresa bloqueada e vaga repetida nunca passam.
-- Começa preenchendo e parando antes de enviar. O envio sozinho é liberado por site, após 20 aprovações seguidas sem correção.
+- O bot preenche e para antes de enviar. O Muse envia depois do toque em Candidatar, se o envio estiver ligado e nada faltar (decisão do dono, 30/12/2026; antes, a regra era esperar 20 envios sem correção).
 - Guarda o que foi enviado (respostas, currículo e hora) para a pessoa conferir.
 
 Como funciona (`python -m robo candidatar`): `candidatura.py` decide o que vai em cada campo, sem navegador e com testes; `navegador.py` lê a página, escreve e confere se o valor ficou. Um campo só é preenchido quando o nome dele é exatamente o esperado ("Nome completo da mãe" não é "Nome completo"). Durante o preenchimento, uma trava na página barra qualquer envio. 
@@ -129,7 +129,7 @@ O que os formulários mostraram: quase todos pedem telefone e LinkedIn; muitos p
     2. *Fila sozinha.* Escrito: `fila.json` e os textos de `MUSE.md`. *Pronto quando:* uma tarefa agendada do Muse atender uma vaga sem ninguém colar nada.
     3. *Currículo sob medida.* Em uso desde 30/12/2026 no computador do dono (`robo/sob_medida.py`), com teto e aviso de gasto; sem `ia.json`, fica desligado. *Pronto quando:* o dono ler cinco adaptações reais e não achar exagero. O custo por vaga deve ficar perto do medido em Custo e qualidade.
     4. *Retornos por e-mail e agenda.* Escrito (`robo/retornos.py`) e testado só com e-mails fictícios. O botão Pôr na agenda abre o Google Agenda preenchido. *Pronto quando:* os primeiros retornos reais forem lidos certo. Depois: criar o evento sem o toque, o que exige o dono autorizar o Google.
-    5. *Envio automático por site.* Não começado de propósito: depende de 20 envios seguidos sem correção no mesmo site, e ainda não houve o primeiro. Antes dele, anotar em cada envio se a pessoa precisou corrigir algo.
+    5. *Envio automático por site.* Escrito para o Muse: o toque em Candidatar autoriza, e o robô só libera a candidatura inteira. O primeiro envio pelo caminho novo, feito pelo dono, foi em 30/12/2026. *Pronto quando:* o Muse enviar cinco sozinho com o resumo certo. Depois: vaga acima da nota escolhida entra na fila sem toque, com limite por dia.
     6. *WhatsApp.* Sem caminho oficial para ler o WhatsApp pessoal. Fica fora.
 
 ### O que só o dono pode fazer

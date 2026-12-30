@@ -435,7 +435,7 @@ def registrar(pasta, vaga, preenchidos, faltam, pdf, enviada=False, agora=None):
     dados = {"vaga": vaga["titulo"], "empresa": vaga.get("empresa"), "link": vaga["link"], "chave": vaga["chave"], "curriculo": str(pdf),
              "preenchida_em": quando, "enviada_em": quando if enviada else None,
              # origem: só aparece quando não foi o bot que respondeu; revisar: o que a pessoa deve olhar
-             "respostas": [{"pergunta": c["rotulo"], "resposta": v, **{x: c[x] for x in ("origem", "revisar") if c.get(x)}} for c, v in preenchidos],
-             "faltam": [{"pergunta": c["rotulo"], "obrigatoria": c["obrigatorio"], "opcoes": c["opcoes"]} for c in faltam]}
+             "respostas": [{"pergunta": c["rotulo"], "resposta": v, **{x: c[x] for x in ("origem", "revisar", "corrigir", "fonte") if c.get(x)}} for c, v in preenchidos],
+             "faltam": [{"pergunta": c["rotulo"], "obrigatoria": c["obrigatorio"], "opcoes": c["opcoes"], "tipo": c.get("tipo") or "texto"} for c in faltam]}
     arquivo.write_text(json.dumps(dados, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return arquivo

@@ -93,6 +93,13 @@ class Banco:
         """Só enquanto está em andamento: pedido refeito ou cancelado no app não é alterado."""
         self._pedir("PATCH", f"/rest/v1/candidaturas?vaga_id=eq.{urllib.parse.quote(id_)}&situacao=in.(preenchendo,abrir,conferir,muse)", campos, "return=minimal")
 
+    def guardar_resumo(self, id_, resumo):
+        """O que foi respondido, para o app mostrar. Sem a coluna de resumo.sql, a candidatura segue sem ele."""
+        try:
+            self._pedir("PATCH", f"/rest/v1/candidaturas?vaga_id=eq.{urllib.parse.quote(id_)}", {"resumo": resumo}, "return=minimal")
+        except ErroBanco as erro:
+            print(f"  O resumo não foi para o app. Já rodou supabase/resumo.sql? ({erro})")
+
     def soltar_candidaturas(self):
         """Ao começar, nenhuma janela está aberta: o que ficou pela metade não segue em andamento.
 

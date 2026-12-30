@@ -159,3 +159,17 @@ body:has(.porta){background:var(--azul)}
 .opcao:has(:checked){background:var(--azul);border-color:var(--azul);color:#fff}
 .opcao:has(:focus-visible){outline:3px solid #6f8bff;outline-offset:2px}
 .duvida{display:grid;gap:8px}
+.simples{min-height:44px;padding:0 4px;border:0;background:none;color:var(--azul);font-size:14px;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+.simples .icone{width:18px;height:18px}
+.simples.perigo{color:var(--vermelho)}
+/* a vaga em tópicos, a resposta da empresa e o resumo da candidatura */
+.topicos{margin:0;padding:6px 14px;list-style:none}
+.topicos li{position:relative;padding:6px 0 6px 16px;line-height:20px;overflow-wrap:anywhere}
+.topicos li::before{content:"";position:absolute;left:2px;top:13px;width:6px;height:6px;border-radius:50%;background:var(--azul)}
+.rotulo{display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:18px;font-weight:600;min-width:0}
+/* no iPhone, o campo de data ignora a largura do cartão sem isto */
+input[type=datetime-local].campo{appearance:none;-webkit-appearance:none;display:block;min-width:0;max-width:100%;text-align:left}
+input[type=datetime-local].campo::-webkit-date-and-time-value{text-align:left;min-height:22px;line-height:42px}
+.resposta{display:grid;gap:2px;padding-bottom:12px;border-bottom:1px solid var(--linha);overflow-wrap:anywhere}
+.resposta small{font-size:12px;line-height:16px}
+.centro{display:flex;justify-content:center}

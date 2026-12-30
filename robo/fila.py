@@ -14,6 +14,8 @@ from . import candidatura
 # No banco, a dúvida é uma linha de `respostas` com este começo: vaga:<id da vaga>:<pergunta limpa>. O app usa o mesmo (docs/dados.js).
 DUVIDA = "vaga:"
 NOVA, COM_O_MUSE, ESPERANDO, CONTINUAR, REVISAO, TRAVOU = "nova", "com_o_muse", "esperando_a_pessoa", "continuar", "em_revisao", "travou"
+# Liberada para enviar. Daqui ela nunca volta para a fila: sem confirmação, enviar de novo poderia duplicar a candidatura.
+ENVIANDO, SEM_CONFIRMACAO, ENVIADA = "enviando", "sem_confirmacao", "enviada"
 _PARADO = timedelta(minutes=30)  # sem notícia por esse tempo, o Muse foi interrompido: a vaga volta para a fila
 _LIMITE_DE_DUVIDAS = 15
 _LIMITE_DE_ANTERIORES = 60
@@ -65,6 +67,11 @@ def marcar(pasta, codigo, estado, agora=None):
     _gravar(_arquivo(pasta, codigo), {"estado": estado, "desde": (agora or datetime.now(timezone.utc)).isoformat()})
 
 
+def guardado(pasta, codigo):
+    """O último ponto gravado, sem olhar o tempo nem as respostas."""
+    return _ler(_arquivo(pasta, codigo)).get("estado") or NOVA
+
+
 def recomecar(pasta, codigo):
     """Pedido novo começa do zero."""
     _arquivo(pasta, codigo).unlink(missing_ok=True)
@@ -72,12 +79,12 @@ def recomecar(pasta, codigo):
 
 def estado(pasta, codigo, duvidas=(), agora=None):
     """duvidas: as linhas desta vaga no banco. Respondidas todas, a vaga volta para o Muse."""
-    guardado = _ler(_arquivo(pasta, codigo))
-    atual = guardado.get("estado") or NOVA
+    anotado = _ler(_arquivo(pasta, codigo))
+    atual = anotado.get("estado") or NOVA
     if atual == ESPERANDO:
         return CONTINUAR if all(d.get("resposta") or d.get("dispensada") for d in duvidas) else ESPERANDO
-    if atual == COM_O_MUSE and (agora or datetime.now(timezone.utc)) - datetime.fromisoformat(guardado["desde"]) > _PARADO:
-        return CONTINUAR
+    if atual in (COM_O_MUSE, ENVIANDO) and (agora or datetime.now(timezone.utc)) - datetime.fromisoformat(anotado["desde"]) > _PARADO:
+        return CONTINUAR if atual == COM_O_MUSE else SEM_CONFIRMACAO
     return atual
 
 
@@ -98,7 +105,7 @@ def montar(pasta, vagas, duvidas, agora=None):
             item["respostas_da_pessoa"] = [{"pergunta": d["pergunta"], "resposta": d["resposta"]} if d.get("resposta")
                                            else {"pergunta": d["pergunta"], "decida": True} for d in dela if d.get("resposta") or d.get("dispensada")]
         itens.append(item)
-    ocupado = any(i["estado"] == COM_O_MUSE for i in itens)
+    ocupado = any(i["estado"] in (COM_O_MUSE, ENVIANDO) for i in itens)
     # Quem já respondeu está esperando: a vaga que continua passa na frente da nova.
     livres = sorted((i for i in itens if i["estado"] in (CONTINUAR, NOVA)), key=lambda i: i["estado"] != CONTINUAR)
     return {"proxima": livres[0]["codigo"] if livres and not ocupado else None, "vagas": itens}
@@ -161,8 +168,22 @@ def aprender(respondidas, vaga):
     for d in respondidas:
         chave = d.get("resposta") and candidatura.chave_da_resposta({"rotulo": d["pergunta"], "tipo": "texto", "opcoes": []}, vaga, {}, dela=True)
         if chave and not chave.startswith(candidatura.DADO):
-            linhas[chave] = {"chave": chave, "pergunta": _NUMERO.sub("", d["pergunta"]).rstrip(" *"), "tipo": d.get("tipo") or "texto", "opcoes": d.get("opcoes") or [], "resposta": d["resposta"]}
+            linhas[chave] = {"chave": chave, "pergunta": _NUMERO.sub("", d["pergunta"]).rstrip(" *"), "tipo": d.get("tipo") or "texto", "resposta": d["resposta"],
+                             "opcoes": opcoes if len(opcoes := d.get("opcoes") or []) > 1 else []}  # uma só era a sugestão do Muse para confirmar
     return linhas
+
+
+def para_confirmar(vaga_id, itens):
+    """A resposta que o Muse deduziu vira pergunta: a pessoa confirma ou muda, e em branco vale a dele.
+
+    itens: [{"rotulo", "valor", "tipo", "opcoes"}]. No texto, a resposta dele vai como opção única, e o app a mostra já escrita."""
+    linhas = {}
+    for item in itens:
+        opcoes = item.get("opcoes") or []
+        opcoes = opcoes if 1 < len(opcoes) <= 40 else [item["valor"]]
+        chave = chave_da_duvida(vaga_id, item["rotulo"])
+        linhas[chave] = {"chave": chave, "pergunta": item["rotulo"].strip()[:400], "opcoes": opcoes, "tipo": "escolha" if len(opcoes) > 1 else _TIPOS.get(item.get("tipo"), "texto")}
+    return list(linhas.values())
 
 
 def atualizar(banco, pasta, agora=None):
@@ -174,6 +195,12 @@ def atualizar(banco, pasta, agora=None):
         return
     por_id = {v["id"]: v for v in banco.vagas_por_id(ids) if v["status"] == "aprovada"}
     vagas = [por_id[i] for i in ids if i in por_id]
+    for vaga in vagas:
+        codigo = vaga["chave"][:12]
+        if guardado(pasta, codigo) == ENVIANDO and estado(pasta, codigo, (), agora) == SEM_CONFIRMACAO:
+            marcar(pasta, codigo, SEM_CONFIRMACAO, agora)
+            banco.situar_candidatura(vaga["id"], situacao="muse", faltam=0,
+                                     recado="Não recebi a confirmação do envio. Confira no site antes de tentar de novo. Se foi enviada, toque em Já enviei.")
     guardar(pasta, montar(pasta, vagas, duvidas, agora))
     for id_ in {d["chave"].split(":")[1] for d in duvidas}:
         vaga, dela = por_id.get(id_), [d for d in duvidas if d["chave"].startswith(f"{DUVIDA}{id_}:")]

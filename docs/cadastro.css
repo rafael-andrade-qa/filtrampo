@@ -43,9 +43,6 @@ details>.corpo{padding-top:2px}
 .rotulo{font-size:13px;line-height:18px}
 .pontos{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
 .rodape-conta{display:flex;justify-content:space-between;gap:8px}
-.simples{min-height:44px;padding:0 4px;border:0;background:none;color:var(--azul);font-size:14px;font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
-.simples .icone{width:18px;height:18px}
-.simples.perigo{color:var(--vermelho)}
 .btn.perigo{background:var(--vermelho);border-color:var(--vermelho);color:#fff}
 .placares{display:grid;grid-template-columns:1fr 1fr}
 .placar{display:flex;flex-direction:column;align-items:center;min-height:64px;padding:10px 6px;border:0;background:none}
