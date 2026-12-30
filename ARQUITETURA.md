@@ -166,13 +166,13 @@ A ideia: **uma aba só, um motorista por vez. O bot faz o que é certo por regra
 | Senha, CAPTCHA, aceite, dado sensível, teste, vídeo | Não toca | Não recebe | Faz |
 | Enviar | Não envia | Não envia | Envia |
 
-**O app é guia, não trava (decisão do dono, 30/12/2026).** No primeiro teste real, travas que exigiam prova para cada resposta pararam o Muse em "Outro" e na pretensão. Agora ele preenche com autonomia: casa perguntas, escolhe a opção mais próxima, escreve as abertas e pergunta à pessoa, de uma vez, só o que ninguém mais sabe. O pacote leva `guia`, `limites`, `orientacoes` e `exemplos`.
+**O app é guia, não trava (decisão do dono, 30/12/2026).** No primeiro teste real, travas que exigiam prova para cada resposta pararam o Muse em "Outro" e na pretensão. Agora ele preenche com autonomia: casa perguntas, escolhe a opção mais próxima, escreve as abertas e pergunta à pessoa, de uma vez, só o que ninguém mais sabe. O pacote leva `guia`, `limites`, `orientacoes` e `exemplos`, e em `dados` também o que o cadastro já responde: contratos, modelo de trabalho, níveis, cargo e anos de experiência.
 
 **Como o robô acompanha:** o Muse dirige no navegador da pessoa, onde o robô não alcança. Uma vez por página, antes de avançar, ele grava `candidaturas/muse/<código>-respostas.json`, no formato que está em `registro` no pacote (`muse.como_registrar`). O `vigiar` (`registrar_muse`, a cada 10 segundos) guarda tudo no registro da candidatura, avisa o app e grava o retorno em `<código>-conferidas.json`:
 
 - `pare`: empresa bloqueada (também pelo endereço do formulário), vaga repetida ou fora da fila. É o único que interrompe.
-- `corrigir`: campo que é da pessoa (aceite, dado sensível), contradição com o que ela informou ou experiência que o currículo não mostra (`avaliador.novidades`).
-- `revisar`: interpretação do Muse. Não impede nada; o app mostra para a pessoa olhar antes de enviar.
+- `corrigir`: campo que é da pessoa (aceite, dado sensível), contradição com o que ela informou ou experiência que o currículo não mostra (`avaliador.novidades`). O que a pessoa respondeu na conversa (`da_pessoa` ou `aprendidas`) nunca volta aqui; se for sensível, conta como respondido e não fica guardado.
+- `revisar`: interpretação do Muse, como dizer que nenhuma instituição encaminhou a pessoa. Não impede nada; o app mostra para a pessoa olhar antes de enviar.
 - `faltam`: o que ficou em branco. Pergunta que serve para outras vagas entra em Perfil > Respostas prontas.
 
 **Limite:** o robô vê o que o Muse conta, não o que ele digita. Quem confere e envia é a pessoa.

@@ -40,6 +40,7 @@ _ANOS = re.compile(r"(?:ha )?quantos anos (?:de experiencia )?(?:voce )?(?:tem |
 NIVEIS_DE_INGLES = ("Não falo", "Básico", "Intermediário", "Avançado", "Fluente")  # iguais aos de docs/respostas.js
 INGLES = {"nao falo": ("nao falo", "nao falo ingles", "nenhum", "sem ingles", "nao possuo", "none", "i don t speak english"), "basico": ("basico", "basic"),
           "intermediario": ("intermediario", "intermediate"), "avancado": ("avancado", "advanced"), "fluente": ("fluente", "fluent")}
+NOMES_DO_CADASTRO = {"remoto": "Remoto", "hibrido": "Híbrido", "presencial": "Presencial", "estagio": "Estágio", "junior": "Júnior", "pleno": "Pleno", "senior": "Sênior"}
 DADO = "dado:"  # no banco, a chave de um dado; as outras chaves são a pergunta já limpa
 _DO_APP = ("telefone", "cidade", "linkedin", "github", "portfolio", "ingles", "inicio", "pretensao_pj", "pretensao_clt")
 # Não vira resposta pronta. Dado sensível e documento: a pessoa escreve no site, e aqui nem se guarda.
@@ -129,6 +130,9 @@ def dados_da_pessoa(curriculo, respostas=None, vaga=None, anos=None, config=None
     if vaga.get("canal") in ("LinkedIn", "Indeed", "Himalayas", "Jobicy", "Gupy", "Sólides"):
         dados["origem"] = vaga["canal"]
     dados.update(ja_informado(config, curriculo, vaga))
+    # O que ela aceita e procura vai para o Muse; o bot não escreve isso em campo nenhum.
+    dados.update({campo: ", ".join(NOMES_DO_CADASTRO.get(v, v) for v in ([valor] if isinstance(valor, str) else valor))
+                  for campo in ("contratos", "modelos", "niveis", "cargo") if (valor := (config or {}).get(campo))})
     dados["contrato"] = {"PJ": "pj", "CLT": "clt"}.get(vaga.get("contrato"))
     dados["anos"] = {pergunta_limpa(h): str(n) for h, n in (anos or {}).items()}
     dados.update({c.removeprefix(DADO): r.strip() for c, r in (respostas or {}).items() if c.startswith(DADO) and (r or "").strip()})

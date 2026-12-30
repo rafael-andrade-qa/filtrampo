@@ -65,6 +65,15 @@ class Pacote(unittest.TestCase):
         self.assertEqual((com_valores["dados"]["pretensao"], com_valores["orientacoes"], len(com_valores["exemplos"])), ("7000", ["regra"], 1))
 
 
+    def test_pacote_leva_o_que_o_cadastro_ja_responde(self):
+        config = {"contratos": ["PJ", "CLT"], "modelos": ["remoto"], "niveis": ["pleno", "senior"], "cargo": "QA / Testes de software", "bloqueio": [{"nome": "Acme"}]}
+        dados = c.dados_da_pessoa(CURRICULO, {}, VAGA, {"Cypress": 3}, config)
+        enviado = muse.montar_pacote(VAGA, CURRICULO, dados, {})["dados"]
+        self.assertEqual([enviado[x] for x in ("contratos", "modelos", "niveis", "cargo", "anos")],
+                         ["PJ, CLT", "Remoto", "Pleno, Sênior", "QA / Testes de software", {"cypress": "3"}])
+        self.assertNotIn("Acme", json.dumps(enviado))
+
+
 class Revisao(unittest.TestCase):
     """O que a pessoa informou é um guia: nada é recusado, só apontado."""
     DADOS = {"telefone": "+55 81 90000-0000", "ingles": "Intermediário", "pretensao_pj": "9000", "pretensao_clt": "7000", "cidade": "Recife, PE", "origem": "Himalayas"}
@@ -92,7 +101,7 @@ class Revisao(unittest.TestCase):
                 self.assertEqual(self.achado(campo(1, rotulo), certo), "")
                 self.assertEqual(self.achado(campo(1, rotulo), errado, "titulo"), "corrigir")
         self.assertEqual(self.achado(campo(1, "Telefone"), "(81) 90000-0000", dados={}), "revisar")
-        self.assertEqual(self.achado(campo(1, "Telefone"), "(81) 91111-1111", ditas=["(81) 91111-1111"]), "", "o que ela disse agora vale mais")
+        self.assertEqual(self.achado(campo(1, "Telefone"), "(81) 91111-1111", ditas=[{"pergunta": "Telefone", "resposta": "(81) 91111-1111"}]), "", "o que ela disse agora vale mais")
         niveis = campo(1, "English level", "lista", ["Basic", "Intermediate", "Advanced"])
         self.assertEqual((self.achado(niveis, "Intermediate"), self.achado(niveis, "Advanced")), ("", "corrigir"))
         frase = {"por que qa": "Gosto de achar falhas antes do cliente."}
@@ -106,6 +115,33 @@ class Revisao(unittest.TestCase):
         projeto = campo(1, "Conte sobre um projeto", "longo")
         self.assertEqual(self.achado(projeto, "Automatizo testes com Cypress.", "titulo"), "")
         self.assertEqual(self.achado(projeto, "Automatizo testes com Playwright desde 2019.", "titulo"), "corrigir")
+
+    def test_aceitar_pj_ou_clt_vem_do_cadastro(self):
+        pj = campo(1, "4. Você está aberta para contratação como PJ? *")
+        dos_dois, so_clt = dict(self.DADOS, contratos="PJ, CLT"), dict(self.DADOS, contratos="CLT")
+        for valor in ("Sim", "Sim, aceito PJ"):
+            self.assertEqual((self.achado(pj, valor, dados=dos_dois), self.achado(pj, valor, dados=so_clt)), ("", "corrigir"))
+        self.assertEqual((self.achado(pj, "Não", dados=dos_dois), self.achado(pj, "Não", dados=so_clt)), ("corrigir", ""))
+        self.assertEqual(self.achado(campo(1, "Aceita CLT?", "escolha", ["Sim", "Não"]), "Sim", dados=dos_dois), "")
+        for outra in ("Já trabalhou como PJ?", "Tem disponibilidade para emitir nota com CNPJ PJ?", "Aceita migrar de PJ para CLT?"):
+            self.assertEqual(self.achado(campo(1, outra, "escolha", ["Sim", "Não"]), "Sim", dados=dos_dois), "revisar", outra)
+
+    def test_caminho_ate_a_vaga_nao_e_dado_sensivel(self):
+        rotulo = "2. Você chegou até esta oportunidade por meio de alguma instituição, parceiro ou comunidade de inclusão e empregabilidade (PcD ou não PcD)? *"
+        opcoes = ["Instituto Exemplo", "Não estou vinculado a nenhuma instituição"]
+        self.assertEqual(self.achado(campo(1, rotulo, "lista", opcoes), opcoes[1]), "revisar")
+        self.assertEqual(self.achado(campo(1, rotulo, "lista", opcoes), opcoes[0]), "corrigir", "o sim pode revelar algo sensível")
+        self.assertEqual(self.achado(campo(1, "Você é uma pessoa com deficiência (PcD)?", "escolha", ["Sim", "Não"]), "Não"), "corrigir")
+
+    def test_a_palavra_da_pessoa_nao_volta_como_erro(self):
+        java, pcd = campo(1, "Você já trabalhou com Java?"), campo(2, "Você é uma pessoa com deficiência (PcD)?")
+        for valor in ("Não", ""):  # sensível: conta como respondido, mesmo sem o valor, e não fica guardado
+            feitas, *resto = self.conferir([java, pcd], [{"n": 1, "valor": "Sim", "da_pessoa": True}, {"n": 2, "valor": valor, "da_pessoa": True}])
+            self.assertEqual(([f["n"] for f in feitas], resto), ([1], [[], [], []]))
+        dita = [{"pergunta": pcd["rotulo"], "resposta": "Não"}]
+        self.assertEqual(self.conferir([pcd], [{"n": 2, "valor": "Não"}], ditas=dita), ([], [], [], []))
+        self.assertEqual(self.achado(java, "Sim", ditas=[{"pergunta": "Aceita viajar?", "resposta": "Sim"}]), "corrigir", "um sim não serve para outra pergunta")
+        self.assertEqual(self.achado(java, "Sim", ditas=[{"pergunta": java["rotulo"], "resposta": "Sim"}]), "")
 
     def test_o_que_e_da_pessoa_nem_fica_guardado(self):
         campos = [campo(1, "CPF"), campo(2, "Li e concordo", "aceite", ["Li e concordo"])]
@@ -184,6 +220,14 @@ class Registro(unittest.TestCase):
         self.assertEqual((r["corrigir"], r["revisar"]), ([], []))
         self.assertEqual(self.banco.aprendidas, {"voce possui cnpj ativo": "Sim"})
         self.assertEqual(muse.ler_aprendizado(self.privado)["orientacoes"], ["Sem contrato, use a menor pretensão"])
+
+    def test_aprende_a_resposta_marcada_como_dela_menos_a_sensivel(self):
+        r = self.pedir(campos=[campo(1, "Você possui CNPJ ativo?"), campo(2, "Você é uma pessoa com deficiência (PcD)?")],
+                       respostas=[{"n": 1, "valor": "Sim", "da_pessoa": True}, {"n": 2, "valor": "SEGREDO", "da_pessoa": True}])
+        self.assertEqual((r["corrigir"], r["revisar"], r["faltam"]), ([], [], []))
+        self.assertEqual(self.banco.aprendidas, {"voce possui cnpj ativo": "Sim"})
+        self.assertEqual(self.banco.perguntas, ["voce possui cnpj ativo"])
+        self.assertFalse([a for a in self.privado.rglob("*.json") if "SEGREDO" in a.read_text(encoding="utf-8")])
 
     def test_exemplos_so_de_candidatura_enviada(self):
         self.pedir(campos=[campo(1, "Qual sua vivência com automação?"), campo(2, "Por que nossa empresa?"), campo(3, "Prefere manhã ou tarde?")],
