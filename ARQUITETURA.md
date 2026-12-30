@@ -154,7 +154,7 @@ A ideia: **uma aba só, um motorista por vez. O bot faz o que é certo por regra
 | Sólides, Gupy | Muse | Fluxo com conta, em mais de uma página |
 | Site desconhecido | Muse | É preciso interpretar a página inteira, não só os campos |
 
-`muse.quem_dirige(link, roteiro_conhecido)` guarda essa escolha. Dirigindo, o Muse navega no navegador da pessoa, com as sessões dela; o bot continua sendo o cérebro de regras. Antes de abrir a página, `muse.montar_pacote` junta só o necessário: a vaga, os dados que podem ser escritos, as respostas prontas e os fatos do currículo com endereço (`avaliador.trechos`), para cada resposta citar a fonte. Documento, dado sensível e senha não entram no pacote.
+`muse.quem_dirige(link, roteiro_conhecido)` guarda essa escolha. Dirigindo, o Muse navega no navegador da pessoa, com as sessões dela; o bot continua sendo o cérebro de regras. Antes de abrir a página, `muse.montar_pacote` junta só o necessário: a vaga, os dados que podem ser escritos, as respostas prontas e os fatos do currículo com endereço (`avaliador.trechos`), para cada resposta citar a fonte. Documento e senha não entram no pacote; dado sensível, só se a pessoa o respondeu no app.
 
 | Tarefa | Bot (regras) | Muse (interpretação) | Pessoa |
 |---|---|---|---|
@@ -178,7 +178,7 @@ A ideia: **uma aba só, um motorista por vez. O bot faz o que é certo por regra
 - `revisar`: interpretação do Muse, como dizer que nenhuma instituição encaminhou a pessoa. Não impede nada; o app mostra para a pessoa olhar antes de enviar.
 - `faltam`: o que ficou em branco. Pergunta que serve para outras vagas entra em Perfil > Respostas prontas.
 
-**Fila e dúvidas (desde 30/12/2026):** ninguém leva recado entre as IAs. A cada 10 segundos, `fila.atualizar` junta o banco e os arquivos em `candidaturas/fila/fila.json`. O caminho de uma vaga: `nova` → `com_o_muse` → (`esperando_a_pessoa` → `continuar`) → `em_revisao`. A dúvida vira uma linha em `respostas` (`vaga:<id>:<pergunta>`), sem tabela nova; o app mostra na vaga e grava a resposta; a vaga volta para a fila na frente das novas. Enquanto ela espera a pessoa, o Muse atende outra. No fim, o que serve para outras vagas vai para Respostas prontas e o resto é apagado. Um teste de conversa livre entre Claude e Muse por arquivos foi barrado pela segurança do Muse, com razão: por isso os arquivos levam só dados, e as ordens ficam nos textos de `MUSE.md`, que a pessoa dá a ele.
+**Fila e dúvidas (desde 30/12/2026):** ninguém leva recado entre as IAs. A cada 10 segundos, `fila.atualizar` junta o banco e os arquivos em `candidaturas/fila/fila.json`. O caminho de uma vaga: `nova` → `com_o_muse` → (`esperando_a_pessoa` → `continuar`) → `em_revisao`. A dúvida vira uma linha em `respostas` (`vaga:<id>:<pergunta>`), sem tabela nova; o app mostra na vaga e grava a resposta; a vaga volta para a fila na frente das novas. Enquanto ela espera a pessoa, o Muse atende outra. Assim que ela responde, o que serve para outras vagas vai para Respostas prontas, inclusive o sensível, menos documento; o que só vale para uma vaga fica em `fila/anteriores.json` e segue como exemplo no próximo pacote. A dúvida é apagada no fim. Um teste de conversa livre entre Claude e Muse por arquivos foi barrado pela segurança do Muse, com razão: por isso os arquivos levam só dados, e as ordens ficam nos textos de `MUSE.md`, que a pessoa dá a ele.
 
 **Limite:** o robô vê o que o Muse conta, não o que ele digita. Quem confere e envia é a pessoa.
 
@@ -211,7 +211,7 @@ Reiniciar a busca mantém o pedido que espera o Muse (`banco.soltar_candidaturas
 | `test_robo.py` | Fontes, regras, cadastro, áreas, banco, servidor e currículo por vaga |
 | `test_avaliador.py` | Nota ATS, travas, pedidos do app e custo da IA |
 | `test_candidatura.py` | Decisões do bot, travas, formulários fictícios no navegador, Métricas e o que app e bot têm de igual |
-| `test_fila.py` | Fila do Muse, dúvidas no app e limpeza do dado sensível |
+| `test_fila.py` | Fila do Muse, dúvidas no app e o que se guarda das respostas |
 | `test_sob_medida.py` | Currículo por vaga com IA: trava, teto e falhas |
 | `test_retornos.py` | Respostas das empresas, com caixa de entrada fictícia |
 | `test_muse.py` | Preenchimento híbrido: quem dirige, pacote, o que revisar nas respostas do Muse e aprendizado |

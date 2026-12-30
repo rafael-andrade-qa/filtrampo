@@ -141,7 +141,7 @@ function responderAoMuse(v) {
       : h(d.tipo === "longo" ? "textarea" : "input", { class: "campo", type: d.tipo === "longo" ? null : "text", inputmode: d.tipo === "numero" ? "numeric" : null, maxlength: "1500", autocomplete: "off", "aria-label": d.pergunta, oninput: (e) => anotar(e.target.value) }));
   });
   abrirFolha("Perguntas do Muse", () => [...campos,
-    h("div", { class: "suave" }, "Em branco, ele decide. O que for só desta vaga é apagado quando ele terminar."),
+    h("div", { class: "suave" }, "Fica em Respostas prontas para as próximas vagas. Em branco, ele decide."),
     h("button", { type: "button", class: "btn cheio grande", onclick: () => {
       fecharFolha();
       agir(() => dados.responderDuvidas(duvidas.map((d) => ({ chave: d.chave, resposta: ditas.get(d.chave) || null }))), "Respostas enviadas ao Muse");

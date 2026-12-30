@@ -143,6 +143,18 @@ class Revisao(unittest.TestCase):
         self.assertEqual(self.achado(java, "Sim", ditas=[{"pergunta": "Aceita viajar?", "resposta": "Sim"}]), "corrigir", "um sim não serve para outra pergunta")
         self.assertEqual(self.achado(java, "Sim", ditas=[{"pergunta": java["rotulo"], "resposta": "Sim"}]), "")
 
+    def test_sensivel_que_ela_ja_respondeu_no_app_e_reaproveitado(self):
+        prontas = {"voce e uma pessoa com deficiencia pcd": "Não", "aceita viajar a trabalho": "Não"}
+        opcoes = ["Sim", "Não"]
+        igual, parecida = campo(1, "3. Você é uma pessoa com deficiência (PcD)? *", "escolha", opcoes), campo(1, "Possui alguma deficiência?", "escolha", opcoes)
+        self.assertEqual(self.conferir([igual], [{"n": 1, "valor": "Não"}], prontas=prontas), ([], [], [], []))
+        self.assertEqual(self.achado(igual, "Sim", prontas=prontas), "corrigir")
+        fonte = lambda chave: [{"n": 1, "valor": "Não", "fontes": [f"respostas_prontas.{chave}"]}]
+        feitas, corrigir, revisar, faltam = self.conferir([parecida], fonte("voce e uma pessoa com deficiencia pcd"), prontas=prontas)
+        self.assertEqual((feitas, corrigir, len(revisar), faltam), ([], [], 1, []))
+        self.assertEqual(len(self.conferir([parecida], fonte("aceita viajar a trabalho"), prontas=prontas)[1]), 1, "um não de outro assunto não serve")
+        self.assertEqual(len(self.conferir([parecida], [{"n": 1, "valor": "Não"}], prontas=prontas)[1]), 1, "sem dizer de onde veio, é dedução")
+
     def test_o_que_e_da_pessoa_nem_fica_guardado(self):
         campos = [campo(1, "CPF"), campo(2, "Li e concordo", "aceite", ["Li e concordo"])]
         feitas, corrigir, _, faltam = self.conferir(campos, [{"n": n, "valor": "qualquer"} for n in (1, 2)])

@@ -43,11 +43,13 @@ INGLES = {"nao falo": ("nao falo", "nao falo ingles", "nenhum", "sem ingles", "n
 NOMES_DO_CADASTRO = {"remoto": "Remoto", "hibrido": "Híbrido", "presencial": "Presencial", "estagio": "Estágio", "junior": "Júnior", "pleno": "Pleno", "senior": "Sênior"}
 DADO = "dado:"  # no banco, a chave de um dado; as outras chaves são a pergunta já limpa
 _DO_APP = ("telefone", "cidade", "linkedin", "github", "portfolio", "ingles", "inicio", "pretensao_pj", "pretensao_clt")
-# Não vira resposta pronta. Dado sensível e documento: a pessoa escreve no site, e aqui nem se guarda.
+# O bot e o Muse não deduzem nem perguntam por conta própria. Só vira resposta pronta se a pessoa responder no app (`dela`).
 _SENSIVEL = re.compile(r"\b(raca|cor|etnia|etnico|race|racial|ethnic\w*|color|genero|gender|sexo|sex\w*|orienta\w+|pronom\w+|pronoun\w*|trans\w*|cis\w*|lgbt\w*|deficien\w+|pcd|disabilit\w*|"
                        r"neurodiver\w+|acessibilidade|adaptac\w+|accessibility|accommodation|laudo|saude|health|doenca|gestante|gravid\w+|religi\w+|sindica\w+|politic\w+|veteran\w*|"
                        r"cpf|rg|cnh|passaporte|passport|pis|ssn|nascimento|birth\w*|idade|age|mae|pai|filh\w+|estado civil|marital|endereco|address|cep|zip|antecedentes|criminal|"
                        r"demogra\w+|diversidade|diversity|autodeclar\w+|declare)\b")
+# Nem respondido no app se guarda: número de documento, nome dos pais e antecedentes.
+_DOCUMENTO = re.compile(r"\b(cpf|rg|cnh|passaporte|passport|pis|ssn|mae|pai|antecedentes|criminal)\b")
 # A resposta muda de uma empresa ou vaga para outra, ou só faz sentido junto da pergunta de cima.
 _SO_DESTA_VAGA = re.compile(r"^(se (sim|respond\w+|voce)|caso|if)\b|\b(anterior|acima|abaixo|previous|above|below|noss[oa]s?|nos|conosco|gente|aqui|here|our|us|we|est[ae]|ess[ae]|dest[ae]|dess[ae]|nest[ae]|this|these|"
                             r"por que|porque|why|motiv\w+|excites?|interes\w+|joining|indic\w+|refer\w+|parent\w+|relatives?|conhece alguem|funcionari\w+|colaborador\w*|empresa|company|employ\w+|"
@@ -72,8 +74,8 @@ _DA_CONTA = ("nome", "primeiro_nome", "sobrenome", "email", "cidade", "pais", "e
 
 
 def pergunta_limpa(rotulo):
-    """O texto do campo sem asterisco nem marca de opcional."""
-    texto = re.sub(r"\((optional|opcional)\)", " ", rotulo or "", flags=re.I)
+    """O texto do campo sem asterisco, marca de opcional nem o número da pergunta ("1. ")."""
+    texto = re.sub(r"\((optional|opcional)\)|^\s*\d{1,2}\s*[.)]\s+", " ", rotulo or "", flags=re.I)
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9+#]+", " ", normalizar(texto))).strip()
 
 
@@ -253,17 +255,22 @@ def decidir(campos, dados, prontas):
     return saida
 
 
-def chave_da_resposta(campo, vaga, dados):
-    """Onde guardar a resposta desta pergunta para as próximas vagas, ou None quando ela não serve para outras."""
+def chave_da_resposta(campo, vaga, dados, dela=False):
+    """Onde guardar a resposta desta pergunta para as próximas vagas, ou None quando ela não serve para outras.
+
+    dela: a pessoa respondeu no app, sabendo que fica guardado. Aí o dado sensível também serve; documento, nunca."""
     pergunta = pergunta_limpa(campo["rotulo"])
     dado, _ = dado_pedido(pergunta, dados)
     if dado in _DO_APP:
         return DADO + dado if campo["tipo"] in _TIPOS.get(dado, ("texto", "longo")) else None
-    if dado or campo["tipo"] in ("arquivo", "aceite", "varias") or len(pergunta.split()) < 3 or len(pergunta) > 300:
+    sensivel = bool(_SENSIVEL.search(pergunta))
+    if sensivel and (not dela or _DOCUMENTO.search(pergunta)):
+        return None
+    if dado or campo["tipo"] in ("arquivo", "aceite", "varias") or not pergunta or len(pergunta.split()) < 3 and not sensivel or len(pergunta) > 300:
         return None
     empresa = pergunta_limpa(vaga.get("empresa"))
     citada = empresa and re.search(rf"\b{re.escape(empresa.split()[0])}\b", pergunta)
-    return None if citada or _SENSIVEL.search(pergunta) or _SO_DESTA_VAGA.search(pergunta) else pergunta
+    return None if citada or _SO_DESTA_VAGA.search(pergunta) else pergunta
 
 
 def para_perguntar(faltam, vaga, dados):

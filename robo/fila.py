@@ -5,6 +5,7 @@ pessoa resolve vira pergunta no app, na própria vaga; quando ela responde, a va
 Os arquivos levam só dados. As ordens que o Muse segue são as que a pessoa deu a ele (veja MUSE.md).
 """
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -15,6 +16,7 @@ DUVIDA = "vaga:"
 NOVA, COM_O_MUSE, ESPERANDO, CONTINUAR, REVISAO, TRAVOU = "nova", "com_o_muse", "esperando_a_pessoa", "continuar", "em_revisao", "travou"
 _PARADO = timedelta(minutes=30)  # sem notícia por esse tempo, o Muse foi interrompido: a vaga volta para a fila
 _LIMITE_DE_DUVIDAS = 15
+_LIMITE_DE_ANTERIORES = 60
 _TIPOS = {"longo": "longo", "numero": "numero", "lista": "escolha", "escolha": "escolha"}
 
 
@@ -122,18 +124,49 @@ def anotar_erros(pasta, vaga, erros, agora=None):
     return len(textos)
 
 
+_NUMERO = re.compile(r"^\s*\d{1,2}\s*[.)]\s+")
+
+
+def anteriores(pasta):
+    """[{pergunta, resposta, empresa}]: o que a pessoa respondeu no app e só valia para aquela vaga. É exemplo para o Muse adaptar."""
+    return _ler(Path(pasta) / "fila" / "anteriores.json").get("respostas") or []
+
+
+def _guardar_anteriores(pasta, respondidas, vaga):
+    """Fica só na pasta privada. Dado sensível ligado a uma vaga não entra."""
+    antigas = anteriores(pasta)
+    novas = [{"pergunta": d["pergunta"], "resposta": d["resposta"], "empresa": vaga.get("empresa")} for d in respondidas
+             if not candidatura._SENSIVEL.search(candidatura.pergunta_limpa(d["pergunta"]))]
+    novas = [n for n in novas if n not in antigas]
+    if novas:
+        _gravar(Path(pasta) / "fila" / "anteriores.json", {"respostas": (antigas + novas)[-_LIMITE_DE_ANTERIORES:]})
+
+
+def _guardar_respostas(banco, pasta, dela, vaga):
+    """Assim que a pessoa responde, e não no fim: o que ela disse não se perde se a candidatura parar no meio."""
+    respondidas = [d for d in dela if d.get("resposta")]
+    novas = aprender(respondidas, vaga)
+    if novas:
+        ja = banco.respostas_prontas()
+        faltam = {c: l for c, l in novas.items() if c not in ja}
+        if faltam:
+            banco.perguntar_no_app([{c: v for c, v in l.items() if c != "resposta"} for l in faltam.values()])
+            banco.guardar_aprendidas({c: l["resposta"] for c, l in faltam.items()})
+    _guardar_anteriores(pasta, [d for d in respondidas if not aprender([d], vaga)], vaga)
+
+
 def aprender(respondidas, vaga):
-    """{chave: linha} das dúvidas respondidas que servem para outras vagas. As sensíveis e as só desta vaga não entram."""
+    """{chave: linha} das dúvidas respondidas que servem iguais para outras vagas, inclusive as sensíveis: foi a pessoa quem respondeu, no app."""
     linhas = {}
     for d in respondidas:
-        chave = d.get("resposta") and candidatura.chave_da_resposta({"rotulo": d["pergunta"], "tipo": "texto", "opcoes": []}, vaga, {})
+        chave = d.get("resposta") and candidatura.chave_da_resposta({"rotulo": d["pergunta"], "tipo": "texto", "opcoes": []}, vaga, {}, dela=True)
         if chave and not chave.startswith(candidatura.DADO):
-            linhas[chave] = {"chave": chave, "pergunta": d["pergunta"], "tipo": d.get("tipo") or "texto", "opcoes": d.get("opcoes") or [], "resposta": d["resposta"]}
+            linhas[chave] = {"chave": chave, "pergunta": _NUMERO.sub("", d["pergunta"]).rstrip(" *"), "tipo": d.get("tipo") or "texto", "opcoes": d.get("opcoes") or [], "resposta": d["resposta"]}
     return linhas
 
 
 def atualizar(banco, pasta, agora=None):
-    """Junta o banco e os arquivos em fila.json. Apaga a dúvida que já serviu: ela pode ter dado sensível."""
+    """Junta o banco e os arquivos em fila.json. Guarda o que a pessoa respondeu e só depois apaga a dúvida que já serviu."""
     ids = banco.candidaturas_do_muse()
     duvidas = banco.duvidas()
     if not ids and not duvidas:
@@ -144,12 +177,11 @@ def atualizar(banco, pasta, agora=None):
     guardar(pasta, montar(pasta, vagas, duvidas, agora))
     for id_ in {d["chave"].split(":")[1] for d in duvidas}:
         vaga, dela = por_id.get(id_), [d for d in duvidas if d["chave"].startswith(f"{DUVIDA}{id_}:")]
+        respondeu = any(d.get("resposta") for d in dela)
+        if respondeu and (dona := vaga or next(iter(banco.vagas_por_id([id_])), None)):
+            _guardar_respostas(banco, pasta, dela, dona)
         if vaga is None:  # enviada, cancelada ou recusada
             banco.apagar_duvidas(id_)
             continue
         if estado(pasta, vaga["chave"][:12], dela, agora) == REVISAO:
-            novas = aprender(dela, vaga)
-            if novas:
-                banco.perguntar_no_app([{c: v for c, v in l.items() if c != "resposta"} for l in novas.values()])
-                banco.guardar_aprendidas({c: l["resposta"] for c, l in novas.items()})
             banco.apagar_duvidas(id_)

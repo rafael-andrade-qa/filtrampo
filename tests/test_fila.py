@@ -22,6 +22,7 @@ class BancoFalso:
     def candidaturas_do_muse(self): return list(self.ids)
     def vagas_por_id(self, ids): return [v for v in self.linhas if v["id"] in ids]
     def duvidas(self): return [d for ch, d in self.respostas.items() if ch.startswith("vaga:")]
+    def respostas_prontas(self): return {ch: d["resposta"] for ch, d in self.respostas.items() if d["resposta"]}
     def apagar_duvidas(self, id_): self.respostas = {ch: d for ch, d in self.respostas.items() if not ch.startswith(f"vaga:{id_}:")}
     def perguntar_no_app(self, linhas):
         for l in linhas:
@@ -95,16 +96,26 @@ class Fila(unittest.TestCase):
         self.assertEqual((lida["proxima"], lida["vagas"][0]["respostas_da_pessoa"]),
                          ("a" * 12, [{"pergunta": pcd, "resposta": "Não"}, {"pergunta": cnpj, "decida": True}]))
 
-    def test_no_fim_aprende_o_geral_e_apaga_o_sensivel(self):
-        self.contar("a", situacao="esperando", duvidas=[{"pergunta": "Você é uma pessoa com deficiência (PcD)?"}, {"pergunta": "Você possui CNPJ ativo?"}])
-        for d in self.banco.duvidas():
-            d["resposta"] = "SEGREDO" if "PcD" in d["pergunta"] else "Sim"
+    def test_guarda_na_hora_o_que_a_pessoa_respondeu(self):
+        motivo, prontas = "Por que você quer trabalhar na nossa empresa?", {"voce e uma pessoa com deficiencia pcd": "Não", "voce possui cnpj ativo": "Sim"}
+        self.contar("a", situacao="esperando", duvidas=[{"pergunta": "1. Você é uma pessoa com deficiência (PcD)? *", "opcoes": ["Sim", "Não"]}, {"pergunta": "Você possui CNPJ ativo?"},
+                                                         {"pergunta": motivo}, {"pergunta": "Qual é o seu CPF?"}])
+        for d, r in zip(self.banco.duvidas(), ("Não", "Sim", "Gosto do produto", "SEGREDO")):
+            d["resposta"] = r
         self.ler()
+        gerais = lambda: {ch: d for ch, d in self.banco.respostas.items() if not ch.startswith("vaga:")}
+        self.assertEqual({ch: d["resposta"] for ch, d in gerais().items()}, prontas, "antes de o Muse terminar")
+        self.assertEqual((gerais()["voce e uma pessoa com deficiencia pcd"]["pergunta"], gerais()["voce e uma pessoa com deficiencia pcd"]["opcoes"]), ("Você é uma pessoa com deficiência (PcD)?", ["Sim", "Não"]))
+        self.banco.respostas["voce possui cnpj ativo"]["resposta"] = "Mudei"
+        self.ler()
+        self.assertEqual(self.banco.respostas["voce possui cnpj ativo"]["resposta"], "Mudei", "o que ela mudar em Respostas prontas vale")
+        self.banco.respostas["voce possui cnpj ativo"]["resposta"] = "Sim"
+        self.assertEqual(fila.anteriores(self.pasta), [{"pergunta": motivo, "resposta": "Gosto do produto", "empresa": "Empresa Exemplo"}])
         self.contar("a", situacao="revisao")
         self.assertIn("Pronta para você conferir", self.banco.situacoes[-1][2])
         self.ler()
-        self.assertEqual({ch: d["resposta"] for ch, d in self.banco.respostas.items()}, {"voce possui cnpj ativo": "Sim"})
-        self.assertFalse([a for a in self.pasta.rglob("*.json") if "SEGREDO" in a.read_text(encoding="utf-8")])
+        self.assertEqual({ch: d["resposta"] for ch, d in self.banco.respostas.items()}, prontas)
+        self.assertNotIn("SEGREDO", (self.pasta / "fila" / "anteriores.json").read_text(encoding="utf-8"))
 
     def test_enviada_ou_cancelada_limpa_as_duvidas(self):
         self.contar("a", situacao="esperando", duvidas=[{"pergunta": "Você possui CNPJ ativo?"}])
@@ -113,6 +124,13 @@ class Fila(unittest.TestCase):
         self.assertEqual(self.banco.respostas, {})
         self.banco.ids.clear()
         self.assertEqual(self.ler(), {"proxima": None, "vagas": []})
+
+    def test_cancelada_depois_de_responder_nao_perde_a_resposta(self):
+        self.contar("a", situacao="esperando", duvidas=[{"pergunta": "Qual é a sua raça/cor?"}])
+        self.banco.duvidas()[0]["resposta"] = "Prefiro não informar"
+        self.banco.ids.remove("id-a")
+        self.ler()
+        self.assertEqual(self.banco.respostas_prontas(), {"qual e a sua raca cor": "Prefiro não informar"})
 
     def test_travou_sai_da_fila_e_o_erro_fica_anotado(self):
         self.contar("a", situacao="travou", erros=["A vaga fechou"])

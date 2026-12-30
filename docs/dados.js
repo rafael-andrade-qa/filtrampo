@@ -3,7 +3,7 @@ import { SUPABASE_URL, SUPABASE_CHAVE_PUBLICA } from "./config.js";
 
 const CHAVE_SESSAO = "vagas-qa-sessao";
 // A data de docs/privacidade.html. Ao mudar, o app pede o aceite de novo a todos.
-const POLITICA = "2027-01-02";
+const POLITICA = "2027-01-03";
 // O que o cadastro e o currículo já respondem, para não perguntar de novo. As regras são as de ja_informado, em robo/candidatura.py.
 const INGLES_DO_CADASTRO = { nao: "Não falo", le: "Intermediário", conversa: "Intermediário" };
 export function jaInformado({ pisos, ingles, cidade, niveis, contato, formacao, competencias } = {}) {

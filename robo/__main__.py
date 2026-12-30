@@ -216,7 +216,7 @@ def candidatar(banco, original, perfil, config, vaga, privado, contar=lambda sit
     quem, motivo = muse.quem_dirige(vaga["link"], muse.roteiro_conhecido(aprendizado, vaga["link"]))
     if quem == muse.MUSE and muse.ativo(privado):
         pdf = sob_medida.preparar(privado, original, vaga, perfil, config)
-        exemplos = muse.exemplos_de_enviadas(candidatura.registros(guardadas), banco.vagas())
+        exemplos = muse.exemplos_de_enviadas(candidatura.registros(guardadas), banco.vagas()) + fila.anteriores(guardadas)
         pacote = muse.montar_pacote(vaga, original, dados, prontas, aprendizado["orientacoes"], exemplos)
         pacote["curriculo_pdf"] = str(pdf)
         pacote["equivalencias"] = aprendizado["equivalencias"]
