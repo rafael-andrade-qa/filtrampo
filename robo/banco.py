@@ -94,8 +94,10 @@ class Banco:
         self._pedir("PATCH", f"/rest/v1/candidaturas?vaga_id=eq.{urllib.parse.quote(id_)}&situacao=in.(preenchendo,abrir,conferir,muse)", campos, "return=minimal")
 
     def soltar_candidaturas(self):
-        """Ao começar, nenhuma janela está aberta: o que ficou pela metade não segue em andamento."""
-        self._pedir("PATCH", "/rest/v1/candidaturas?situacao=in.(preenchendo,abrir,conferir,muse)",
+        """Ao começar, nenhuma janela está aberta: o que ficou pela metade não segue em andamento.
+
+        O pedido que espera o Muse continua: o pacote dele está guardado no computador e não depende de janela."""
+        self._pedir("PATCH", "/rest/v1/candidaturas?situacao=in.(preenchendo,abrir,conferir)",
                     {"situacao": "parou", "recado": "A busca foi reiniciada no computador antes do envio."}, "return=minimal")
 
     def respostas(self):

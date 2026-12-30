@@ -135,7 +135,7 @@ function blocoCandidatar(v) {
     h("div", { class: "par" },
       h("button", { type: "button", class: "btn neutro grande", onclick: () => enviei(v) }, icone("feito"), "Já enviei"),
       !segue ? h("button", { type: "button", class: "btn cheio grande", onclick: () => candidatar(v) }, icone("enviar"), c ? "Tentar de novo" : "Candidatar")
-        : c.situacao === "pedida" ? h("button", { type: "button", class: "btn neutro grande", onclick: () => agir(() => dados.cancelarCandidatura(v.id), "Pedido cancelado") }, icone("tirar"), "Cancelar") : null));
+        : ["pedida", "muse"].includes(c.situacao) ? h("button", { type: "button", class: "btn neutro grande", onclick: () => agir(() => dados.cancelarCandidatura(v.id), "Pedido cancelado") }, icone("tirar"), "Cancelar") : null));
 }
 // Enquanto há pedido em andamento, a tela segue a situação sozinha, menos no meio de uma edição.
 const editando = () => Boolean(pendente || document.querySelector("dialog[open]") || document.activeElement?.matches("input:not([type=checkbox]),select"));

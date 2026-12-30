@@ -1,4 +1,5 @@
 import imaplib
+import io
 import json
 import tempfile
 import unittest
@@ -752,6 +753,50 @@ class Encerradas(unittest.TestCase):
         gh, jb = "https://github.com/x/vagas/issues/{}", "https://jobicy.com/jobs/{}-qa"
         self.assertEqual(fontes.encerradas([gh.format(1), gh.format(2), jb.format(10), jb.format(11), "https://outro.com/1"], print, obter, 0),
                          {gh.format(2), jb.format(11)})
+
+    def perguntar(self, respostas, links, portais=()):
+        """respostas: {endereço: código de erro ou corpo}. O que não está ali responde 404."""
+        def obter(url, corpo=None, cabecalhos=None):
+            r = respostas.get(url, 404)
+            if isinstance(r, tuple) or isinstance(r, int):
+                codigo, texto = r if isinstance(r, tuple) else (r, b"")
+                raise HTTPError(url, codigo, "", {}, io.BytesIO(texto))
+            return url, json.dumps(r)
+        self.falas = []
+        return fontes.encerradas_nas_empresas([{"link": l, "empresa": "Boa"} for l in links], portais, self.falas.append, obter, 0)
+
+    def test_pagina_da_empresa_diz_se_a_vaga_fechou(self):
+        gh, lv, ash, inh = "https://job-boards.greenhouse.io/boa/jobs/{}", "https://jobs.lever.co/boa/{}", "https://jobs.ashbyhq.com/boa/{}", "https://boa.inhire.app/vagas/{}/qa"
+        api = fontes._INHIRE
+        respostas = {"https://boards-api.greenhouse.io/v1/boards/boa/jobs/1": {}, "https://api.lever.co/v0/postings/boa/a?mode=json": {},
+                     "https://api.ashbyhq.com/posting-api/job-board/boa": {"jobs": [{"jobUrl": ash.format("x")}]},
+                     f"{api}/i": {}, f"{api}/j": (404, b'{"message":"Job page not found"}'), f"{api}/k": (404, b'{"message":"Tenant not found"}')}
+        fechou = self.perguntar(respostas, [gh.format(1), gh.format(2), lv.format("a"), lv.format("b"), ash.format("x"), ash.format("y"),
+                                            inh.format("i"), inh.format("j"), inh.format("k"), "https://outro.example/vaga/1"])
+        self.assertEqual(fechou, {gh.format(2), lv.format("b"), ash.format("y"), inh.format("j")})
+
+    def test_pagina_propria_com_numero_do_greenhouse(self):
+        link, api = "https://carreiras.example.com/vagas?gh_jid={}", "https://boards-api.greenhouse.io/v1/boards/{}/jobs/{}"
+        portais = [{"tipo": "greenhouse", "codigo": c, "empresa": "Boa"} for c in ("boa", "boa2")] + [{"tipo": "greenhouse", "codigo": "z", "empresa": "Outra"}]
+        self.assertEqual(self.perguntar({api.format("boa2", 1): {}}, [link.format(1), link.format(2)], portais), {link.format(2)})
+        self.assertEqual(self.perguntar({}, [link.format(1)]), set())  # sem saber o código da empresa, a vaga fica
+        # todas as vagas têm a mesma página: uma aberta não esconde a que fechou
+        gravada = lambda n: {**avaliar(link=link.format(n), canal="Site da empresa", empresa="Boa"), "id": str(n)}
+        def obter(url, *_):
+            raise HTTPError(url, 404, "", {}, io.BytesIO(b""))
+        self.assertEqual(ciclo.procurar_encerradas([gravada(1), gravada(2)], [vaga(link=link.format(1))], print, obter, 0, portais), {link.format(2)})
+
+    def test_na_duvida_a_vaga_da_empresa_fica(self):
+        gh, api = "https://job-boards.greenhouse.io/boa/jobs/{}", "https://boards-api.greenhouse.io/v1/boards/boa/jobs/{}"
+        self.assertEqual(self.perguntar({api.format(1): 500, api.format(2): 429}, [gh.format(n) for n in (1, 2, 3)]), set())
+        self.assertIn("limite de consultas", self.falas[0])
+        # uma falha não impede de conferir as outras; três param o site
+        for falhas, esperado in ((1, {gh.format(9)}), (3, set())):
+            def obter(url):
+                raise TimeoutError() if not url.endswith("/9") else HTTPError(url, 404, "", {}, io.BytesIO(b""))
+            links = [{"link": gh.format(n)} for n in (*range(falhas), 9)]
+            self.assertEqual(fontes.encerradas_nas_empresas(links, (), lambda *_: None, obter, 0), esperado)
+        self.assertEqual(self.perguntar({"https://api.ashbyhq.com/posting-api/job-board/boa": 404}, ["https://jobs.ashbyhq.com/boa/1"]), set())
 
     def test_encerrada_nao_volta_sozinha_mas_volta_se_reabrir(self):
         fechada = ciclo.encerrar(self.gravada("a"))

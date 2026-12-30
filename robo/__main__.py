@@ -221,6 +221,8 @@ def candidatar(banco, original, perfil, config, vaga, privado, contar=lambda sit
         pacote = muse.montar_pacote(vaga, original, dados, prontas)
         pacote["curriculo_pdf"] = str(pdf)
         pacote["equivalencias"] = aprendizado["equivalencias"]
+        pacote["conferencia"] = muse.como_conferir(guardadas, vaga)
+        muse.limpar_conferencia(guardadas, vaga)
         arquivo = muse.guardar_pacote(guardadas, vaga, pacote)
         contar("muse", recado="Esperando o Muse. Abra o Muse no computador e peça para atender esta candidatura.")
         print(f"Esta fica com o Muse ({motivo}). Pacote guardado em {arquivo}.")
@@ -311,6 +313,25 @@ def atender_candidatura(banco, config, perfil, do_arquivo, privado, fazer=candid
         print(f"  Candidatura falhou: {erro}")
         contar("erro", recado="A janela fechou ou a página falhou.")
     return True
+
+
+def conferir_muse(banco, config, perfil, do_arquivo, privado, avisar=print):
+    """As respostas que o Muse quer escrever passam pelas travas antes. Sem pedido dele, nem consulta o banco."""
+    guardadas = privado / "candidaturas"
+    pedidos = muse.pedidos_de_conferencia(guardadas) if muse.ativo(privado) else []
+    if not pedidos:
+        return
+    meu_config, _, original = cadastro.aplicar(*banco.cadastro(), config, perfil, do_arquivo)
+    if not original:
+        return
+    vagas, respostas, anos = banco.vagas(), banco.respostas_prontas(), banco.respostas()
+    dados_da_vaga = lambda vaga: (candidatura.dados_da_pessoa(original, respostas, vaga, anos, meu_config), candidatura.respostas_prontas(respostas))
+    contar = lambda vaga, situacao, faltam, recado: banco.situar_candidatura(vaga["id"], situacao=situacao, faltam=faltam, recado=recado[:300])
+    for arquivo in pedidos:
+        resumo = muse.conferir_pedido(arquivo, vagas, original, dados_da_vaga, meu_config["bloqueio"],
+                                      lambda vaga: curriculo.caminho_do_pdf(privado / "curriculos", original, vaga), contar)
+        if resumo:
+            avisar(f"Muse: {resumo}.")
 
 
 def gravar(arquivo, dados):
@@ -445,7 +466,7 @@ def main():
         if resumo and not resumo.get("erro"):
             print(f"Prospecção do Muse: {resumo['novas']} vagas novas, {resumo['descartadas']} descartadas.")
 
-    atender = lambda banco: (atender_app(banco, config, lambda: ia.ler_chave(a.privado)), importar_prospectadas(banco))
+    atender = lambda banco: (atender_app(banco, config, lambda: ia.ler_chave(a.privado)), conferir_muse(banco, config, perfil, do_arquivo, a.privado), importar_prospectadas(banco))
     soltou = []
 
     def candidatar_pelo_app(banco):

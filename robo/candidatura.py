@@ -418,7 +418,8 @@ def registrar(pasta, vaga, preenchidos, faltam, pdf, enviada=False, agora=None):
     arquivo.parent.mkdir(parents=True, exist_ok=True)
     dados = {"vaga": vaga["titulo"], "empresa": vaga.get("empresa"), "link": vaga["link"], "chave": vaga["chave"], "curriculo": str(pdf),
              "preenchida_em": quando, "enviada_em": quando if enviada else None,
-             "respostas": [{"pergunta": c["rotulo"], "resposta": v} for c, v in preenchidos],
+             # origem: só aparece quando não foi o bot que respondeu
+             "respostas": [{"pergunta": c["rotulo"], "resposta": v, **({"origem": c["origem"]} if c.get("origem") else {})} for c, v in preenchidos],
              "faltam": [{"pergunta": c["rotulo"], "obrigatoria": c["obrigatorio"], "opcoes": c["opcoes"]} for c in faltam]}
     arquivo.write_text(json.dumps(dados, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return arquivo

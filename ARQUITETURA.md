@@ -166,7 +166,11 @@ A ideia: **uma aba só, um motorista por vez. O bot faz o que é certo por regra
 | Senha, CAPTCHA, aceite, dado sensível, teste, vídeo | Não toca | Não recebe | Faz |
 | Enviar | Não envia | Não envia | Envia |
 
-**Onde encaixar:** o bot preenche o que sabe; o que voltou em `faltam` vai para o Muse junto com a página aberta. A resposta dele passa por `muse.conferir_respostas` e só então é escrita. Assim o bot continua funcionando sem o Muse, e o Muse nunca escreve sem trava.
+**Onde encaixar:** o bot preenche o que sabe; o que voltou em `faltam` vai para o Muse junto com a página aberta. A resposta dele passa por `muse.conferir_respostas` e só então é escrita. Assim o bot continua funcionando sem o Muse.
+
+**Como a trava funciona hoje:** o Muse dirige no navegador da pessoa, onde o robô não alcança. Por isso a conferência é por arquivos, em `candidaturas/muse/`. O pacote traz os endereços e o formato (`conferencia`, de `muse.como_conferir`): o Muse lê os campos sem escrever, grava `<código>-respostas.json` e espera ele sumir; o `vigiar` (`conferir_muse`, a cada 10 segundos) grava `<código>-conferidas.json` com `aceitas`, `recusadas` e `faltam`, soma as aceitas no registro da candidatura e avisa o app. O Muse só escreve as aceitas. **Limite:** o robô confere o que o Muse manda, não o que ele digita. Se ele escrever sem pedir a conferência, ou copiar errado a pergunta, o código não vê: por isso a pessoa confere tudo antes de enviar.
+
+Reiniciar a busca mantém o pedido que espera o Muse (`banco.soltar_candidaturas`), e a pessoa pode cancelá-lo no app.
 
 Resposta do Muse:
 
@@ -178,7 +182,10 @@ Travas no código, antes de escrever qualquer coisa (`conferir_respostas`):
 
 - `n` existe e o campo ainda está vazio; `aceite`, `arquivo` e pergunta de `_SENSIVEL` são recusados.
 - Em lista, `valor` é uma das `opcoes`, letra por letra.
-- `fontes` não está vazio e aponta para fatos que foram enviados; em texto livre, `avaliador.novidades` não acha número, ferramenta ou nome fora deles.
+- O que a pessoa já informou (telefone, inglês, pretensão, resposta pronta) manda: valor diferente é recusado. Dado que ela não informou também.
+- `fontes` aponta para o currículo, `dados.x` ou `respostas_prontas.x`; em texto livre, `avaliador.novidades` não acha número, ferramenta ou nome fora deles.
+- "Sim" só vale se o trecho citado mostra a habilidade da pergunta. "Não", anos de experiência e salário atual são sempre da pessoa.
+- O endereço do formulário passa pelo bloqueio de empresas: o anúncio pode levar a outra empresa.
 - O que não passa volta como recusado, com o motivo. Nada é corrigido em silêncio.
 - O que o Muse escreveu aparece marcado para a pessoa e fica no registro da candidatura com a origem (`resumo_das_origens`: bot, Muse, pessoa).
 - O anúncio e a página são material de leitura. Ordem escondida neles não é obedecida.

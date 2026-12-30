@@ -9,6 +9,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from html.parser import HTMLParser
 
@@ -219,6 +220,75 @@ def encerradas(links, avisar=print, obter=baixar, pausa=1.5):
             avisar(f"  {nome}: não deu para conferir se há vagas encerradas ({type(erro).__name__})")
             parados.add(partes.hostname)
         time.sleep(pausa)
+    return fechadas
+
+
+def _consultas_na_empresa(vaga, portais):
+    """(site, [(endereço, cabeçalhos)], número da vaga) para perguntar à página da empresa se a vaga continua aberta."""
+    partes = urllib.parse.urlsplit(vaga["link"])
+    host, caminho = partes.hostname or "", [p for p in partes.path.split("/") if p]
+    if host.endswith(".inhire.app") and len(caminho) >= 2 and caminho[0] == "vagas":
+        return "InHire", [(f"{_INHIRE}/{caminho[1]}", {"X-Tenant": host.removesuffix(".inhire.app")})], caminho[1]
+    if host == "jobs.lever.co" and len(caminho) >= 2:
+        return "Lever", [(f"https://api.lever.co/v0/postings/{caminho[0]}/{caminho[1]}?mode=json", None)], caminho[1]
+    if host == "jobs.ashbyhq.com" and len(caminho) >= 2:
+        return "Ashby", [(PORTAIS["ashby"][0].format(caminho[0]), None)], caminho[1]
+    numero = None
+    if host.endswith("greenhouse.io") and len(caminho) >= 3 and caminho[1] == "jobs":
+        numero, codigos = caminho[2], [caminho[0]]
+    elif "gh_jid" in partes.query:  # página própria da empresa: o código dela está nos portais
+        numero = (urllib.parse.parse_qs(partes.query).get("gh_jid") or [""])[0]
+        codigos = [p["codigo"] for p in portais if p.get("tipo") == "greenhouse" and normalizar(p.get("empresa")) == normalizar(vaga.get("empresa"))]
+    if numero and numero.isdigit():
+        return "Greenhouse", [(f"https://boards-api.greenhouse.io/v1/boards/{urllib.parse.quote(c, safe='')}/jobs/{numero}", None) for c in codigos], numero
+    return "", [], ""
+
+
+FALHAS_POR_SITE = 3
+
+
+def _vaga_sumiu(erro):
+    try:
+        return b"Job page not found" in erro.read()
+    except Exception:
+        return False
+
+
+def encerradas_nas_empresas(vagas, portais=(), avisar=print, obter=baixar, pausa=1.5):
+    """Links das vagas que a página da própria empresa diz que fecharam. Na dúvida, a vaga fica."""
+    fechadas, parados, listas, falhas = set(), set(), {}, Counter()
+    for vaga in vagas:
+        site, consultas, numero = _consultas_na_empresa(vaga, portais)
+        if not consultas or site in parados:
+            continue
+        sumiu = []
+        for url, cabecalhos in consultas:
+            try:
+                if site == "Ashby":  # só responde a lista inteira
+                    if url not in listas:
+                        listas[url] = json.loads(obter(url)[1])["jobs"]
+                        time.sleep(pausa)
+                    sumiu.append(numero not in [urllib.parse.urlsplit(j["jobUrl"]).path.split("/")[-1] for j in listas[url]])
+                    continue
+                obter(url, None, cabecalhos) if cabecalhos else obter(url)
+                sumiu.append(False)
+            except urllib.error.HTTPError as erro:
+                # na InHire, 404 também é empresa que mudou de endereço: aí não dá para dizer nada da vaga
+                sumiu.append(erro.code in (404, 410) and site != "Ashby" and (site != "InHire" or _vaga_sumiu(erro)))
+                if erro.code in (403, 429):
+                    avisar(f"  {site}: limite de consultas; o resto fica para a próxima busca")
+                    parados.add(site)
+            except Exception as erro:
+                sumiu.append(False)
+                falhas[site] += 1
+                if falhas[site] == FALHAS_POR_SITE:  # uma empresa lenta não impede de conferir as outras
+                    avisar(f"  {site}: não deu para conferir se há vagas encerradas ({type(erro).__name__})")
+                    parados.add(site)
+            time.sleep(pausa)
+            if site in parados:
+                break
+        if all(sumiu):
+            fechadas.add(vaga["link"])
     return fechadas
 
 

@@ -13,13 +13,20 @@ ENCERRADA = "Vaga encerrada"  # o app esconde as que têm este motivo
 CONFERIR_POR_RODADA = 100
 
 
-def procurar_encerradas(conhecidas, brutas, avisar=print, obter=fontes.baixar, pausa=1.5):
+def _endereco(link):
+    """O link sem rastreio. Com gh_jid, o número depois do "?" é o que diferencia uma vaga da outra."""
+    return link if "gh_jid=" in link else link.split("?")[0]
+
+
+def procurar_encerradas(conhecidas, brutas, avisar=print, obter=fontes.baixar, pausa=1.5, portais=()):
     """Links que o próprio site diz que fecharam. Só pergunta pelas que sumiram da busca e que ninguém decidiu ainda."""
-    abertas = {v["link"].split("?")[0] for v in brutas}
-    duvida = [v for v in conhecidas if v["canal"] in ("Himalayas", "Jobicy", "GitHub", "Sólides") and v["status"] in ("nova", "descartada")
-              and v.get("motivo") != ENCERRADA and v["link"].split("?")[0] not in abertas]
-    links = list(dict.fromkeys(v["link"] for v in sorted(duvida, key=lambda v: v["status"] != "nova")))[:CONFERIR_POR_RODADA]
-    return fontes.encerradas(links, avisar, obter, pausa) | fontes.encerradas_na_solides(links, avisar, obter, pausa)
+    abertas = {_endereco(v["link"]) for v in brutas}
+    duvida = [v for v in conhecidas if v["canal"] in ("Himalayas", "Jobicy", "GitHub", "Sólides", "Site da empresa") and v["status"] in ("nova", "descartada")
+              and v.get("motivo") != ENCERRADA and _endereco(v["link"]) not in abertas]
+    por_link = {v["link"]: v for v in sorted(duvida, key=lambda v: v["status"] == "nova")}  # a mesma vaga pode estar com várias pessoas
+    links = sorted(por_link, key=lambda l: por_link[l]["status"] != "nova")[:CONFERIR_POR_RODADA]
+    return (fontes.encerradas(links, avisar, obter, pausa) | fontes.encerradas_na_solides(links, avisar, obter, pausa)
+            | fontes.encerradas_nas_empresas([por_link[l] for l in links], portais, avisar, obter, pausa))
 
 
 def encerrar(vaga):
@@ -109,7 +116,7 @@ def rodar(banco, config, perfil, avisar=print, obter=fontes.baixar, pausa=1.5):
         return None
     conhecidas, respostas = banco.vagas(), banco.respostas()
     brutas = coletar(config, conhecidas, avisar, obter, pausa)
-    encerradas = procurar_encerradas(conhecidas, brutas, avisar, obter, pausa)
+    encerradas = procurar_encerradas(conhecidas, brutas, avisar, obter, pausa, config["portais"])
     return avaliar_e_gravar(banco, brutas, conhecidas, respostas, config, perfil, avisar, encerradas)
 
 
@@ -150,7 +157,7 @@ def rodar_todos(servidor, portais, avisar=print, obter=fontes.baixar, pausa=1.5)
     for preparada in preparadas:
         falhas += not tentar(lambda: ler(*preparada))
     # a mesma vaga pode estar com várias pessoas: pergunta uma vez só
-    encerradas = procurar_encerradas([v for _, vagas, *_ in prontas for v in vagas], brutas, avisar, obter, pausa)
+    encerradas = procurar_encerradas([v for _, vagas, *_ in prontas for v in vagas], brutas, avisar, obter, pausa, portais)
     for banco, vagas, respostas, config, perfil in prontas:
         ok = tentar(lambda: avaliar_e_gravar(banco, brutas, vagas, respostas, config, perfil, lambda *_: None, encerradas))
         atendidas += ok

@@ -152,7 +152,7 @@ class Supabase {
   pedirCandidatura(id) {
     return this.#pedir("POST", "candidaturas?on_conflict=vaga_id", [{ vaga_id: id, situacao: "pedida", faltam: 0, recado: null, pedida_em: new Date().toISOString() }], "resolution=merge-duplicates,return=minimal");
   }
-  cancelarCandidatura(id) { return this.#pedir("DELETE", `candidaturas?vaga_id=eq.${encodeURIComponent(id)}&situacao=eq.pedida`); }
+  cancelarCandidatura(id) { return this.#pedir("DELETE", `candidaturas?vaga_id=eq.${encodeURIComponent(id)}&situacao=in.(pedida,muse)`); }
   perguntas() { return this.#pedir("GET", "perguntas?select=id,habilidade,anos&order=habilidade"); }
   responder(id, anos) { return this.#pedir("PATCH", `perguntas?id=eq.${encodeURIComponent(id)}`, { anos }); }
   respostasProntas() { return this.#pedir("GET", "respostas?select=chave,pergunta,tipo,opcoes,resposta,dispensada&order=criada_em"); }
