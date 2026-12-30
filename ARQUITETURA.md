@@ -145,6 +145,7 @@ A ideia: **uma aba só, um motorista por vez. O bot faz o que é certo por regra
 | Destino | Quem dirige | Por quê |
 |---|---|---|
 | Greenhouse, Lever, Ashby | Bot | Formulário conhecido e direto: rápido e sem custo de IA |
+| InHire | Bot | Formulário público e sem conta, que o bot já preencheu por inteiro (`DO_BOT`, em `muse.py`) |
 | Site que o Muse já resolveu | Bot | O roteiro guardado basta; o Muse só volta se travar |
 | Himalayas, LinkedIn, Indeed | Muse | É preciso sair do anúncio e chegar ao formulário da empresa |
 | Sólides, Gupy | Muse | Fluxo com conta, em mais de uma página |

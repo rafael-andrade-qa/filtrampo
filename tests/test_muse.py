@@ -34,6 +34,11 @@ class QuemDirige(unittest.TestCase):
                      "https://carreiras.empresa-exemplo.com/vaga/1"):
             self.assertEqual(muse.quem_dirige(link)[0], muse.MUSE, link)
 
+    def test_inhire_fica_com_o_bot_e_imitacao_nao(self):
+        self.assertEqual(muse.quem_dirige("https://boa.inhire.app/vagas/1/qa-pleno")[0], muse.BOT)
+        for link in ("https://inhire.app.example.com/vagas/1", "https://falsoinhire.app/vagas/1"):
+            self.assertEqual(muse.quem_dirige(link)[0], muse.MUSE, link)
+
     def test_site_ja_resolvido_volta_para_o_bot(self):
         quem, _ = muse.quem_dirige("https://carreiras.empresa-exemplo.com/vaga/1", roteiro_conhecido=True)
         self.assertEqual(quem, muse.BOT)

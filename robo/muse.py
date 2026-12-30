@@ -25,6 +25,9 @@ BOT = "bot"
 MUSE = "muse"
 PESSOA = "pessoa"
 
+# Formulário público e sem conta que o bot já preencheu por inteiro, mesmo sem roteiro guardado.
+DO_BOT = {"inhire.app": "InHire"}
+
 # Dados que podem ir no pacote local do Muse. O que não está aqui não vai:
 # documento, dado sensível e senha nunca entram, nem para ele ler.
 _DADOS_DO_PACOTE = ("nome", "primeiro_nome", "sobrenome", "email", "telefone", "linkedin", "github",
@@ -42,6 +45,8 @@ def quem_dirige(link, roteiro_conhecido=False):
     """
     if candidatura.site_do_formulario(link):
         return BOT, "formulário conhecido e direto"
+    if candidatura._site(link, DO_BOT):
+        return BOT, "formulário público que o bot já sabe preencher"
     if candidatura.anuncio_fora(link):
         return MUSE, "anúncio fora: é preciso chegar ao formulário da empresa"
     if candidatura.site_com_conta(link):
