@@ -26,11 +26,11 @@ Instale o [Python](https://www.python.org/downloads/) 3.11 ou mais novo (marque 
 
 ```powershell
 cd $env:USERPROFILE
-git clone https://github.com/rafael-andrade-qa/filtrampo.git
+git clone https://github.com/SEU-USUARIO/filtrampo.git
 python -m pip install playwright
 ```
 
-Não precisa rodar `playwright install`: o bot usa o Edge ou o Chrome já instalado.
+Troque `SEU-USUARIO` pelo seu usuário do GitHub. Não precisa rodar `playwright install`: o bot usa o Edge ou o Chrome já instalado.
 
 Copie `vagas-qa-privado` do pendrive para `%USERPROFILE%`, ao lado de `filtrampo`:
 
